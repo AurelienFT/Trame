@@ -42,8 +42,16 @@ paths = ["docs/**", "*.md"]
 min_level = "T0"
 ```
 
-Everything not matched by a zone falls into an implicit default zone with the
-baseline policy.
+Everything not matched by a zone falls into the default zone. Its policy is
+the baseline unless the project sets one, which it may only make stricter:
+
+```toml
+[default]
+min_level = "T2"   # every file not in a named zone needs Tested to show Done
+```
+
+A file inside a named zone gets the strictest of that zone and the default
+(see "Which zone applies"), so a stricter default also applies inside zones.
 
 ### Policy knobs
 
@@ -136,13 +144,11 @@ zones as more than they are.
 - Nothing is built in the first slice. The domain model already has what the
   checks need: the actor's kind and the commit each proof is tied to.
 
-## Open questions for Aurélien
+## Questions
 
-1. **Default zone.** Should the default zone be the baseline (proposed), or
-   should a project be able to set its own default, for example
-   `min_level = "T2"` everywhere?
-2. **`needs_person` granularity.** A person's go-ahead per run (proposed), or
-   per plan step, which would let a person approve a step once for several
-   attempts?
-3. **File name.** `trame.toml` at the root (proposed), or `.trame.toml`, or a
-   section in an existing file?
+1. **Default zone.** Answered: the baseline by default, configurable in a
+   `[default]` section that can only be stricter than the baseline.
+2. **`needs_person` granularity.** Still open: a person's go-ahead per run
+   (proposed), or per plan step, which would let a person approve a step
+   once for several attempts?
+3. **File name.** Answered: `trame.toml` at the repository root.
