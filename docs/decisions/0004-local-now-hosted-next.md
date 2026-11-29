@@ -157,10 +157,10 @@ Every machine keeps a full local copy and exchanges facts with the server.
 
 1. **Offline and online copies of one project, merged later?** Answered: no.
    v1 is always online.
-2. **Open: unattended runs.** Multi-agent runners and races are planned for
-   later. Under the constraint above they cannot be started by Trame on a
-   subscription. Do you want to ask Anthropic for approval, or accept that
-   every run is started by the user in their own Claude Code until then?
+2. **Unattended runs.** Answered on 2026-11-30: build what is possible
+   without Anthropic's approval. The user starts every run in their own
+   Claude Code. Asking Anthropic for approval is left for later and nothing
+   may depend on it.
 3. **Open: what the local SQLite store becomes in v1.** Proposed: it stays
    as the backend for tests and for developing Trame itself, and is not
    offered to users as a mode.
