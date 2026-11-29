@@ -1,0 +1,148 @@
+# 0002. Autonomy zones
+
+- Status: **Proposed**, waiting for Aurélien's approval
+- Date: 2026-11-30
+- Scope: the model only. Nothing in the first slice enforces zones; this
+  record fixes the shape so the slice does not paint us into a corner.
+
+## Context
+
+CLAUDE.md asks for autonomy rules set per zone of the repository, for example
+"payments always need a person", and asks to plan the model even where it is
+not built yet.
+
+Rules that already hold everywhere, whatever the zone:
+
+- only a person approves an intent;
+- an author never raises its own proof level, and the host grants levels;
+- work by hand and work by an agent follow the same contract.
+
+Zones can only make things **stricter** than this baseline. A zone never
+relaxes a global rule.
+
+## Proposal
+
+### What a zone is
+
+A zone is a named set of path patterns (gitignore-style globs, relative to
+the repository root) with a policy. Example:
+
+```toml
+# trame.toml, committed at the repository root
+[[zone]]
+name = "payments"
+paths = ["crates/payments/**", "migrations/*payment*"]
+agent_runs = "needs_person"   # an agent may not start work here on its own
+min_level = "T3"              # "Done" needs at least Double-checked
+person_check = true           # a person must take part in the proof
+
+[[zone]]
+name = "docs"
+paths = ["docs/**", "*.md"]
+min_level = "T0"
+```
+
+Everything not matched by a zone falls into an implicit default zone with the
+baseline policy.
+
+### Policy knobs
+
+Kept to three, each one maps to a rule the core can check:
+
+| Knob | Values | Default | What it governs |
+| --- | --- | --- | --- |
+| `agent_runs` | `allowed`, `needs_person` | `allowed` | Whether an agent's run may touch the zone without a person's go-ahead on that run. |
+| `min_level` | `T0`..`T4` | `T0` | The lowest proof level at which a criterion whose changes touch the zone can show as Done. Below it, the criterion shows To do, with the missing level as what is owed. |
+| `person_check` | `true`, `false` | `false` | At least one person must appear on the proof (as author or as the one who raised it) for it to count in this zone. |
+
+`T0`..`T4` are the internal codes in the configuration file, which is written
+by developers. The UI shows the plain words.
+
+### Which zone applies
+
+A change usually touches several files, so several zones. The policy that
+applies is the **strictest of every zone touched**, knob by knob:
+`needs_person` beats `allowed`, the highest `min_level` wins, `true` beats
+`false` for `person_check`. There is no precedence order to get wrong and no
+way for a broad zone to weaken a narrow one.
+
+The files a run or a criterion touches come from the diff of the commit a
+proof is tied to. This reuses the computation that decides which criteria a
+commit reopens (planned in the "commit-tied proofs" PR).
+
+### Where the configuration lives and who changes it
+
+- `trame.toml` at the repository root, committed, reviewed like code. Not in
+  `.trame/`, which is local state and not committed (decision 0001).
+- `trame.toml` itself always belongs to a built-in zone with
+  `agent_runs = "needs_person"` and `person_check = true`, so an agent cannot
+  loosen the rules it is held to.
+
+### How it fits in `core`
+
+- A `Zone` type and a `Policy` type, and one pure function:
+  `policy_for(changed_paths) -> Policy`.
+- The checks that use it: before an agent starts a run that touches a zone
+  (`agent_runs`), and when deriving whether a criterion is Done (`min_level`,
+  `person_check`).
+- Glob matching will need a dependency (likely `globset`), checked and
+  justified in the PR that builds it.
+
+## What zones are not
+
+Zones are a guardrail, not a security boundary. In the first slice an actor's
+kind is declared, not verified (see the domain model), so an agent that lies
+about being a person gets past `needs_person`. Real enforcement needs
+authenticated identities, which come with team sync. The UI must not present
+zones as more than they are.
+
+## Alternatives considered
+
+### A. One autonomy level per zone (for example 0 to 3)
+
+- For: one number, easy to explain.
+- Against: mixes independent questions (may an agent start? how strong must
+  the proof be? must a person look?). A zone that needs strong tests but lets
+  agents work freely cannot be expressed.
+- Verdict: rejected in favour of three explicit knobs.
+
+### B. Reuse `CODEOWNERS`
+
+- For: already exists in many repositories and on GitHub.
+- Against: it says who reviews, not what an agent may do or how strong a proof
+  must be, and it ties Trame to one forge's conventions.
+- Verdict: rejected as the source of truth. Reading `CODEOWNERS` to suggest
+  zones could come later.
+
+### C. Precedence by order or by most specific match
+
+- For: familiar from gitignore and CODEOWNERS.
+- Against: a broad zone listed later, or a more specific pattern, can silently
+  weaken a sensitive zone.
+- Verdict: rejected; strictest-wins is easier to reason about.
+
+### D. Rules in a general policy language (Rego, CEL)
+
+- For: expressive.
+- Against: a dependency and a language to learn, for three knobs.
+- Verdict: rejected for now; revisit if real needs outgrow the knobs.
+
+## Consequences
+
+- One more committed file, `trame.toml`, created by `trame init` with no zones.
+- Deriving Done depends on the zones touched, so changing `trame.toml` can
+  change what shows as Done. That is intended, and visible because the file
+  is reviewed.
+- Nothing is built in the first slice. The domain model already has what the
+  checks need: the actor's kind and the commit each proof is tied to.
+
+## Open questions for Aurélien
+
+1. **Default zone.** Should the default zone be the baseline (proposed), or
+   should a project be able to set its own default, for example
+   `min_level = "T2"` everywhere?
+2. **`needs_person` granularity.** A person's go-ahead per run (proposed), or
+   per plan step, which would let a person approve a step once for several
+   attempts?
+3. **File name.** `trame.toml` at the root (proposed), or `.trame.toml`, or a
+   section in an existing file?
