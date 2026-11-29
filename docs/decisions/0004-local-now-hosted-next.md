@@ -1,7 +1,7 @@
 # 0004. Local now, hosted next
 
-- Status: **Proposed**, waiting for Aurélien's approval
-- Date: 2026-11-30
+- Status: **Accepted**
+- Date: 2026-11-30 (proposed and accepted by Aurélien)
 - Scope: how the local first slice is built so that the next version, a
   hosted web app, can be reached without rewriting it
 
@@ -153,7 +153,7 @@ Every machine keeps a full local copy and exchanges facts with the server.
 - The MCP server, the hooks and the plugin are the product's main surface,
   not an add-on. The first slice already builds the first two.
 
-## Questions
+## Questions, answered
 
 1. **Offline and online copies of one project, merged later?** Answered: no.
    v1 is always online.
@@ -161,6 +161,6 @@ Every machine keeps a full local copy and exchanges facts with the server.
    without Anthropic's approval. The user starts every run in their own
    Claude Code. Asking Anthropic for approval is left for later and nothing
    may depend on it.
-3. **Open: what the local SQLite store becomes in v1.** Proposed: it stays
-   as the backend for tests and for developing Trame itself, and is not
-   offered to users as a mode.
+3. **What the local SQLite store becomes in v1.** Answered: it stays as the
+   backend for tests and for developing Trame itself. It is not offered to
+   users as a mode.
