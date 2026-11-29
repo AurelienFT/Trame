@@ -50,8 +50,9 @@ the baseline unless the project sets one, which it may only make stricter:
 min_level = "T2"   # every file not in a named zone needs Tested to show Done
 ```
 
-A file inside a named zone gets the strictest of that zone and the default
-(see "Which zone applies"), so a stricter default also applies inside zones.
+The default covers only files outside every named zone. A named zone sets its
+own policy, so a project can require Tested everywhere and still keep a
+lighter `docs` zone. No zone, default included, can go below the baseline.
 
 ### Policy knobs
 
