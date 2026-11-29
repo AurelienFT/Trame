@@ -12,7 +12,10 @@ mod sqlite;
 
 use std::fmt;
 
-use crate::{Actor, Decision, Error, Intent, IntentId, IntentKind, Signal};
+use crate::{
+    Actor, CriterionId, Decision, Error, Evidence, Intent, IntentId, IntentKind, Plan, PlanId,
+    Proof, ProofId, ProofProposal, Run, RunId, Signal, StepId,
+};
 
 #[cfg(feature = "sqlite")]
 pub use sqlite::SqliteStore;
@@ -74,9 +77,17 @@ impl From<Error> for StoreError {
     }
 }
 
+/// A step to put in a new plan. The store allocates its identifier, so
+/// dependencies are given as positions in the list of drafts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepDraft {
+    /// Short title.
+    pub title: String,
+    /// Positions, in the same list, of the steps that must be done first.
+    pub depends_on: Vec<usize>,
+}
+
 /// Where project state is kept. Identifiers are allocated by the store.
-///
-/// Plans, runs and proofs are added in a following change.
 pub trait Store {
     /// Files a signal.
     fn file_signal(&mut self, summary: &str, source: &Actor) -> Result<Signal, StoreError>;
@@ -121,4 +132,61 @@ pub trait Store {
 
     /// Every decision, oldest first.
     fn decisions(&self) -> Result<Vec<Decision>, StoreError>;
+
+    /// Writes a plan for an intent. An intent can get several plans over
+    /// time; the latest is the current one.
+    fn write_plan(
+        &mut self,
+        intent: IntentId,
+        author: &Actor,
+        steps: &[StepDraft],
+    ) -> Result<Plan, StoreError>;
+
+    /// One plan with its steps.
+    fn plan(&self, id: PlanId) -> Result<Plan, StoreError>;
+
+    /// Every plan of an intent, oldest first.
+    fn plans_for(&self, intent: IntentId) -> Result<Vec<Plan>, StoreError>;
+
+    /// Starts a run. What it works on can be given later with
+    /// [`Store::assign_run`], because a run recorded by a hook does not know
+    /// yet.
+    fn start_run(
+        &mut self,
+        author: &Actor,
+        branch: Option<&str>,
+        session: Option<&str>,
+    ) -> Result<Run, StoreError>;
+
+    /// Says what a run works on. The step, if given, must belong to a plan
+    /// of the intent. The latest assignment is the one that counts.
+    fn assign_run(
+        &mut self,
+        run: RunId,
+        intent: IntentId,
+        step: Option<StepId>,
+    ) -> Result<Run, StoreError>;
+
+    /// One run.
+    fn run(&self, id: RunId) -> Result<Run, StoreError>;
+
+    /// Every run, oldest first.
+    fn runs(&self) -> Result<Vec<Run>, StoreError>;
+
+    /// Accepts a proof proposal. The store, as the host, grants the level.
+    fn attach_proof(&mut self, proposal: ProofProposal) -> Result<Proof, StoreError>;
+
+    /// Someone other than the author adds stronger evidence to a proof.
+    fn raise_proof(
+        &mut self,
+        proof: ProofId,
+        evidence: Evidence,
+        by: &Actor,
+    ) -> Result<Proof, StoreError>;
+
+    /// One proof.
+    fn proof(&self, id: ProofId) -> Result<Proof, StoreError>;
+
+    /// Every proof of a criterion, oldest first.
+    fn proofs_for(&self, criterion: CriterionId) -> Result<Vec<Proof>, StoreError>;
 }

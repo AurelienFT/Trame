@@ -423,3 +423,5 @@ fn several_connections_can_open_a_fresh_database_and_write_at_once() -> TestResu
     assert_eq!(ids.len(), WRITERS * EACH, "identifiers must be unique");
     Ok(())
 }
+
+mod work;

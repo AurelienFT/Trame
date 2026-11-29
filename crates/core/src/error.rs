@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::{CriterionId, Level, StepId};
+use crate::{CriterionId, IntentId, Level, StepId};
 
 /// A rule of the domain was broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +30,20 @@ pub enum Error {
         step: StepId,
         /// The missing dependency.
         dependency: StepId,
+    },
+    /// A step draft depends on a position that is not in the list.
+    UnknownStepPosition {
+        /// Position of the step declaring the dependency.
+        step: usize,
+        /// The position that does not exist.
+        dependency: usize,
+    },
+    /// A run was given a step that belongs to another intent's plan.
+    StepOutsideIntent {
+        /// The step.
+        step: StepId,
+        /// The intent the run works on.
+        intent: IntentId,
     },
     /// The plan's dependencies form a cycle through this step.
     DependencyCycle(StepId),
@@ -68,6 +82,16 @@ impl fmt::Display for Error {
                 "step {} depends on step {}, which is not in the plan",
                 step.get(),
                 dependency.get()
+            ),
+            Self::UnknownStepPosition { step, dependency } => write!(
+                f,
+                "step at position {step} depends on position {dependency}, which is not in the plan"
+            ),
+            Self::StepOutsideIntent { step, intent } => write!(
+                f,
+                "step {} does not belong to a plan of intent {}",
+                step.get(),
+                intent.get()
             ),
             Self::DependencyCycle(id) => {
                 write!(

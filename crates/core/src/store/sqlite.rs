@@ -6,15 +6,21 @@ use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, TransactionBehavior, params};
 
-use super::{Store, StoreError};
+use super::{StepDraft, Store, StoreError};
+
+mod proofs;
+mod work;
 use crate::{
-    Actor, ActorKind, CriterionId, Decision, DecisionId, Intent, IntentId, IntentKind, Signal,
-    SignalId,
+    Actor, ActorKind, CriterionId, Decision, DecisionId, Evidence, Intent, IntentId, IntentKind,
+    Plan, PlanId, Proof, ProofId, ProofProposal, Run, RunId, Signal, SignalId, StepId,
 };
 
 /// Migrations, in order. Entry `n` brings the schema to version `n + 1`.
 /// Never edit a released entry: add a new one.
-const MIGRATIONS: &[&str] = &[include_str!("schema/0001_init.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("schema/0001_init.sql"),
+    include_str!("schema/0002_plans_runs_proofs.sql"),
+];
 
 /// How long a writer waits for another process to finish before failing.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -83,6 +89,16 @@ fn is_busy(e: &rusqlite::Error) -> bool {
     )
 }
 
+impl SqliteStore {
+    /// Starts a write: takes the write lock now, so what is read inside is
+    /// still true when it is written.
+    fn write(&mut self) -> Result<rusqlite::Transaction<'_>, StoreError> {
+        Ok(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?)
+    }
+}
+
 fn schema_version(conn: &Connection) -> Result<u32, StoreError> {
     Ok(conn.pragma_query_value(None, "user_version", |row| row.get(0))?)
 }
@@ -133,6 +149,16 @@ fn intent_kind_code(kind: IntentKind) -> &'static str {
     match kind {
         IntentKind::Feature => "feature",
         IntentKind::Fix => "fix",
+    }
+}
+
+fn intent_kind_from(kind: &str) -> Result<IntentKind, StoreError> {
+    match kind {
+        "feature" => Ok(IntentKind::Feature),
+        "fix" => Ok(IntentKind::Fix),
+        other => Err(StoreError::Corrupt(format!(
+            "unknown intent kind `{other}`"
+        ))),
     }
 }
 
@@ -196,15 +222,7 @@ fn load_intent(conn: &Connection, id: IntentId) -> Result<Intent, StoreError> {
             id: id.get(),
         });
     };
-    let kind = match kind.as_str() {
-        "feature" => IntentKind::Feature,
-        "fix" => IntentKind::Fix,
-        other => {
-            return Err(StoreError::Corrupt(format!(
-                "unknown intent kind `{other}`"
-            )));
-        }
-    };
+    let kind = intent_kind_from(&kind)?;
     let proposed_by = actor_from(&actor_kind, actor_name)?;
     let mut intent = Intent::propose(id, kind, title, reason, proposed_by).map_err(corrupt)?;
 
@@ -434,6 +452,91 @@ impl Store for SqliteStore {
             decisions.push(Decision::record(id, title, choice, reason, author).map_err(corrupt)?);
         }
         Ok(decisions)
+    }
+
+    fn write_plan(
+        &mut self,
+        intent: IntentId,
+        author: &Actor,
+        steps: &[StepDraft],
+    ) -> Result<Plan, StoreError> {
+        let tx = self.write()?;
+        let plan = work::write_plan(&tx, intent, author, steps)?;
+        tx.commit()?;
+        Ok(plan)
+    }
+
+    fn plan(&self, id: PlanId) -> Result<Plan, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        work::load_plan(&tx, id)
+    }
+
+    fn plans_for(&self, intent: IntentId) -> Result<Vec<Plan>, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        work::plans_for(&tx, intent)
+    }
+
+    fn start_run(
+        &mut self,
+        author: &Actor,
+        branch: Option<&str>,
+        session: Option<&str>,
+    ) -> Result<Run, StoreError> {
+        let tx = self.write()?;
+        let run = work::start_run(&tx, author, branch, session)?;
+        tx.commit()?;
+        Ok(run)
+    }
+
+    fn assign_run(
+        &mut self,
+        run: RunId,
+        intent: IntentId,
+        step: Option<StepId>,
+    ) -> Result<Run, StoreError> {
+        let tx = self.write()?;
+        let run = work::assign_run(&tx, run, intent, step)?;
+        tx.commit()?;
+        Ok(run)
+    }
+
+    fn run(&self, id: RunId) -> Result<Run, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        work::load_run(&tx, id)
+    }
+
+    fn runs(&self) -> Result<Vec<Run>, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        work::runs(&tx)
+    }
+
+    fn attach_proof(&mut self, proposal: ProofProposal) -> Result<Proof, StoreError> {
+        let tx = self.write()?;
+        let proof = proofs::attach_proof(&tx, proposal)?;
+        tx.commit()?;
+        Ok(proof)
+    }
+
+    fn raise_proof(
+        &mut self,
+        proof: ProofId,
+        evidence: Evidence,
+        by: &Actor,
+    ) -> Result<Proof, StoreError> {
+        let tx = self.write()?;
+        let proof = proofs::raise_proof(&tx, proof, evidence, by)?;
+        tx.commit()?;
+        Ok(proof)
+    }
+
+    fn proof(&self, id: ProofId) -> Result<Proof, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        proofs::load_proof(&tx, id)
+    }
+
+    fn proofs_for(&self, criterion: CriterionId) -> Result<Vec<Proof>, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        proofs::proofs_for(&tx, criterion)
     }
 }
 

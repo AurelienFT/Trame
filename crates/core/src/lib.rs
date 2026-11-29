@@ -39,7 +39,7 @@ pub use run::Run;
 pub use signal::Signal;
 #[cfg(feature = "sqlite")]
 pub use store::SqliteStore;
-pub use store::{Store, StoreError};
+pub use store::{StepDraft, Store, StoreError};
 pub use verdict::Verdict;
 
 /// Returns `value` trimmed, or [`Error::EmptyField`] if nothing is left.
