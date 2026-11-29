@@ -9,7 +9,7 @@ use super::{
 use crate::store::StoreError;
 use crate::{
     Actor, CommitSha, CriterionId, Evidence, IntentKind, Level, Proof, ProofId, ProofProposal,
-    Verdict,
+    RepoPath, Verdict,
 };
 
 /// The kind of the intent a criterion belongs to.
@@ -111,6 +111,12 @@ pub(super) fn attach_proof(
     for evidence in proof.evidence() {
         insert_evidence(conn, id, evidence, proof.author())?;
     }
+    for path in proof.covers() {
+        conn.execute(
+            "INSERT INTO proof_paths (proof, path) VALUES (?1, ?2)",
+            params![to_db(id.get())?, path.as_str()],
+        )?;
+    }
     Ok(proof)
 }
 
@@ -166,6 +172,15 @@ pub(super) fn load_proof(conn: &Connection, id: ProofId) -> Result<Proof, StoreE
     let author = actor_from(&kind, name)?;
     let commit = CommitSha::parse(&commit).map_err(corrupt)?;
 
+    let stored: Vec<String> = conn
+        .prepare("SELECT path FROM proof_paths WHERE proof = ?1 ORDER BY path")?
+        .query_map([raw], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    let mut covers = Vec::with_capacity(stored.len());
+    for path in &stored {
+        covers.push(RepoPath::parse(path).map_err(corrupt)?);
+    }
+
     let mut stmt = conn.prepare(
         "SELECT e.kind, e.detail, e.location, a.kind, a.name
          FROM proof_evidence e JOIN actors a ON a.id = e.added_by
@@ -180,18 +195,19 @@ pub(super) fn load_proof(conn: &Connection, id: ProofId) -> Result<Proof, StoreE
         ))
     })?;
     let mut proof: Option<Proof> = None;
-    let mut first = Some((commit, author));
+    let mut first = Some((commit, author, covers));
     for row in rows {
         let (kind, detail, location, (actor_kind, actor_name)) = row?;
         let evidence = evidence_from(&kind, detail, location)?;
         match (&mut proof, first.take()) {
-            (None, Some((commit, author))) => {
+            (None, Some((commit, author, covers))) => {
                 let proposal = ProofProposal {
                     criterion,
                     commit,
                     verdict,
                     claimed_level,
                     evidence,
+                    covers,
                     author,
                 };
                 proof = Some(Proof::accept(id, proposal, intent_kind).map_err(corrupt)?);

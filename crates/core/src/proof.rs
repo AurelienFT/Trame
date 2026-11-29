@@ -5,7 +5,9 @@
 //! evidence supports. Once accepted, only someone other than the author can
 //! raise the level.
 
-use crate::{Actor, CommitSha, CriterionId, Error, IntentKind, Level, ProofId, Verdict, non_empty};
+use crate::{
+    Actor, CommitSha, CriterionId, Error, IntentKind, Level, ProofId, RepoPath, Verdict, non_empty,
+};
 
 /// What backs a proof. Each kind supports at most one level.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,6 +87,10 @@ pub struct ProofProposal {
     pub claimed_level: Level,
     /// What backs it.
     pub evidence: Evidence,
+    /// The files and directories the proof depends on. A later commit that
+    /// changes one of them reopens the criterion. Left empty, any later
+    /// change reopens it, because Trame cannot tell what matters.
+    pub covers: Vec<RepoPath>,
     /// Who submits it.
     pub author: Actor,
 }
@@ -100,6 +106,7 @@ pub struct Proof {
     claimed_level: Level,
     level: Level,
     evidence: Vec<Evidence>,
+    covers: Vec<RepoPath>,
     author: Actor,
     raised_by: Vec<Actor>,
 }
@@ -123,8 +130,11 @@ impl Proof {
             verdict,
             claimed_level,
             evidence,
+            mut covers,
             author,
         } = proposal;
+        covers.sort();
+        covers.dedup();
         evidence.validate()?;
         check_kind(&evidence, kind)?;
         if matches!(evidence, Evidence::Reproduction { .. }) {
@@ -139,6 +149,7 @@ impl Proof {
             claimed_level,
             level,
             evidence: vec![evidence],
+            covers,
             author,
             raised_by: Vec::new(),
         })
@@ -200,6 +211,12 @@ impl Proof {
         &self.evidence
     }
 
+    /// The files and directories the proof depends on, sorted, without
+    /// duplicates. Empty means "not stated".
+    pub fn covers(&self) -> &[RepoPath] {
+        &self.covers
+    }
+
     /// Who submitted it.
     pub fn author(&self) -> &Actor {
         &self.author
@@ -238,6 +255,7 @@ mod tests {
             verdict: Verdict::Established,
             claimed_level: claimed,
             evidence,
+            covers: Vec::new(),
             author,
         })
     }
@@ -347,6 +365,20 @@ mod tests {
             Proof::accept(ProofId::new(1), p, IntentKind::Feature),
             Err(Error::EmptyField("test name"))
         );
+        Ok(())
+    }
+
+    #[test]
+    fn covered_paths_are_kept_sorted_without_duplicates() -> Result<(), Error> {
+        let mut p = proposal(Actor::agent("claude")?, Level::T2, test_evidence())?;
+        p.covers = vec![
+            RepoPath::parse("src/b.rs")?,
+            RepoPath::parse("src/a.rs")?,
+            RepoPath::parse("src/b.rs")?,
+        ];
+        let proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature)?;
+        let covers: Vec<_> = proof.covers().iter().map(RepoPath::as_str).collect();
+        assert_eq!(covers, ["src/a.rs", "src/b.rs"]);
         Ok(())
     }
 

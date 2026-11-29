@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::{
-    CommitSha, Evidence, Level, PlanId, ProofId, ProofProposal, RunId, StepDraft, StepId, Verdict,
+    CommitSha, Evidence, Level, PlanId, ProofId, ProofProposal, RepoPath, RunId, StepDraft, StepId,
+    Verdict,
 };
 
 fn draft(title: &str, depends_on: &[usize]) -> StepDraft {
@@ -43,6 +44,7 @@ fn proposal(
         verdict: Verdict::Established,
         claimed_level: claimed,
         evidence,
+        covers: Vec::new(),
         author: claude()?,
     })
 }
@@ -290,6 +292,37 @@ fn the_store_grants_the_level_and_recomputes_it_on_load() -> TestResult {
     assert_eq!(loaded, proof);
     assert_eq!(loaded.level(), Level::T2);
     assert_eq!(store.proofs_for(intent.criteria()[0].id())?, [proof]);
+    Ok(())
+}
+
+#[test]
+fn the_files_a_proof_depends_on_round_trip() -> TestResult {
+    let db = TempDb::new()?;
+    let mut store = SqliteStore::open(db.path())?;
+    let intent = intent_with_criterion(&mut store)?;
+    let mut p = proposal(&intent, Level::T2, test_evidence())?;
+    p.covers = vec![
+        RepoPath::parse("crates/core/src/plan.rs")?,
+        RepoPath::parse("crates/cli/")?,
+        RepoPath::parse("crates/core/src/plan.rs")?,
+    ];
+    let proof = store.attach_proof(p)?;
+    let covers: Vec<_> = proof.covers().iter().map(RepoPath::as_str).collect();
+    assert_eq!(covers, ["crates/cli", "crates/core/src/plan.rs"]);
+    drop(store);
+
+    let store = reopen(&db.path())?;
+    assert_eq!(store.proof(proof.id())?, proof);
+    assert_eq!(count(&store, "proof_paths")?, 2);
+    for sql in [
+        "UPDATE proof_paths SET path = path",
+        "DELETE FROM proof_paths",
+    ] {
+        assert!(
+            store.conn.execute(sql, []).is_err(),
+            "{sql} should be refused"
+        );
+    }
     Ok(())
 }
 
