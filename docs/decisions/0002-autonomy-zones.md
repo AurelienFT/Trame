@@ -1,7 +1,7 @@
 # 0002. Autonomy zones
 
-- Status: **Proposed**, waiting for Aurélien's approval
-- Date: 2026-11-30
+- Status: **Accepted**
+- Date: 2026-11-30 (proposed and accepted by Aurélien)
 - Scope: the model only. Nothing in the first slice enforces zones; this
   record fixes the shape so the slice does not paint us into a corner.
 
@@ -60,7 +60,7 @@ Kept to three, each one maps to a rule the core can check:
 
 | Knob | Values | Default | What it governs |
 | --- | --- | --- | --- |
-| `agent_runs` | `allowed`, `needs_person` | `allowed` | Whether an agent's run may touch the zone without a person's go-ahead on that run. |
+| `agent_runs` | `allowed`, `needs_person` | `allowed` | Whether an agent's run may touch the zone without a person's go-ahead on the plan step it works on. |
 | `min_level` | `T0`..`T4` | `T0` | The lowest proof level at which a criterion whose changes touch the zone can show as Done. Below it, the criterion shows To do, with the missing level as what is owed. |
 | `person_check` | `true`, `false` | `false` | At least one person must appear on the proof (as author or as the one who raised it) for it to count in this zone. |
 
@@ -94,6 +94,8 @@ commit reopens (planned in the "commit-tied proofs" PR).
 - The checks that use it: before an agent starts a run that touches a zone
   (`agent_runs`), and when deriving whether a criterion is Done (`min_level`,
   `person_check`).
+- A plan step will record a person's go-ahead as a fact (who, when), the same
+  way an intent records its approval.
 - Glob matching will need a dependency (likely `globset`), checked and
   justified in the PR that builds it.
 
@@ -145,11 +147,13 @@ zones as more than they are.
 - Nothing is built in the first slice. The domain model already has what the
   checks need: the actor's kind and the commit each proof is tied to.
 
-## Questions
+## Questions, answered
 
-1. **Default zone.** Answered: the baseline by default, configurable in a
-   `[default]` section that can only be stricter than the baseline.
-2. **`needs_person` granularity.** Still open: a person's go-ahead per run
-   (proposed), or per plan step, which would let a person approve a step
-   once for several attempts?
-3. **File name.** Answered: `trame.toml` at the repository root.
+1. **Default zone.** The baseline by default, configurable in a `[default]`
+   section that can only be stricter than the baseline.
+2. **`needs_person` granularity.** Per plan step. A person gives the go-ahead
+   on a step once; every attempt by an agent on that step may then touch the
+   zone without asking again. Another step that touches the same zone needs
+   its own go-ahead. An agent's run that is not tied to a step has no
+   go-ahead, so it may not touch a `needs_person` zone.
+3. **File name.** `trame.toml` at the repository root.
