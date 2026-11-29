@@ -3,6 +3,9 @@
 //! This crate must not depend on any other Trame crate, nor on UI or network
 //! code. That independence keeps the UI choice reversible.
 //!
+//! Storage sits behind the [`Store`] trait; [`SqliteStore`] is the local
+//! backend.
+//!
 //! The types here enforce the rules that do not depend on storage:
 //! only a person approves an intent, an author never raises its own proof
 //! level, the host (not the author) decides what level a proof reaches, and
@@ -19,6 +22,7 @@ pub mod plan;
 pub mod proof;
 pub mod run;
 pub mod signal;
+pub mod store;
 pub mod verdict;
 
 pub use actor::{Actor, ActorKind};
@@ -32,6 +36,7 @@ pub use plan::{Plan, Step};
 pub use proof::{Evidence, Proof, ProofProposal};
 pub use run::Run;
 pub use signal::Signal;
+pub use store::{SqliteStore, Store, StoreError};
 pub use verdict::Verdict;
 
 /// Returns `value` trimmed, or [`Error::EmptyField`] if nothing is left.
