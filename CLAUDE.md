@@ -109,6 +109,18 @@ The UI uses plain words only. Internal codes never appear in user-facing text.
 - Autonomy rules are set per zone of the repo (for example, payments always
   need a person). Plan the model for it even where it is not built yet.
 
+## Product constraints
+
+- **Trame never calls a model.** All AI work runs in the user's own Claude
+  Code session, with their own Claude subscription. Never require an API key
+  and never design a feature where a Trame process (server, daemon, CLI)
+  starts an agent or calls a model on the user's behalf. Trame reaches the
+  session through an MCP server, hooks, skills and subagents, shipped as one
+  plugin. See `docs/decisions/0004-local-now-hosted-next.md`.
+- **v1 is always online.** The local SQLite store is for building and testing
+  this slice. Write CLI and MCP code against the `Store` trait, never against
+  SQLite directly.
+
 ## Scope of the first slice
 
 In: the workspace; the `core` model with storage; an MCP server (create an

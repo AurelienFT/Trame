@@ -10,5 +10,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["sqlite"]
+# The local SQLite backend. Off, the crate has no dependency at all and
+# builds for the browser (wasm32), so a web UI can share the domain types.
+sqlite = ["dep:rusqlite"]
+
 [dependencies]
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"], optional = true }

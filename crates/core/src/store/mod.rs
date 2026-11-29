@@ -1,17 +1,20 @@
 //! Storage. The [`Store`] trait is what the rest of Trame talks to; the
-//! domain logic never sees SQL. [`SqliteStore`] is the local backend
-//! (decision 0001).
+//! domain logic never sees SQL. `SqliteStore` is the local backend
+//! (decision 0001), behind the `sqlite` cargo feature. A hosted version
+//! implements the same trait on a server (decision 0004).
 //!
 //! Every write goes through the domain types first, so the rules they
 //! enforce hold whatever the backend. A write that breaks a rule stores
 //! nothing.
 
+#[cfg(feature = "sqlite")]
 mod sqlite;
 
 use std::fmt;
 
 use crate::{Actor, Decision, Error, Intent, IntentId, IntentKind, Signal};
 
+#[cfg(feature = "sqlite")]
 pub use sqlite::SqliteStore;
 
 /// Why a storage operation failed.
