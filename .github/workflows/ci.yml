@@ -23,3 +23,5 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # The domain types must build for the browser, without the SQLite backend.
+      - run: cargo check -p trame-core --no-default-features --target wasm32-unknown-unknown
