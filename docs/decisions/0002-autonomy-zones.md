@@ -61,11 +61,30 @@ Kept to three, each one maps to a rule the core can check:
 | Knob | Values | Default | What it governs |
 | --- | --- | --- | --- |
 | `agent_runs` | `allowed`, `needs_person` | `allowed` | Whether an agent's run may touch the zone without a person's go-ahead on the plan step it works on. |
-| `min_level` | `T0`..`T4` | `T0` | The lowest proof level at which a criterion whose changes touch the zone can show as Done. Below it, the criterion shows To do, with the missing level as what is owed. |
+| `min_level` | `T0`..`T3` | `T0` | The lowest proof level at which a criterion whose changes touch the zone can show as Done. Below it, the criterion shows To do, with the missing level as what is owed. |
 | `person_check` | `true`, `false` | `false` | At least one person must appear on the proof (as author or as the one who raised it) for it to count in this zone. |
 
-`T0`..`T4` are the internal codes in the configuration file, which is written
-by developers. The UI shows the plain words.
+`T0`..`T3` are the internal codes in the configuration file, which is written
+by developers. The UI shows the plain words. `T4` (Fix confirmed) is not a
+valid threshold: only a fix can reach it, so a feature criterion in such a
+zone could never be Done. A fix is held to the same threshold as a feature.
+
+### When `agent_runs` is checked
+
+The files a run touches are not known before it starts, so the check cannot
+be a gate on starting a run. It happens at two points:
+
+1. **While the run works**, where the host can see each change before it
+   happens (for Claude Code, a hook on file edits). An edit inside a
+   `needs_person` zone is refused unless the run is tied to a step that has a
+   person's go-ahead.
+2. **Once the diff exists**, for every run, whatever tool made it. If the diff
+   touches a `needs_person` zone and the step has no go-ahead, proofs from
+   that run do not count: the criteria show To do, and what is owed is the
+   person's go-ahead. Giving it afterwards makes the proofs count.
+
+The second point is the rule; the first only avoids wasted work. A host that
+cannot intercept edits still gets the same result.
 
 ### Which zone applies
 
@@ -91,9 +110,9 @@ commit reopens (planned in the "commit-tied proofs" PR).
 
 - A `Zone` type and a `Policy` type, and one pure function:
   `policy_for(changed_paths) -> Policy`.
-- The checks that use it: before an agent starts a run that touches a zone
-  (`agent_runs`), and when deriving whether a criterion is Done (`min_level`,
-  `person_check`).
+- The checks that use it: when an agent's run edits a file and when its diff
+  is known (`agent_runs`, see above), and when deriving whether a criterion
+  is Done (`min_level`, `person_check`).
 - A plan step will record a person's go-ahead as a fact (who, when), the same
   way an intent records its approval.
 - Glob matching will need a dependency (likely `globset`), checked and
