@@ -1,0 +1,14 @@
+[package]
+name = "trame-mcp"
+description = "MCP server that agents use to talk to Trame."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+trame-core.workspace = true
+
+[lints]
+workspace = true
