@@ -1,7 +1,7 @@
 # 0001. Storage for the first slice
 
-- Status: **Proposed**, waiting for Aurélien's approval
-- Date: 2026-11-29
+- Status: **Accepted**
+- Date: 2026-11-29 (proposed), 2026-11-30 (accepted by Aurélien)
 - Scope: the `core` crate and everything that reads or writes project state
   locally (CLI, MCP server, Claude Code hooks)
 
@@ -128,7 +128,10 @@ State lives in git objects under a custom ref, outside the working tree.
   use Trame on Trame. Team sync (v1) is the durable answer.
 - A C dependency (SQLite, compiled through `bundled`) enters the build.
 
-## Open questions for Aurélien
+## Follow-up questions
+
+Accepted with the proposed answers below. Each one can be revisited when the
+work it concerns comes up.
 
 1. **Intents and criteria in the repository?** Should intents and their
    criteria also be exported to Markdown and committed, like decisions? It
