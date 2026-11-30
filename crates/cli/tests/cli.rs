@@ -244,3 +244,81 @@ fn proposing_without_a_git_identity_explains_how_to_set_one() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn the_mcp_server_speaks_over_stdio_and_writes_to_the_project() -> TestResult {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let dir = project()?;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_trame"))
+        .arg("mcp")
+        .current_dir(dir.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    {
+        let mut stdin = child.stdin.take().ok_or("no stdin")?;
+        for line in [
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"2"}}}"#,
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_intent","arguments":{"title":"From an agent","reason":"Test","criteria":["It works"]}}}"#,
+        ] {
+            writeln!(stdin, "{line}")?;
+        }
+        // Dropping stdin ends the input, and the server exits.
+    }
+    let out = child.wait_with_output()?;
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(out.stderr.is_empty(), "{}", stderr(&out));
+
+    let text = stdout(&out);
+    let replies: Vec<serde_json::Value> = text
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(replies.len(), 3, "{text}");
+    assert_eq!(replies[0]["result"]["serverInfo"]["name"], "trame");
+    assert_eq!(
+        replies[1]["result"]["tools"].as_array().map(Vec::len),
+        Some(5)
+    );
+    assert_eq!(replies[2]["result"]["isError"], false);
+
+    // The person sees it from the CLI, recorded as the agent's.
+    let shown = stdout(&trame(dir.path(), &["intent", "show", "1"])?);
+    assert!(shown.contains("Intent 1: From an agent"), "{shown}");
+    assert!(
+        shown.contains("Proposed by: claude-code (agent)"),
+        "{shown}"
+    );
+    assert!(shown.contains("Needs a person's approval"), "{shown}");
+    Ok(())
+}
+
+#[test]
+fn the_mcp_server_asks_for_init_first() -> TestResult {
+    let dir = TempDir::new()?;
+    assert!(
+        Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(dir.path())
+            .output()?
+            .status
+            .success()
+    );
+    let out = trame(dir.path(), &["mcp"])?;
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        out.stdout.is_empty(),
+        "nothing but protocol may go to stdout"
+    );
+    assert!(
+        stderr(&out).contains("Run `trame init` first."),
+        "{}",
+        stderr(&out)
+    );
+    Ok(())
+}
