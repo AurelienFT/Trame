@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trame: Ship what you meant.</title>
+<meta name="description" content="Trame is an agent-first project tool. It follows every feature from the first sentence to production and shows you the evidence before anything ships.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0F1113">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23C6F06A'/%3E%3C/svg%3E">
+<!-- The only third-party request on the page: the IBM Plex web fonts. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site-header">
+<div class="container">
+<a class="brand" href="#top">
+<span class="brand-mark" aria-hidden="true"></span>
+<span class="brand-name">trame</span>
+</a>
+<nav class="site-nav" aria-label="Site">
+<a href="#features">Features</a>
+<a href="#how">How it works</a>
+<a href="#compare">Compare</a>
+<a href="#pricing">Pricing</a>
+<a href="#">Docs</a>
+</nav>
+<a class="btn btn--sm" href="#install">Get started</a>
+</div>
+</header>
+
+<main>
+
+<section id="top" class="hero band">
+<div class="container">
+
+<div class="hero-copy">
+<span class="eyebrow">Agent-first. Just as good by hand.</span>
+<h1>Ship what you meant.</h1>
+<p class="lede">Trame is an agent-first project tool. It follows every feature from the first sentence to production and shows you the evidence before anything ships, whether an agent wrote the code or you did.</p>
+<div class="actions">
+<a class="btn" href="#install">Get started free</a>
+<div class="cmd"><span class="prompt" aria-hidden="true">$</span>npx trame init</div>
+</div>
+<p class="hero-note">Free and open source for solo work. Open the app, or start from your terminal. Works with Claude Code, Codex, Cursor, your own agent, or no agent at all.</p>
+</div>
+
+<div class="overview" role="img" aria-label="The Trame overview: three intents shown as threads running from intent to shipped">
+<div class="overview-head">
+<span class="col-title">Intents in flight</span>
+<div class="col-track">
+<span>Intent</span><span>Plan</span><span>Runs</span><span>Proof</span><span>Shipped</span>
+</div>
+<span class="col-status"></span>
+</div>
+
+<div class="thread">
+<div class="col-title">
+<div class="strong">Guests can check out without an account</div>
+<div class="sub">Feature · from 3 merged signals</div>
+</div>
+<div class="col-track thread-track" data-anim>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a2 on" data-anim></span><span class="now ts1" data-anim></span></span><span class="link"><span class="tl1 on" data-anim></span></span></div>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a3 on" data-anim></span><span class="now ts2" data-anim></span></span><span class="link"><span class="tl2 on" data-anim></span></span></div>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a4" data-anim></span><span class="now ts3 on" data-anim></span></span><span class="link"><span class="tl3" data-anim></span></span></div>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a5" data-anim></span><span class="now now--validate ts4" data-anim></span></span><span class="link"><span class="tl4" data-anim></span></span></div>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a5" data-anim></span></span></div>
+</div>
+<div class="col-status thread-status" data-anim>
+<div class="ts1" data-anim><div class="strong">Intent approved</div><div class="sub">by Maya</div></div>
+<div class="ts2" data-anim><div class="strong">Plan ready</div><div class="sub">5 steps drafted</div></div>
+<div class="ts3 on" data-anim><div class="strong">Running, step 3 of 5</div><div class="sub">Claude Code · 14 min</div></div>
+<div class="ts4" data-anim><div class="strong ready">Ready to validate</div><div class="sub">4 of 4 criteria done</div></div>
+<div class="ts5" data-anim><div class="strong">Shipped</div><div class="sub">to web and api</div></div>
+</div>
+</div>
+
+<div class="thread thread--2">
+<div class="col-title">
+<div class="strong">Cart total is wrong with stacked coupons</div>
+<div class="sub">Fix · from a production error</div>
+</div>
+<div class="col-track thread-track" data-anim>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a2 on" data-anim></span><span class="now ts1" data-anim></span></span><span class="link"><span class="tl1 on" data-anim></span></span></div>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a3 on" data-anim></span><span class="now ts2" data-anim></span></span><span class="link"><span class="tl2 on" data-anim></span></span></div>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a4 on" data-anim></span><span class="now ts3" data-anim></span></span><span class="link"><span class="tl3 on" data-anim></span></span></div>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a5" data-anim></span><span class="now now--validate ts4 on" data-anim></span></span><span class="link"><span class="tl4" data-anim></span></span></div>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a5" data-anim></span></span></div>
+</div>
+<div class="col-status thread-status" data-anim>
+<div class="ts1" data-anim><div class="strong">Intent approved</div><div class="sub">by Maya</div></div>
+<div class="ts2" data-anim><div class="strong">Plan ready</div><div class="sub">2 steps drafted</div></div>
+<div class="ts3" data-anim><div class="strong">Running, step 1 of 2</div><div class="sub">Codex · 6 min</div></div>
+<div class="ts4 on" data-anim><div class="strong ready">Ready to validate</div><div class="sub">3 of 3 criteria done</div></div>
+<div class="ts5" data-anim><div class="strong">Shipped</div><div class="sub">to api</div></div>
+</div>
+</div>
+
+<div class="thread thread--3">
+<div class="col-title">
+<div class="strong">Move order emails to the new templates</div>
+<div class="sub">Chore · written by Maya</div>
+</div>
+<div class="col-track thread-track" data-anim>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a2 on" data-anim></span><span class="now ts1" data-anim></span></span><span class="link"><span class="tl1 on" data-anim></span></span></div>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a3 on" data-anim></span><span class="now ts2" data-anim></span></span><span class="link"><span class="tl2 on" data-anim></span></span></div>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a4 on" data-anim></span><span class="now ts3" data-anim></span></span><span class="link"><span class="tl3 on" data-anim></span></span></div>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a5 on" data-anim></span><span class="now now--validate ts4" data-anim></span></span><span class="link"><span class="tl4 on" data-anim></span></span></div>
+<div class="stage"><span class="node"><span class="ring"></span><span class="fill a5 on" data-anim></span></span></div>
+</div>
+<div class="col-status thread-status" data-anim>
+<div class="ts1" data-anim><div class="strong">Intent approved</div><div class="sub">by Maya</div></div>
+<div class="ts2" data-anim><div class="strong">Plan ready</div><div class="sub">3 steps drafted</div></div>
+<div class="ts3" data-anim><div class="strong">In progress, step 2 of 3</div><div class="sub">Maya, by hand</div></div>
+<div class="ts4" data-anim><div class="strong ready">Ready to validate</div><div class="sub">2 of 2 criteria done</div></div>
+<div class="ts5 on" data-anim><div class="strong">Shipped</div><div class="sub">Coded by hand · Maya</div></div>
+</div>
+</div>
+
+</div>
+
+</div>
+</section>
+
+<section class="problem band" aria-label="The problem">
+<div class="container">
+<h2 class="h2">Writing code got faster. The hard part is now everything around it.</h2>
+<div class="problem-grid">
+<div class="problem-item">
+<h3>Saying what you want</h3>
+<p>A vague ask gives you code to redo.</p>
+</div>
+<div class="problem-item">
+<h3>Checking the result</h3>
+<p>More code ships than anyone reads line by line.</p>
+</div>
+<div class="problem-item">
+<h3>Keeping context</h3>
+<p>Each session starts from zero, and your teammate's agent knows nothing of yours.</p>
+</div>
+<div class="problem-item">
+<h3>Sorting the noise</h3>
+<p>Bugs and ideas pile up faster than you can decide on them.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section id="features" class="features band">
+<div class="container">
+
+<div class="section-head">
+<span class="eyebrow">Features</span>
+<h2 class="h2">Built for agents. Just as good by hand.</h2>
+</div>
+
+<div class="feature">
+<div class="feature-copy">
+<h3>It records the work while you keep coding</h3>
+<p>One command adds Trame to your repo. From then on, every session becomes a run attached to an intent, whether an agent did the work or you did. There is nothing to fill in.</p>
+</div>
+<div class="feature-visual terminal">
+<div><span class="prompt">$</span> npx trame init</div>
+<div class="out r1" data-anim>MCP server and hooks installed</div>
+<div class="out r2" data-anim>Watching Claude Code and Codex</div>
+<div class="spaced r5" data-anim><span class="tag">run</span> Guest payment form</div>
+<div class="out r6" data-anim>attached to "Guests can check out without an account"</div>
+</div>
+</div>
+
+<div class="feature feature--reverse">
+<div class="feature-visual signal">
+<span class="signal-kicker">Proposed fix · 4 signals merged</span>
+<div class="signal-title">Order lookup fails for emails with a plus sign</div>
+<div class="chips">
+<span class="chip r1" data-anim>Sentry</span>
+<span class="chip r2" data-anim>Claude Code</span>
+<span class="chip r3" data-anim>App review</span>
+<span class="chip r4" data-anim>Support</span>
+</div>
+<div class="signal-actions">
+<span class="pill pill--primary">Accept as intent</span>
+<span class="pill">Merge</span>
+<span class="pill pill--quiet">Dismiss</span>
+</div>
+</div>
+<div class="feature-copy">
+<h3>Agents propose. You decide what becomes work.</h3>
+<p>People, agents and production all file signals. Trame merges the duplicates and drafts an intent with criteria you can check. You accept, merge or dismiss.</p>
+</div>
+</div>
+
+<div class="feature">
+<div class="feature-copy">
+<h3>Validate from proof, not by reading every line</h3>
+<p>Each criterion shows what backs it: explained from the code, tested, or double-checked by a second agent. When something is missing, you see what, instead of a green badge.</p>
+</div>
+<div class="feature-visual proof">
+<div class="proof-row">
+<span class="criterion">No account row is created for a guest order</span>
+<span class="verdict"><span class="checking" data-anim aria-hidden="true"><i></i>Checking again</span><span class="result done" data-anim><i aria-hidden="true"></i>Done · double-checked</span></span>
+</div>
+<div class="proof-row">
+<span class="criterion">Signed-in customers keep their checkout</span>
+<span class="verdict"><span class="checking" data-anim aria-hidden="true"><i></i>Checking again</span><span class="result done" data-anim><i aria-hidden="true"></i>Done · tested</span></span>
+</div>
+<div class="proof-row">
+<span class="criterion">A guest order opens from an email link</span>
+<span class="verdict"><span class="checking" data-anim aria-hidden="true"><i></i>Checking again</span><span class="result gap" data-anim><i aria-hidden="true"></i>Gap found · needs a test</span></span>
+</div>
+</div>
+</div>
+
+<div class="cards">
+<div class="card">
+<h3>Any agent, or none</h3>
+<p>Claude Code, Codex, Cursor, your own agent, or you. A step done by hand follows the same contract and gets the same proof.</p>
+</div>
+<div class="card">
+<h3>Memory that stays with the project</h3>
+<p>Decisions and conventions are recorded once, then given to every new run, yours and your teammates'.</p>
+</div>
+<div class="card">
+<h3>An autonomy dial, zone by zone</h3>
+<p>Typos can ship on their own. Payments always wait for a person. You set the rule per folder.</p>
+</div>
+<div class="card">
+<h3>Production reports back</h3>
+<p>Errors and reviews return as signals. An agent reproduces the bug and proposes the fix.</p>
+</div>
+</div>
+
+</div>
+</section>
+
+<section id="how" class="how band">
+<div class="container">
+<div class="section-head">
+<span class="eyebrow">How it works</span>
+<h2 class="h2">One thread from the first sentence to production</h2>
+</div>
+<ol class="steps">
+<li>
+<div class="step-rail" aria-hidden="true"><span class="dot"></span><span class="bar"></span></div>
+<div class="step-body">
+<h3>1. Intent</h3>
+<p>Write one sentence. An agent drafts the criteria and you correct them.</p>
+</div>
+</li>
+<li>
+<div class="step-rail" aria-hidden="true"><span class="dot"></span><span class="bar"></span></div>
+<div class="step-body">
+<h3>2. Runs</h3>
+<p>An agent picks up each step, or you take it yourself. Trame keeps two runs from editing the same module.</p>
+</div>
+</li>
+<li>
+<div class="step-rail" aria-hidden="true"><span class="dot"></span><span class="bar"></span></div>
+<div class="step-body">
+<h3>3. Proof</h3>
+<p>Tests and a second agent back each criterion. Outside checks, like a security audit, plug in.</p>
+</div>
+</li>
+<li>
+<div class="step-rail" aria-hidden="true"><span class="dot"></span></div>
+<div class="step-body">
+<h3>4. Shipped</h3>
+<p>You validate, it ships, and production sends back what it sees.</p>
+</div>
+</li>
+</ol>
+</div>
+</section>
+
+<section id="compare" class="compare band">
+<div class="container">
+<div class="section-head section-head--wide">
+<span class="eyebrow">Compare</span>
+<h2 class="h2">Trackers organize people. Runners launch agents. Trame connects intent to proof.</h2>
+</div>
+
+<div class="compare-scroll">
+<div class="compare-table" role="table" aria-label="Trame compared with Linear, agent runners and Beads">
+<div class="compare-row compare-row--head" role="row">
+<span role="columnheader"></span>
+<span role="columnheader">Trame</span>
+<span role="columnheader">Linear</span>
+<span role="columnheader">Agent runners</span>
+<span role="columnheader">Beads</span>
+</div>
+<div class="compare-row" role="row">
+<span role="rowheader">Built around</span>
+<span role="cell">Intents with criteria you can check</span>
+<span role="cell">Issues, projects and cycles</span>
+<span role="cell">Agent sessions and their diffs</span>
+<span role="cell">A graph of issues for agents</span>
+</div>
+<div class="compare-row" role="row">
+<span role="rowheader">Who creates work</span>
+<span role="cell">People and agents; a person approves each intent</span>
+<span role="cell">People and agents</span>
+<span role="cell">You, one task at a time</span>
+<span role="cell">Agents, as they go</span>
+</div>
+<div class="compare-row" role="row">
+<span role="rowheader">Which agents</span>
+<span role="cell">Any agent, or by hand</span>
+<span role="cell">Its own agent, plus integrations</span>
+<span role="cell">Several coding CLIs</span>
+<span role="cell">Any agent, by CLI or MCP</span>
+</div>
+<div class="compare-row" role="row">
+<span role="rowheader">How work is checked</span>
+<span role="cell">Proof per criterion, then your sign-off</span>
+<span role="cell">Diff review</span>
+<span role="cell">Diff review</span>
+<span role="cell">Left to your workflow</span>
+</div>
+<div class="compare-row" role="row">
+<span role="rowheader">Memory between sessions</span>
+<span role="cell">Decisions and conventions, shared by the team</span>
+<span role="cell">Workspace context</span>
+<span role="cell">Per session</span>
+<span role="cell">Per repo</span>
+</div>
+<div class="compare-row" role="row">
+<span role="rowheader">Where it runs</span>
+<span role="cell">Local core, optional team cloud</span>
+<span role="cell">Cloud</span>
+<span role="cell">Your machine</span>
+<span role="cell">Your repo</span>
+</div>
+</div>
+</div>
+<p class="compare-note">Based on each product's public documentation, November 2026.</p>
+</div>
+</section>
+
+<section id="pricing" class="pricing band">
+<div class="container">
+<div class="section-head">
+<span class="eyebrow">Pricing</span>
+<h2 class="h2">Free on your own. Paid per person, never per agent.</h2>
+</div>
+<div class="plans">
+<div class="card plan">
+<h3>Local</h3>
+<div class="price">Free</div>
+<p>CLI, MCP server, local app and project memory. Open source, no account.</p>
+</div>
+<div class="card plan">
+<h3>Team</h3>
+<div class="price">[TEAM PRICE] <span>per person, per month</span></div>
+<p>Sync, roles, autonomy rules, shared memory and stats per agent.</p>
+</div>
+<div class="card plan">
+<h3>Hosted runners</h3>
+<div class="price">[USAGE PRICE]</div>
+<p>Run agents in our cloud when your own machines are busy.</p>
+</div>
+</div>
+<p class="muted">Bring your own agent subscription. Trame never resells tokens.</p>
+</div>
+</section>
+
+<section id="install" class="install">
+<div class="container">
+<h2>Start in the app, or from your terminal.</h2>
+<div class="actions">
+<a class="btn btn--lg" href="#">Get started free</a>
+<div class="cmd cmd--lg"><span class="prompt" aria-hidden="true">$</span>npx trame init</div>
+<a class="text-link" href="#">Read the docs</a>
+</div>
+<p class="muted">Working as a team? Invite people from the app. You pay per person, never per agent.</p>
+</div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+<div class="container">
+<span class="legal">trame · © 2026 [YOUR COMPANY]</span>
+<nav class="footer-nav" aria-label="Footer">
+<a href="#">Docs</a>
+<a href="#">GitHub</a>
+<a href="#">Changelog</a>
+<a href="#">Privacy</a>
+</nav>
+</div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,32 @@
+# Trame landing page
+
+A static page: `index.html` and `styles.css`. No build step, no framework, no
+JavaScript, no tracking. It sits outside the Cargo workspace.
+
+## View it locally
+
+Open the file directly:
+
+```sh
+open landing/index.html        # macOS; use xdg-open on Linux
+```
+
+Or serve the folder, which is closer to how it will be hosted:
+
+```sh
+python3 -m http.server 8000 --directory landing
+# then open http://localhost:8000
+```
+
+## Notes
+
+- The only third-party request is the IBM Plex Sans and IBM Plex Mono web
+  fonts, loaded from Google Fonts. Without network access the page falls back
+  to system fonts.
+- All motion is CSS. Every animated element carries `data-anim`, and
+  `prefers-reduced-motion: reduce` switches them all off and leaves a
+  readable resting state.
+- The page is dark only, as designed.
+- Links whose destination does not exist yet point at `#`.
+- Bracketed text such as `[TEAM PRICE]` is a placeholder from the design,
+  waiting for a real value.
