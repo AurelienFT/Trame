@@ -1020,6 +1020,238 @@ code.mono {
   margin-top: 2px;
 }
 
+/* Runs */
+
+.page-22 {
+  gap: 22px;
+}
+
+.tone-soft {
+  color: var(--text-soft);
+}
+
+.collision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border: 1px solid #5a4a2a;
+  border-radius: var(--radius);
+  background: #1d1a14;
+}
+
+.collision-title {
+  font-weight: 600;
+  color: var(--gap);
+}
+
+.collision-text {
+  flex: 1 1 320px;
+}
+
+.collision-button {
+  min-height: 36px;
+  padding: 0 14px;
+  border-color: #5a4a2a;
+}
+
+.runs-table {
+  flex: 2 1 560px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.runs-table-inner {
+  min-width: 720px;
+  display: flex;
+  flex-direction: column;
+}
+
+.runs-row {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 2.4fr) minmax(0, 1.1fr) minmax(0, 1.4fr) 64px 64px
+    minmax(0, 1.5fr);
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+button.runs-row {
+  cursor: pointer;
+}
+
+.runs-row:last-child {
+  border-bottom: 0;
+}
+
+.runs-row[aria-pressed="true"] {
+  background: var(--surface-selected);
+}
+
+.runs-head {
+  padding: 10px 16px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.runs-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.runs-group-note {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.runs-step {
+  font-weight: 500;
+}
+
+/* A run's state: one marker shape per kind. */
+.run-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.run-state .marker {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.run-state.s-running .marker {
+  background: var(--accent);
+}
+
+.run-state.s-paused {
+  color: var(--gap);
+}
+
+.run-state.s-paused .marker {
+  border-radius: 0;
+  background: var(--gap);
+  transform: rotate(45deg);
+}
+
+.run-state.s-queued {
+  color: var(--text-soft);
+}
+
+.run-state.s-queued .marker {
+  border: 1.5px solid var(--text-muted);
+}
+
+.run-state.s-done {
+  color: var(--done);
+}
+
+.run-state.s-done .marker {
+  background: var(--done);
+}
+
+.run-state.s-stopped {
+  color: var(--broken);
+}
+
+.run-state.s-stopped .marker {
+  border-radius: 0;
+  background: var(--broken);
+}
+
+.run-detail {
+  flex: 1 1 340px;
+  min-width: 0;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.run-detail-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.run-now {
+  padding: 12px 14px;
+}
+
+.run-now-text {
+  font-weight: 500;
+}
+
+.run-now-text.tone-muted {
+  color: var(--text-soft);
+}
+
+.run-activity {
+  gap: 10px;
+}
+
+.run-activity ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.run-activity li {
+  display: flex;
+  gap: 12px;
+}
+
+.run-time {
+  flex: 0 0 44px;
+  padding-top: 2px;
+}
+
+.steer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.steer label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.steer-field {
+  padding: 0 12px;
+  background: var(--bg);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.button.danger {
+  color: var(--broken);
+  border-color: #5a3329;
+}
+
 /* Shown when the project could not be loaded or a page does not exist. */
 .fallback {
   display: flex;

@@ -7,6 +7,7 @@ use dioxus::prelude::*;
 use crate::data::{ProjectClient, Snapshot, sample::SampleClient};
 use crate::screens::intent::Intent;
 use crate::screens::overview::Overview;
+use crate::screens::runs::Runs;
 use crate::view::{Target, nav_counts, project_line};
 
 const MAIN_CSS: Asset = asset!("/assets/main.css");
@@ -32,6 +33,8 @@ mod routes {
             Overview {},
             #[route("/intents/:id")]
             Intent { id: u64 },
+            #[route("/runs")]
+            Runs {},
             #[route("/:..segments")]
             NotFound { segments: Vec<String> },
     }
@@ -44,7 +47,8 @@ pub fn route_to(target: Target) -> Option<Route> {
     match target {
         Target::Overview => Some(Route::Overview {}),
         Target::Intent(id) => Some(Route::Intent { id: id.get() }),
-        Target::Triage | Target::Runs => None,
+        Target::Runs => Some(Route::Runs {}),
+        Target::Triage => None,
     }
 }
 
@@ -166,6 +170,7 @@ fn Shell() -> Element {
     let first_intent = snapshot.intents.first().map(|entry| entry.intent.id());
     let on_overview = matches!(route, Route::Overview {});
     let on_intent = matches!(route, Route::Intent { .. });
+    let on_runs = matches!(route, Route::Runs {});
     let mut notice = use_context_provider(|| Notice(Signal::new(None)));
 
     rsx! {
@@ -194,7 +199,7 @@ fn Shell() -> Element {
                             span { class: "nav-count", "{counts.intents}" }
                         }
                     }
-                    Go { to: Target::Runs, class: "nav-link",
+                    Go { to: Target::Runs, class: "nav-link", current: on_runs,
                         "Runs"
                         span { class: "nav-count", "{counts.live_runs} live" }
                     }
@@ -211,7 +216,7 @@ fn Shell() -> Element {
             nav { class: "tabs", aria_label: "Tabs",
                 Go { to: Target::Overview, class: "tab", current: on_overview, "Today" }
                 Go { to: Target::Triage, class: "tab", "Triage" }
-                Go { to: Target::Runs, class: "tab", "Runs" }
+                Go { to: Target::Runs, class: "tab", current: on_runs, "Runs" }
                 if let Some(intent) = first_intent {
                     Go {
                         to: Target::Intent(intent),
@@ -273,9 +278,8 @@ mod tests {
             route_to(Target::Intent(IntentId::new(3))),
             Some(Route::Intent { id: 3 })
         );
-        for target in [Target::Triage, Target::Runs] {
-            assert_eq!(route_to(target), None);
-        }
+        assert_eq!(route_to(Target::Runs), Some(Route::Runs {}));
+        assert_eq!(route_to(Target::Triage), None);
     }
 
     #[test]
@@ -287,6 +291,7 @@ mod tests {
             Some(Route::Intent { id: 3 })
         );
         assert_eq!(Route::Intent { id: 3 }.to_string(), "/intents/3");
+        assert_eq!("/runs".parse::<Route>().ok(), Some(Route::Runs {}));
         assert!(matches!(
             "/intents/three".parse::<Route>(),
             Ok(Route::NotFound { .. })

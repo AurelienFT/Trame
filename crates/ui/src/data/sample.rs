@@ -12,8 +12,9 @@ use trame_core::{
 };
 
 use super::{
-    Assumption, Channel, ClientError, DecisionEntry, Delivery, IntentEntry, Origin, Project,
-    ProjectClient, Proposal, ProposalKind, RunEntry, RunState, SignalEntry, Snapshot, Zone,
+    Activity, Assumption, Channel, ClientError, DecisionEntry, Delivery, IntentEntry, Origin,
+    Project, ProjectClient, Proposal, ProposalKind, RunEntry, RunState, SignalEntry, Snapshot,
+    Zone,
 };
 
 /// The commit every sample proof is tied to.
@@ -170,8 +171,24 @@ impl Builder {
             cost_cents,
             serves,
             from_signal: None,
+            now: None,
+            activity: Vec::new(),
         });
         Ok(())
+    }
+
+    /// Adds what the last run says it is doing and what it did.
+    fn narrate(&mut self, now: &str, activity: &[(&str, &str)]) {
+        if let Some(run) = self.runs.last_mut() {
+            run.now = Some(now.to_owned());
+            run.activity = activity
+                .iter()
+                .map(|(at, text)| Activity {
+                    at: (*at).to_owned(),
+                    text: (*text).to_owned(),
+                })
+                .collect();
+        }
     }
 
     fn signal(
@@ -416,6 +433,22 @@ fn guest_checkout(b: &mut Builder, cast: &Cast) -> Result<IntentEntry, Error> {
                 Some(84),
                 Some(pay),
             )?;
+            b.narrate(
+                "Writing validation tests for the card form",
+                &[
+                    (
+                        "14:02",
+                        "Loaded project memory: \"Guest orders keep the email only\"",
+                    ),
+                    ("14:05", "Created the branch and a worktree"),
+                    ("14:11", "Edited 4 files in `src/checkout/`"),
+                    (
+                        "14:14",
+                        "Filed a signal: the lookup link is built by concatenation",
+                    ),
+                    ("14:16", "Started the test suite"),
+                ],
+            );
             b.run(
                 &cast.codex,
                 &intent,
@@ -433,7 +466,10 @@ fn guest_checkout(b: &mut Builder, cast: &Cast) -> Result<IntentEntry, Error> {
                 &intent,
                 confirmation,
                 "guest-checkout-5",
-                RunState::Queued { behind: form },
+                RunState::Queued {
+                    behind: form,
+                    over: Some(RepoPath::parse("src/checkout/payment.ts")?),
+                },
                 None,
                 None,
                 Some(pay),
@@ -559,6 +595,13 @@ fn rate_limit(b: &mut Builder, cast: &Cast) -> Result<IntentEntry, Error> {
             refused,
             Verdict::Established,
             test("login-rate-limit"),
+            &cast.claude,
+        )?;
+        b.proof(
+            kind,
+            no_bypass,
+            Verdict::Established,
+            test("login-rate-limit-forwarded-header"),
             &cast.claude,
         )?;
         b.proof(
@@ -696,6 +739,8 @@ fn signals_and_proposals(b: &mut Builder, cast: &Cast) -> Result<(), Error> {
         cost_cents: Some(6),
         serves: None,
         from_signal: Some(type_error),
+        now: Some("Replaying the failing request against a local build".to_owned()),
+        activity: Vec::new(),
     });
 
     let plus_sign = vec![
