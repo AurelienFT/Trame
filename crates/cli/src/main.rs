@@ -72,8 +72,11 @@ enum IntentCommand {
         #[arg(long)]
         reason: String,
         /// This intent fixes a bug.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "chore")]
         fix: bool,
+        /// This intent is upkeep with no change in behaviour.
+        #[arg(long)]
+        chore: bool,
     },
     /// Add a checkable criterion to an intent.
     Criterion {
@@ -119,11 +122,16 @@ fn run_intent(command: IntentCommand) -> Result<ExitCode, CliError> {
     let (root, mut store) = project::open(&cwd)?;
     let git = Git::new(&root);
     let out = match command {
-        IntentCommand::Propose { title, reason, fix } => {
-            let kind = if fix {
-                IntentKind::Fix
-            } else {
-                IntentKind::Feature
+        IntentCommand::Propose {
+            title,
+            reason,
+            fix,
+            chore,
+        } => {
+            let kind = match (fix, chore) {
+                (true, _) => IntentKind::Fix,
+                (_, true) => IntentKind::Chore,
+                _ => IntentKind::Feature,
             };
             intent::propose(store.as_mut(), kind, &title, &reason, &git.person()?)?
         }

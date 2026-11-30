@@ -587,3 +587,36 @@ fn claude_code_install_writes_the_configuration_once() -> TestResult {
     assert!(!help.contains("hook"), "{help}");
     Ok(())
 }
+
+#[test]
+fn a_chore_can_be_proposed_by_hand_and_not_together_with_fix() -> TestResult {
+    let dir = project()?;
+    let p = dir.path();
+    let out = trame(
+        p,
+        &[
+            "intent",
+            "propose",
+            "--title",
+            "Rename helpers",
+            "--reason",
+            "Clearer",
+            "--chore",
+        ],
+    )?;
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(stdout(&trame(p, &["intent", "show", "1"])?).contains("Kind:        Chore"));
+
+    let both = trame(
+        p,
+        &[
+            "intent", "propose", "--title", "t", "--reason", "r", "--chore", "--fix",
+        ],
+    )?;
+    assert!(!both.status.success());
+    assert!(
+        stdout(&trame(p, &["intent", "list"])?).lines().count() == 2,
+        "only one intent"
+    );
+    Ok(())
+}

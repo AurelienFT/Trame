@@ -699,7 +699,7 @@ fn autocomplete(b: &mut Builder, cast: &Cast) -> Result<IntentEntry, Error> {
 }
 
 fn order_emails(b: &mut Builder, cast: &Cast) -> Result<IntentEntry, Error> {
-    let kind = IntentKind::Feature;
+    let kind = IntentKind::Chore;
     let (mut intent, c) = b.intent(
         kind,
         "Move order emails to the new templates",

@@ -30,7 +30,7 @@ pub fn definitions() -> Value {
                 "properties": {
                     "title": { "type": "string", "description": "Short title." },
                     "reason": { "type": "string", "description": "Why this is worth doing." },
-                    "kind": { "type": "string", "enum": ["feature", "fix"], "description": "\"fix\" for a bug fix. Defaults to \"feature\"." },
+                    "kind": { "type": "string", "enum": ["feature", "fix", "chore"], "description": "\"fix\" for a bug fix, \"chore\" for upkeep with no change in behaviour. Defaults to \"feature\"." },
                     "criteria": { "type": "array", "items": { "type": "string" }, "description": "Checkable statements the work must satisfy." }
                 },
                 "required": ["title", "reason"],
@@ -211,7 +211,8 @@ fn create_intent(
     let kind = match arguments.get("kind").map(|k| k.as_str()) {
         None | Some(Some("feature")) => IntentKind::Feature,
         Some(Some("fix")) => IntentKind::Fix,
-        Some(_) => return Err("`kind` must be \"feature\" or \"fix\".".to_owned()),
+        Some(Some("chore")) => IntentKind::Chore,
+        Some(_) => return Err("`kind` must be \"feature\", \"fix\" or \"chore\".".to_owned()),
     };
     // Read every argument before writing anything.
     let criteria = texts(arguments, "criteria")?;
@@ -286,6 +287,7 @@ fn read_memory(store: &dyn Store, repo: &dyn Repository) -> Result<String, Strin
         let kind = match intent.kind() {
             IntentKind::Feature => "feature",
             IntentKind::Fix => "fix",
+            IntentKind::Chore => "chore",
         };
         let approval = match intent.approval() {
             Approval::Approved { by } => format!("approved by {}", by.name()),

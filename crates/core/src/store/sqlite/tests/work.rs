@@ -661,3 +661,117 @@ fn a_version_1_database_is_upgraded_and_keeps_its_data() -> TestResult {
     assert_eq!(store.plan(plan.id())?, plan);
     Ok(())
 }
+
+// --- Chores and the rebuilt intents table --------------------------------------
+
+#[test]
+fn a_chore_is_stored_and_cannot_reach_fix_confirmed() -> TestResult {
+    let db = TempDb::new()?;
+    let mut store = SqliteStore::open(db.path())?;
+    let chore = store.propose_intent(
+        IntentKind::Chore,
+        "Rename helpers",
+        "Clearer names",
+        &ada()?,
+    )?;
+    let chore = store.propose_criterion(chore.id(), "No behaviour changes", &ada()?)?;
+    drop(store);
+
+    let mut store = reopen(&db.path())?;
+    assert_eq!(store.intent(chore.id())?.kind(), IntentKind::Chore);
+    let fix_level = store.attach_proof(proposal(
+        &chore,
+        Level::T4,
+        Evidence::FixConfirmed {
+            failing_test: "t".into(),
+        },
+    )?);
+    assert!(matches!(
+        fix_level,
+        Err(StoreError::Rule(Error::FixLevelOnFeature))
+    ));
+    Ok(())
+}
+
+#[test]
+fn the_schema_still_refuses_an_unknown_kind_and_keeps_intents_append_only() -> TestResult {
+    let mut store = SqliteStore::open_in_memory()?;
+    intent_with_criterion(&mut store)?;
+    let actor = actor_id(&store.conn, &ada()?)?;
+    let unknown = store.conn.execute(
+        "INSERT INTO intents (kind, title, reason, proposed_by) VALUES ('epic', 't', 'r', ?1)",
+        [actor],
+    );
+    assert!(unknown.is_err());
+    for sql in ["UPDATE intents SET title = title", "DELETE FROM intents"] {
+        assert!(
+            store.conn.execute(sql, []).is_err(),
+            "{sql} should be refused"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_version_4_database_with_data_in_every_table_survives_the_rebuild() -> TestResult {
+    let db = TempDb::new()?;
+    let sha = "ab".repeat(20);
+    {
+        // A database as version 4 left it, with rows that refer to an intent
+        // from every table that can.
+        let raw = Connection::open(db.path())?;
+        for sql in &MIGRATIONS[..4] {
+            raw.execute_batch(sql)?;
+        }
+        raw.pragma_update(None, "user_version", 4)?;
+        raw.execute_batch(&format!(
+            "INSERT INTO actors (id, kind, name) VALUES (1, 'person', 'Ada'), (2, 'agent', 'claude');
+             INSERT INTO intents (id, kind, title, reason, proposed_by)
+                 VALUES (1, 'fix', 'Old fix', 'Because', 2);
+             INSERT INTO criteria (id, intent, statement, proposed_by) VALUES (1, 1, 'Holds', 2);
+             INSERT INTO intent_approvals (intent, last_criterion, approved_by) VALUES (1, 1, 1);
+             INSERT INTO plans (id, intent, author) VALUES (1, 1, 2);
+             INSERT INTO steps (id, plan, position, title) VALUES (1, 1, 0, 'Do it');
+             INSERT INTO runs (id, author, branch, session) VALUES (1, 2, 'fix/x', 's-1');
+             INSERT INTO run_assignments (run, intent, step) VALUES (1, 1, 1);
+             INSERT INTO run_events (run, kind, reason) VALUES (1, 'ended', 'other');
+             INSERT INTO proofs (id, criterion, commit_sha, verdict, claimed_level, author)
+                 VALUES (1, 1, '{sha}', 'established', 'T4', 2);
+             INSERT INTO proof_evidence (proof, kind, detail, added_by)
+                 VALUES (1, 'fix_confirmed', 'regression_1', 2);
+             INSERT INTO proof_paths (proof, path) VALUES (1, 'src');"
+        ))?;
+    }
+
+    let mut store = SqliteStore::open(db.path())?;
+    assert_eq!(schema_version(&store.conn)? as usize, MIGRATIONS.len());
+    let dangling: i64 =
+        store
+            .conn
+            .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |r| {
+                r.get(0)
+            })?;
+    assert_eq!(dangling, 0);
+
+    let intent = store.intent(IntentId::new(1))?;
+    assert_eq!(intent.kind(), IntentKind::Fix);
+    assert!(intent.is_approved());
+    assert_eq!(store.plans_for(intent.id())?.len(), 1);
+    let run = store.run(RunId::new(1))?;
+    assert_eq!(run.intent(), Some(intent.id()));
+    assert_eq!(run.ended(), Some("other"));
+    let proof = store.proof(ProofId::new(1))?;
+    assert_eq!(proof.level(), Level::T4);
+    assert_eq!(proof.covers().len(), 1);
+
+    // References are enforced again, and new rows can point at old intents.
+    let orphan = store.conn.execute(
+        "INSERT INTO criteria (intent, statement, proposed_by) VALUES (999, 's', 1)",
+        [],
+    );
+    assert!(orphan.is_err());
+    store.propose_criterion(intent.id(), "One more", &ada()?)?;
+    store.propose_intent(IntentKind::Chore, "Tidy", "Upkeep", &ada()?)?;
+    assert_eq!(store.intents()?.len(), 2);
+    Ok(())
+}

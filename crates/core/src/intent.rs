@@ -4,14 +4,17 @@
 
 use crate::{Actor, CriterionId, Error, IntentId, non_empty};
 
-/// Whether the intent adds something or fixes a bug. Only a fix can reach
-/// [`crate::Level::T4`].
+/// Whether the intent adds something, fixes a bug, or is upkeep. Only a fix
+/// can reach [`crate::Level::T4`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum IntentKind {
     /// A new capability or change.
     Feature,
     /// A bug fix.
     Fix,
+    /// Upkeep with no change in behaviour: a rename, a dependency update, a
+    /// move to new templates.
+    Chore,
 }
 
 /// A checkable statement the intent must satisfy.
