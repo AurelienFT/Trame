@@ -21,6 +21,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema/0001_init.sql"),
     include_str!("schema/0002_plans_runs_proofs.sql"),
     include_str!("schema/0003_proof_paths.sql"),
+    include_str!("schema/0004_run_events.sql"),
 ];
 
 /// How long a writer waits for another process to finish before failing.
@@ -499,6 +500,25 @@ impl Store for SqliteStore {
         let run = work::assign_run(&tx, run, intent, step)?;
         tx.commit()?;
         Ok(run)
+    }
+
+    fn end_run(&mut self, run: RunId, reason: &str) -> Result<Run, StoreError> {
+        let tx = self.write()?;
+        let run = work::end_run(&tx, run, reason)?;
+        tx.commit()?;
+        Ok(run)
+    }
+
+    fn resume_run(&mut self, run: RunId) -> Result<Run, StoreError> {
+        let tx = self.write()?;
+        let run = work::resume_run(&tx, run)?;
+        tx.commit()?;
+        Ok(run)
+    }
+
+    fn run_for_session(&self, session: &str) -> Result<Option<Run>, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        work::run_for_session(&tx, session)
     }
 
     fn run(&self, id: RunId) -> Result<Run, StoreError> {

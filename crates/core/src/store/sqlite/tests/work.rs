@@ -274,6 +274,76 @@ fn a_refused_run_stores_nothing() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn a_run_is_found_by_its_session_ended_and_picked_up_again() -> TestResult {
+    let db = TempDb::new()?;
+    let mut store = SqliteStore::open(db.path())?;
+    assert_eq!(store.run_for_session("s-1")?, None);
+    let run = store.start_run(&claude()?, Some("feat/x"), Some("s-1"))?;
+    store.start_run(&claude()?, None, Some("s-2"))?;
+    assert_eq!(store.run_for_session("s-1")?, Some(run.clone()));
+
+    let ended = store.end_run(run.id(), "prompt_input_exit")?;
+    assert_eq!(ended.ended(), Some("prompt_input_exit"));
+    assert!(matches!(
+        store.end_run(run.id(), "again"),
+        Err(StoreError::Rule(Error::RunAlreadyEnded(_)))
+    ));
+    drop(store);
+
+    let mut store = reopen(&db.path())?;
+    assert_eq!(store.run(run.id())?, ended);
+    assert_eq!(store.run_for_session("s-1")?, Some(ended));
+
+    let resumed = store.resume_run(run.id())?;
+    assert_eq!(resumed.ended(), None);
+    assert!(matches!(
+        store.resume_run(run.id()),
+        Err(StoreError::Rule(Error::RunNotEnded(_)))
+    ));
+    assert_eq!(store.run(run.id())?, resumed);
+    assert_eq!(count(&store, "run_events")?, 2);
+    Ok(())
+}
+
+#[test]
+fn a_refused_run_event_stores_nothing_and_events_are_append_only() -> TestResult {
+    let mut store = SqliteStore::open_in_memory()?;
+    let run = store.start_run(&claude()?, None, Some("s"))?;
+    assert!(matches!(
+        store.end_run(run.id(), " "),
+        Err(StoreError::Rule(Error::EmptyField("reason")))
+    ));
+    assert!(matches!(
+        store.end_run(RunId::new(9), "x"),
+        Err(StoreError::NotFound { what: "run", id: 9 })
+    ));
+    assert_eq!(count(&store, "run_events")?, 0);
+
+    store.end_run(run.id(), "other")?;
+    for sql in [
+        "UPDATE run_events SET reason = reason",
+        "DELETE FROM run_events",
+    ] {
+        assert!(
+            store.conn.execute(sql, []).is_err(),
+            "{sql} should be refused"
+        );
+    }
+    // The schema refuses an end without a reason and a resume with one.
+    for sql in [
+        "INSERT INTO run_events (run, kind) VALUES (1, 'ended')",
+        "INSERT INTO run_events (run, kind, reason) VALUES (1, 'resumed', 'x')",
+        "INSERT INTO run_events (run, kind, reason) VALUES (1, 'paused', 'x')",
+    ] {
+        assert!(
+            store.conn.execute(sql, []).is_err(),
+            "{sql} should be refused"
+        );
+    }
+    Ok(())
+}
+
 // --- Proofs -------------------------------------------------------------------
 
 #[test]

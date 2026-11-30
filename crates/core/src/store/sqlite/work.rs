@@ -236,7 +236,51 @@ pub(super) fn load_run(conn: &Connection, id: RunId) -> Result<Run, StoreError> 
         let step = step.map(from_db).transpose()?.map(StepId::new);
         run = run.for_work(IntentId::new(from_db(intent)?), step);
     }
+    let last_event = conn
+        .query_row(
+            "SELECT kind, reason FROM run_events WHERE run = ?1 ORDER BY id DESC LIMIT 1",
+            [raw],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
+        )
+        .optional()?;
+    match last_event {
+        Some((kind, Some(reason))) if kind == "ended" => run.end(reason).map_err(corrupt),
+        Some((kind, None)) if kind == "resumed" => Ok(run),
+        Some((kind, _)) => Err(StoreError::Corrupt(format!(
+            "unreadable run event `{kind}`"
+        ))),
+        None => Ok(run),
+    }
+}
+
+pub(super) fn end_run(conn: &Connection, id: RunId, reason: &str) -> Result<Run, StoreError> {
+    let run = load_run(conn, id)?.end(reason)?;
+    conn.execute(
+        "INSERT INTO run_events (run, kind, reason) VALUES (?1, 'ended', ?2)",
+        params![to_db(id.get())?, run.ended()],
+    )?;
     Ok(run)
+}
+
+pub(super) fn resume_run(conn: &Connection, id: RunId) -> Result<Run, StoreError> {
+    let run = load_run(conn, id)?.resume()?;
+    conn.execute(
+        "INSERT INTO run_events (run, kind) VALUES (?1, 'resumed')",
+        [to_db(id.get())?],
+    )?;
+    Ok(run)
+}
+
+pub(super) fn run_for_session(conn: &Connection, session: &str) -> Result<Option<Run>, StoreError> {
+    let id: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM runs WHERE session = ?1 ORDER BY id DESC LIMIT 1",
+            [session.trim()],
+            |row| row.get(0),
+        )
+        .optional()?;
+    id.map(|id| load_run(conn, RunId::new(from_db(id)?)))
+        .transpose()
 }
 
 pub(super) fn runs(conn: &Connection) -> Result<Vec<Run>, StoreError> {

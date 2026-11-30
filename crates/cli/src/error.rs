@@ -37,6 +37,13 @@ pub enum CliError {
     },
     /// A git command failed.
     Git(String),
+    /// A configuration file exists but cannot be used as it is.
+    InvalidConfig {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong with it.
+        reason: String,
+    },
 }
 
 impl fmt::Display for CliError {
@@ -65,6 +72,11 @@ impl fmt::Display for CliError {
                  and answered by hand."
             ),
             Self::Git(message) => write!(f, "{message}"),
+            Self::InvalidConfig { path, reason } => write!(
+                f,
+                "{} was left untouched: {reason}. Fix it and run the command again.",
+                path.display()
+            ),
         }
     }
 }
@@ -76,7 +88,8 @@ impl std::error::Error for CliError {
             | Self::NotInitialised { .. }
             | Self::NoIdentity
             | Self::NeedsTerminal { .. }
-            | Self::Git(_) => None,
+            | Self::Git(_)
+            | Self::InvalidConfig { .. } => None,
             Self::Io { source, .. } => Some(source),
             Self::Store(e) => Some(e),
         }

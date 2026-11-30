@@ -12,6 +12,7 @@ pub struct Run {
     step: Option<StepId>,
     branch: Option<String>,
     session: Option<String>,
+    ended: Option<String>,
 }
 
 impl Run {
@@ -24,6 +25,7 @@ impl Run {
             step: None,
             branch: None,
             session: None,
+            ended: None,
         }
     }
 
@@ -44,6 +46,30 @@ impl Run {
     pub fn in_session(mut self, session: impl Into<String>) -> Result<Self, Error> {
         self.session = Some(non_empty("session", session)?);
         Ok(self)
+    }
+
+    /// Ends the run, with the reason in a few words (for example how the
+    /// session closed). A run that already ended cannot end again.
+    pub fn end(mut self, reason: impl Into<String>) -> Result<Self, Error> {
+        if self.ended.is_some() {
+            return Err(Error::RunAlreadyEnded(self.id));
+        }
+        self.ended = Some(non_empty("reason", reason)?);
+        Ok(self)
+    }
+
+    /// Picks an ended run up again, as when a session is resumed.
+    pub fn resume(mut self) -> Result<Self, Error> {
+        if self.ended.is_none() {
+            return Err(Error::RunNotEnded(self.id));
+        }
+        self.ended = None;
+        Ok(self)
+    }
+
+    /// Why the run ended, or `None` while it is still going.
+    pub fn ended(&self) -> Option<&str> {
+        self.ended.as_deref()
     }
 
     /// The run's identifier.
@@ -101,6 +127,25 @@ mod tests {
         let run = Run::start(RunId::new(1), Actor::person("Ada")?).on_branch("fix/y")?;
         assert!(run.author().is_person());
         assert_eq!(run.session(), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_run_ends_once_and_can_be_picked_up_again() -> Result<(), Error> {
+        let run = Run::start(RunId::new(1), Actor::agent("claude")?);
+        assert_eq!(run.ended(), None);
+        assert_eq!(run.clone().resume(), Err(Error::RunNotEnded(RunId::new(1))));
+        assert_eq!(run.clone().end(" "), Err(Error::EmptyField("reason")));
+
+        let ended = run.end("the session closed")?;
+        assert_eq!(ended.ended(), Some("the session closed"));
+        assert_eq!(
+            ended.clone().end("again"),
+            Err(Error::RunAlreadyEnded(RunId::new(1)))
+        );
+
+        let resumed = ended.resume()?;
+        assert_eq!(resumed.ended(), None);
         Ok(())
     }
 
