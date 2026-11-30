@@ -63,8 +63,10 @@ a model and that code is written against the `Store` trait.
 
 ## Consequences
 
-- The landing page promises a free local mode without an account. That
-  promise is wrong and has to go (signal 2).
+- The landing page promised a free local mode without an account, hosted
+  runners, and support for Codex and Cursor (signal 2). The same change
+  rewrites it: Trame is online, the free plan is for one person, and the
+  page names Claude Code and work by hand only.
 - Setup has to be short, because it is the only time the binary is in the
   user's hands: install, sign in, connect the repository.
 - The CLI commands of the first slice (`intent list`, `show`, `approve`)

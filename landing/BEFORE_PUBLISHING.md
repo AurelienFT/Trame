@@ -8,57 +8,57 @@ pull request that fixes it. Line numbers refer to `index.html`.
 ## 1. Placeholders to fill in
 
 - [ ] `[TEAM PRICE]` in the Team plan (line 357).
-- [ ] `[USAGE PRICE]` in the Hosted runners plan (line 362).
-- [ ] `© 2026 [YOUR COMPANY]` in the footer (line 386): company name, and
+- [ ] `© 2026 [YOUR COMPANY]` in the footer (line 381): company name, and
       the year at publication.
 
 ## 2. Links that go nowhere (`href="#"`)
 
-- [ ] Header "Docs" (line 30) and footer "Docs" (line 388).
-- [ ] "Read the docs" in the final section (line 376).
-- [ ] "Get started free" in the final section (line 374): meant to open the
+- [ ] Header "Docs" (line 30) and footer "Docs" (line 383).
+- [ ] "Read the docs" in the final section (line 371).
+- [ ] "Get started free" in the final section (line 369): meant to open the
       app or the sign-up.
-- [ ] Footer "GitHub" (line 389): the repository URL, once you want it
+- [ ] Footer "GitHub" (line 384): the repository URL, once you want it
       public on the page.
-- [ ] Footer "Changelog" (line 390).
-- [ ] Footer "Privacy" (line 391): a privacy policy must exist before the
+- [ ] Footer "Changelog" (line 385).
+- [ ] Footer "Privacy" (line 386): a privacy policy must exist before the
       page collects anything or goes public.
 
 The header "Get started" and the hero "Get started free" scroll to the final
 section (`#install`). They work, but check that this is still what you want
 once a real sign-up exists.
 
-## 3. Statements that contradict decisions already taken
+## 3. Statements that contradicted decisions already taken
 
-These are the important ones. Each must be rewritten, or the decision
-changed.
+Three of these were rewritten to follow decisions 0004 and 0005. Check the
+new wording, and the pricing choice it implies.
 
-- [ ] **"Local core, optional team cloud"** (compare table, "Where it runs")
-      and the **Local plan: "CLI, MCP server, local app and project memory.
-      Open source, no account."** Decision 0004 says v1 is always online and
-      the local store is not offered to users as a mode.
-- [ ] **"Hosted runners: run agents in our cloud when your own machines are
-      busy."** Decision 0004 says Trame never calls a model and does not
-      start agents on the user's behalf, unless Anthropic approves it or an
-      API-key mode is added. Remove the plan or decide how it would work.
+- [x] **Local mode without an account.** The compare table now says
+      "Online, with hooks in your repo". The free plan is now "Solo": the
+      app, Claude Code hooks and project memory, for one person. The final
+      section says setup happens once in the terminal and the rest in the
+      app.
+- [ ] **The free Solo plan is an assumption.** The page kept "Free on your
+      own" and moved the free plan online. Confirm that a free plan for one
+      person exists, or change the heading and the plan.
+- [x] **Hosted runners.** The plan was removed: Trame never calls a model
+      and does not start agents on the user's behalf.
+- [x] **Codex, Cursor and "any agent".** The page now names Claude Code and
+      work by hand only, in the hero note, the illustrations, the feature
+      card and the compare table.
 - [ ] **"Bring your own agent subscription. Trame never resells tokens."**
       True to the constraint, but check the wording against Anthropic's
       terms: a third party may not offer claude.ai login for its product
       without approval.
-- [ ] **"Works with Claude Code, Codex, Cursor, your own agent, or no agent
-      at all"** (hero note) and **"Any agent, or by hand"** (compare table).
-      The first slice integrates with Claude Code only. Work by hand is
-      real. Other agents are not built or tested.
 
 ## 4. Statements the product does not back yet
 
-- [ ] **`npx trame init`** (lines 47, 167, 375). The CLI is not published on
+- [ ] **`npx trame init`** (lines 47, 167, 370). The CLI is not published on
       npm. Today it runs with `cargo run -p trame-cli -- init`.
-- [ ] **"Free and open source"** (hero note, Local plan). The repository has
+- [ ] **"Free and open source"** (hero note, Solo plan). The repository has
       no licence file and the crates are marked `UNLICENSED`. Choose a
       licence first.
-- [ ] **"Open the app"**, **"Start in the app"**, "local app". No app exists
-      yet.
+- [ ] **"Follow everything in the app"**, "the app" in the Solo plan. No
+      app is connected to real data yet.
 - [ ] **Team plan: "Sync, roles, autonomy rules, shared memory and stats per
       agent."** None of it is built. Autonomy rules are designed (decision
       0002) but not enforced.
