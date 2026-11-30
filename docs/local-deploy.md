@@ -38,6 +38,26 @@ TRAME_TEST_POSTGRES_URL=postgres://trame:trame@127.0.0.1:4003/postgres \
 Each test creates its own database and drops it at the end. The container
 has no volume: its data goes away with it.
 
+## The server
+
+The server is not in `compose.yaml` yet. Run it from the sources, against
+the Postgres above:
+
+```sh
+docker compose up -d postgres
+TRAME_DATABASE_URL=postgres://trame:trame@127.0.0.1:4003/postgres \
+    cargo run -p trame-server
+```
+
+It creates its tables on first start and listens on http://127.0.0.1:4002
+(`TRAME_PORT` changes the port). It has no sign-in yet, so it listens on
+this machine only and that cannot be changed.
+
+```sh
+curl -X POST http://127.0.0.1:4002/v1/projects        # {"id":1}
+curl http://127.0.0.1:4002/v1/projects/1/signals      # []
+```
+
 ## After a change
 
 - **Landing page:** nothing to do. The files are read from `landing/` as

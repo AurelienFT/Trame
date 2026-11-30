@@ -1,6 +1,6 @@
 [package]
 name = "trame-server"
-description = "Trame's hosted server. For now: the Postgres store it keeps projects in."
+description = "Trame's hosted server: the HTTP API and the Postgres store behind it."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,12 +10,29 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[[bin]]
+name = "trame-server"
+path = "src/main.rs"
+
 [dependencies]
+# The HTTP framework. Already in the workspace's lock file through Dioxus.
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+serde = { version = "1", features = ["derive"] }
+# The async runtime axum runs on. Store calls are synchronous and run on its
+# blocking threads.
+tokio = { version = "1", features = ["rt-multi-thread", "net"] }
+# What crosses the network.
+trame-api = { path = "../api" }
 # The synchronous Postgres client, which suits the synchronous `Store` trait.
 postgres = "0.19"
 # Domain types and the `Store` trait, without the SQLite backend.
 trame-core.workspace = true
 
 [dev-dependencies]
-# The cases every store must pass.
-trame-core = { workspace = true, features = ["store-suite"] }
+# The tests reach the server the way the binary does.
+trame-client = { path = "../client" }
+# To send requests a well-behaved client never would.
+ureq = { version = "3", default-features = false, features = ["json"] }
+serde_json = "1"
+# The cases every store must pass, and SQLite to serve them without Postgres.
+trame-core = { workspace = true, features = ["sqlite", "store-suite"] }
