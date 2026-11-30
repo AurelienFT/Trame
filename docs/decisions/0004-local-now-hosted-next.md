@@ -4,6 +4,8 @@
 - Date: 2026-11-30 (proposed and accepted by Aurélien)
 - Scope: how the local first slice is built so that the next version, a
   hosted web app, can be reached without rewriting it
+- Amended by decision 0005: the session reaches Trame through the local
+  binary, not through a remote MCP server
 
 ## Context
 
