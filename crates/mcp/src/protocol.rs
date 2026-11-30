@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use trame_core::{Actor, Store};
 
-use crate::tools;
+use crate::{Repository, tools};
 
 /// Protocol revisions this server speaks. The last one is offered when the
 /// client asks for a revision that is not listed.
@@ -21,7 +21,9 @@ fix with its reason and checkable criteria. Only a person approves an intent: \
 never try to approve one yourself; ask the person to run `trame intent approve \
 <id>` in a terminal. Call read_memory at the start of a task to see intents, \
 criteria and past decisions. File a signal when you notice something that \
-could become work but is outside your current task.";
+could become work but is outside your current task. When you start work on an \
+intent, call start_run. When a criterion is satisfied and the work is committed, \
+call attach_proof for it, naming the files it depends on.";
 
 /// One client connection.
 #[derive(Debug)]
@@ -57,9 +59,14 @@ impl Session {
     }
 
     /// Handles one line of input. Returns the line to send back, if any.
-    pub fn handle_line(&mut self, line: &str, store: &mut dyn Store) -> Option<String> {
+    pub fn handle_line(
+        &mut self,
+        line: &str,
+        store: &mut dyn Store,
+        repo: &dyn Repository,
+    ) -> Option<String> {
         let reply = match serde_json::from_str::<Value>(line) {
-            Ok(message) => self.handle(message, store),
+            Ok(message) => self.handle(message, store, repo),
             Err(_) => Some(error(
                 Value::Null,
                 PARSE_ERROR,
@@ -70,7 +77,12 @@ impl Session {
     }
 
     /// Handles one message. Notifications get no reply.
-    pub fn handle(&mut self, message: Value, store: &mut dyn Store) -> Option<Value> {
+    pub fn handle(
+        &mut self,
+        message: Value,
+        store: &mut dyn Store,
+        repo: &dyn Repository,
+    ) -> Option<Value> {
         let Some(object) = message.as_object() else {
             return Some(error(
                 Value::Null,
@@ -93,7 +105,7 @@ impl Session {
             "initialize" => result(id, self.initialize(&params)),
             "ping" => result(id, json!({})),
             "tools/list" => result(id, json!({ "tools": tools::definitions() })),
-            "tools/call" => self.call_tool(id, &params, store),
+            "tools/call" => self.call_tool(id, &params, store, repo),
             other => error(id, METHOD_NOT_FOUND, &format!("unknown method `{other}`")),
         })
     }
@@ -117,7 +129,13 @@ impl Session {
         })
     }
 
-    fn call_tool(&self, id: Value, params: &Value, store: &mut dyn Store) -> Value {
+    fn call_tool(
+        &self,
+        id: Value,
+        params: &Value,
+        store: &mut dyn Store,
+        repo: &dyn Repository,
+    ) -> Value {
         let Some(name) = params.get("name").and_then(Value::as_str) else {
             return error(id, INVALID_PARAMS, "tools/call needs the tool's name");
         };
@@ -133,7 +151,7 @@ impl Session {
             .unwrap_or_else(|| json!({}));
         // A refused or failed call is a normal result marked as an error, so
         // the model reads the reason and can correct itself.
-        let (text, is_error) = match tools::call(name, &arguments, &agent, store) {
+        let (text, is_error) = match tools::call(name, &arguments, &agent, store, repo) {
             Ok(text) => (text, false),
             Err(reason) => (reason, true),
         };

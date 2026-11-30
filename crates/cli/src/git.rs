@@ -109,6 +109,18 @@ impl History for Git {
     }
 }
 
+impl trame_mcp::Repository for Git {
+    fn head(&self) -> Result<Option<CommitSha>, String> {
+        Git::head(self).map_err(|e| e.to_string())
+    }
+
+    fn branch(&self) -> Option<String> {
+        let out = self.run(&["branch", "--show-current"]).ok()?;
+        let name = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        (out.status.success() && !name.is_empty()).then_some(name)
+    }
+}
+
 /// Used when the repository has no commit: nothing can be related to it.
 #[derive(Debug)]
 pub struct NoHistory;

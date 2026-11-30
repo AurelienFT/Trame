@@ -15,9 +15,20 @@ pub mod tools;
 
 use std::io::{BufRead, Write};
 
-use trame_core::Store;
+use trame_core::{CommitSha, History, Store};
 
 pub use protocol::Session;
+
+/// The repository the server works in. Implemented with git by the program
+/// that runs on the machine holding the repository.
+pub trait Repository: History {
+    /// The commit currently checked out. `None` when there is no commit yet.
+    /// `Err` carries the reason in plain words.
+    fn head(&self) -> Result<Option<CommitSha>, String>;
+
+    /// The current branch, if any.
+    fn branch(&self) -> Option<String>;
+}
 
 /// Serves MCP over a line-based stream until the input ends: one JSON
 /// message per line in, one per line out. Nothing else is written to
@@ -26,6 +37,7 @@ pub fn serve(
     input: impl BufRead,
     mut output: impl Write,
     store: &mut dyn Store,
+    repo: &dyn Repository,
 ) -> std::io::Result<()> {
     let mut session = Session::new();
     for line in input.lines() {
@@ -33,7 +45,7 @@ pub fn serve(
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(reply) = session.handle_line(&line, store) {
+        if let Some(reply) = session.handle_line(&line, store, repo) {
             writeln!(output, "{reply}")?;
             output.flush()?;
         }

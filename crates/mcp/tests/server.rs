@@ -1,14 +1,57 @@
 //! The MCP server, driven the way a client drives it: lines in, lines out.
 
 use serde_json::{Value, json};
-use trame_core::{Actor, IntentId, SqliteStore, Store};
-use trame_mcp::{Session, serve, tools};
+use trame_core::{
+    Actor, Changes, CommitSha, CriterionId, History, IntentId, Level, ProofId, RepoPath, RunId,
+    SqliteStore, StepDraft, Store, Verdict,
+};
+use trame_mcp::{Repository, Session, serve, tools};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+/// A repository described by hand: its current commit, its branch, and the
+/// files with changes that are not committed.
+#[derive(Default)]
+struct FakeRepo {
+    head: Option<CommitSha>,
+    branch: Option<String>,
+    uncommitted: Vec<RepoPath>,
+}
+
+impl History for FakeRepo {
+    fn changes(&self, from: &CommitSha, to: &CommitSha) -> Changes {
+        if from != to {
+            return Changes::Unknown;
+        }
+        if self.uncommitted.is_empty() {
+            Changes::None
+        } else {
+            Changes::Files(self.uncommitted.clone())
+        }
+    }
+}
+
+impl Repository for FakeRepo {
+    fn head(&self) -> Result<Option<CommitSha>, String> {
+        Ok(self.head.clone())
+    }
+
+    fn branch(&self) -> Option<String> {
+        self.branch.clone()
+    }
+}
+
+fn sha(c: char) -> CommitSha {
+    match CommitSha::parse(&c.to_string().repeat(40)) {
+        Ok(sha) => sha,
+        Err(e) => panic!("test commit: {e}"),
+    }
+}
 
 struct Client {
     session: Session,
     store: SqliteStore,
+    repo: FakeRepo,
     next_id: u64,
 }
 
@@ -18,6 +61,7 @@ impl Client {
         let mut client = Self {
             session: Session::new(),
             store: SqliteStore::open_in_memory()?,
+            repo: FakeRepo::default(),
             next_id: 0,
         };
         client.request(
@@ -35,7 +79,7 @@ impl Client {
     }
 
     fn send(&mut self, message: Value) -> Option<Value> {
-        self.session.handle(message, &mut self.store)
+        self.session.handle(message, &mut self.store, &self.repo)
     }
 
     fn request(
@@ -102,6 +146,7 @@ fn initialize_answers_with_the_asked_version_tools_and_instructions() -> TestRes
     let mut client = Client {
         session: Session::new(),
         store: SqliteStore::open_in_memory()?,
+        repo: FakeRepo::default(),
         next_id: 0,
     };
     let reply = client.request(
@@ -125,6 +170,7 @@ fn an_unknown_protocol_version_gets_the_latest_supported_one() -> TestResult {
     let mut client = Client {
         session: Session::new(),
         store: SqliteStore::open_in_memory()?,
+        repo: FakeRepo::default(),
         next_id: 0,
     };
     let reply = client.request("initialize", json!({ "protocolVersion": "2099-01-01" }))?;
@@ -157,7 +203,7 @@ fn malformed_and_unknown_messages_get_json_rpc_errors() -> TestResult {
 
     let garbage = client
         .session
-        .handle_line("{not json", &mut client.store)
+        .handle_line("{not json", &mut client.store, &client.repo)
         .ok_or("no reply")?;
     let garbage: Value = serde_json::from_str(&garbage)?;
     assert_eq!(garbage["error"]["code"], -32700);
@@ -189,7 +235,9 @@ fn every_listed_tool_has_a_name_a_description_and_an_object_schema() -> TestResu
             "create_intent",
             "propose_criteria",
             "file_signal",
-            "record_decision"
+            "record_decision",
+            "start_run",
+            "attach_proof"
         ]
     );
     for tool in listed {
@@ -220,7 +268,12 @@ fn the_stdio_loop_writes_one_json_line_per_request_and_nothing_else() -> TestRes
         "\n",
     );
     let mut output = Vec::new();
-    serve(input.as_bytes(), &mut output, &mut store)?;
+    serve(
+        input.as_bytes(),
+        &mut output,
+        &mut store,
+        &FakeRepo::default(),
+    )?;
     let text = String::from_utf8(output)?;
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines.len(), 2, "{text}");
@@ -426,6 +479,7 @@ fn a_client_without_a_name_is_still_recorded_as_an_agent() -> TestResult {
     let mut client = Client {
         session: Session::new(),
         store: SqliteStore::open_in_memory()?,
+        repo: FakeRepo::default(),
         next_id: 0,
     };
     client.request("initialize", json!({ "protocolVersion": "2025-06-18" }))?;
@@ -433,5 +487,272 @@ fn a_client_without_a_name_is_still_recorded_as_an_agent() -> TestResult {
     let source = client.store.signals()?[0].source().clone();
     assert!(!source.is_person());
     assert_eq!(source, Actor::agent("agent")?);
+    Ok(())
+}
+
+// --- Runs and proofs --------------------------------------------------------------
+
+/// A connected client with one approved intent that has two criteria, in a
+/// repository at commit `a` on branch `feat/x`.
+fn working_client() -> Result<Client, Box<dyn std::error::Error>> {
+    let mut client = Client::connected()?;
+    client.repo.head = Some(sha('a'));
+    client.repo.branch = Some("feat/x".into());
+    client.ok(
+        "create_intent",
+        json!({ "title": "List intents", "reason": "Visibility", "criteria": ["Lists every intent", "Shows approval"] }),
+    )?;
+    client
+        .store
+        .approve_intent(IntentId::new(1), &Actor::person("Ada")?)?;
+    Ok(client)
+}
+
+fn proof_args(extra: Value) -> Value {
+    let mut args = json!({
+        "criterion": 1,
+        "verdict": "done",
+        "evidence": "test",
+        "detail": "cargo test -p trame-cli list",
+        "covers": ["crates/cli"]
+    });
+    if let (Some(args), Some(extra)) = (args.as_object_mut(), extra.as_object()) {
+        for (key, value) in extra {
+            args.insert(key.clone(), value.clone());
+        }
+    }
+    args
+}
+
+#[test]
+fn start_run_records_a_run_by_the_agent_on_the_current_branch() -> TestResult {
+    let mut client = working_client()?;
+    let text = client.ok("start_run", json!({ "intent": 1 }))?;
+    assert!(text.starts_with("Run 1 is working on intent 1."), "{text}");
+    let run = client.store.run(RunId::new(1))?;
+    assert_eq!(run.author(), &Actor::agent("claude-code")?);
+    assert_eq!(run.intent(), Some(IntentId::new(1)));
+    assert_eq!(run.branch(), Some("feat/x"));
+    Ok(())
+}
+
+#[test]
+fn start_run_reuses_the_run_already_recorded_for_the_session() -> TestResult {
+    let mut client = working_client()?;
+    // What the session-start hook will do: record the run before any tool call.
+    let hooked = client.store.start_run(
+        &Actor::agent("claude-code")?,
+        Some("feat/x"),
+        Some("session-1"),
+    )?;
+    let plan = client.store.write_plan(
+        IntentId::new(1),
+        &Actor::person("Ada")?,
+        &[StepDraft {
+            title: "build".into(),
+            depends_on: vec![],
+        }],
+    )?;
+    let step = plan.steps()[0].id().get();
+
+    let text = client.ok(
+        "start_run",
+        json!({ "intent": 1, "run": hooked.id().get(), "step": step }),
+    )?;
+    assert!(
+        text.starts_with(&format!("Run 1 is working on intent 1, step {step}.")),
+        "{text}"
+    );
+    assert_eq!(client.store.runs()?.len(), 1, "no second run");
+    let run = client.store.run(hooked.id())?;
+    assert_eq!(run.session(), Some("session-1"));
+    assert_eq!(run.step().map(|s| s.get()), Some(step));
+    Ok(())
+}
+
+#[test]
+fn a_refused_start_run_records_no_run() -> TestResult {
+    let mut client = working_client()?;
+    assert_eq!(
+        client.refused("start_run", json!({ "intent": 9 }))?,
+        "no intent with id 9"
+    );
+    client.refused("start_run", json!({}))?;
+    client.refused("start_run", json!({ "intent": 1, "step": "two" }))?;
+    assert_eq!(
+        client.refused("start_run", json!({ "intent": 1, "run": 7 }))?,
+        "no run with id 7"
+    );
+    assert!(client.store.runs()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_proof_is_tied_to_the_current_commit_and_trame_sets_the_level() -> TestResult {
+    let mut client = working_client()?;
+    let text = client.ok("attach_proof", proof_args(json!({})))?;
+    assert_eq!(
+        text,
+        "Attached proof 1 to criterion 1 at commit aaaaaaa: Done · Tested."
+    );
+
+    let proof = client.store.proof(ProofId::new(1))?;
+    assert_eq!(proof.commit(), &sha('a'));
+    assert_eq!(proof.level(), Level::T2);
+    assert_eq!(proof.verdict(), Verdict::Established);
+    assert_eq!(proof.author(), &Actor::agent("claude-code")?);
+    assert_eq!(proof.covers(), [RepoPath::parse("crates/cli")?]);
+    Ok(())
+}
+
+#[test]
+fn the_agent_cannot_choose_the_level() -> TestResult {
+    let mut client = working_client()?;
+    // An extra "level" argument changes nothing: the evidence decides.
+    let text = client.ok(
+        "attach_proof",
+        proof_args(json!({ "evidence": "claim", "detail": "it works", "level": "double_checked" })),
+    )?;
+    assert!(text.ends_with("Done · Claimed."), "{text}");
+    assert_eq!(client.store.proof(ProofId::new(1))?.level(), Level::T0);
+
+    let listed = tools::definitions();
+    let schema = listed
+        .as_array()
+        .and_then(|tools| tools.iter().find(|t| t["name"] == "attach_proof"))
+        .ok_or("attach_proof is not listed")?;
+    assert!(schema["inputSchema"]["properties"].get("level").is_none());
+    Ok(())
+}
+
+#[test]
+fn each_kind_of_evidence_gets_its_level_and_fix_only_applies_to_a_fix() -> TestResult {
+    let mut client = working_client()?;
+    let code = client.ok(
+        "attach_proof",
+        proof_args(json!({ "evidence": "code", "detail": "the loop lists all", "location": "crates/cli/src/intent.rs:120" })),
+    )?;
+    assert!(code.ends_with("Done · Explained."), "{code}");
+    client.refused("attach_proof", proof_args(json!({ "evidence": "code" })))?;
+
+    let on_feature = client.refused("attach_proof", proof_args(json!({ "evidence": "fix" })))?;
+    assert!(
+        on_feature.contains("only applies to a bug fix"),
+        "{on_feature}"
+    );
+
+    client.ok("create_intent", json!({ "title": "Fix crash", "reason": "It crashes", "kind": "fix", "criteria": ["No crash"] }))?;
+    let fixed = client.ok(
+        "attach_proof",
+        proof_args(json!({ "criterion": 3, "evidence": "fix" })),
+    )?;
+    assert!(fixed.ends_with("Done · Fix confirmed."), "{fixed}");
+    Ok(())
+}
+
+#[test]
+fn a_proof_is_refused_without_a_commit_or_with_uncommitted_covered_files() -> TestResult {
+    let mut client = working_client()?;
+
+    client.repo.head = None;
+    let no_commit = client.refused("attach_proof", proof_args(json!({})))?;
+    assert!(no_commit.contains("There is no commit yet"), "{no_commit}");
+
+    client.repo.head = Some(sha('a'));
+    client.repo.uncommitted = vec![
+        RepoPath::parse("crates/cli/src/main.rs")?,
+        RepoPath::parse("notes.txt")?,
+    ];
+    let dirty = client.refused("attach_proof", proof_args(json!({})))?;
+    assert!(
+        dirty.contains("not committed: crates/cli/src/main.rs."),
+        "{dirty}"
+    );
+
+    // Uncommitted files elsewhere do not block a proof that names its files...
+    client.repo.uncommitted = vec![RepoPath::parse("notes.txt")?];
+    client.ok("attach_proof", proof_args(json!({})))?;
+    // ...but they block one that names none, since it depends on everything.
+    let unscoped = client.refused("attach_proof", proof_args(json!({ "covers": [] })))?;
+    assert!(unscoped.contains("notes.txt"), "{unscoped}");
+
+    assert_eq!(client.store.proofs_for(CriterionId::new(1))?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_proof_without_files_is_accepted_with_a_warning() -> TestResult {
+    let mut client = working_client()?;
+    let text = client.ok("attach_proof", proof_args(json!({ "covers": [] })))?;
+    assert!(
+        text.contains("names no files, so any later change will reopen"),
+        "{text}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_refused_proof_stores_nothing() -> TestResult {
+    let mut client = working_client()?;
+    for (extra, expected) in [
+        (json!({ "criterion": 99 }), "no criterion with id 99"),
+        (json!({ "verdict": "perfect" }), "`verdict` must be"),
+        (json!({ "evidence": "vibes" }), "`evidence` must be"),
+        (json!({ "detail": " " }), "must not be empty"),
+        (
+            json!({ "covers": ["../outside"] }),
+            "not a path inside the repository",
+        ),
+        (
+            json!({ "covers": ["/etc/passwd"] }),
+            "not a path inside the repository",
+        ),
+    ] {
+        let text = client.refused("attach_proof", proof_args(extra))?;
+        assert!(text.contains(expected), "expected {expected:?} in {text:?}");
+    }
+    client.refused(
+        "attach_proof",
+        json!({ "verdict": "done", "evidence": "test", "detail": "t" }),
+    )?;
+    assert!(client.store.proofs_for(CriterionId::new(1))?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn memory_shows_each_criterions_state_once_there_is_a_commit() -> TestResult {
+    let mut client = working_client()?;
+    client.ok("attach_proof", proof_args(json!({})))?;
+    client.ok(
+        "attach_proof",
+        proof_args(json!({ "criterion": 2, "verdict": "broken" })),
+    )?;
+
+    let memory = client.ok("read_memory", json!({}))?;
+    assert!(
+        memory.contains("- Criterion 1: Lists every intent [Done · Tested]"),
+        "{memory}"
+    );
+    assert!(
+        memory.contains(
+            "- Criterion 2: Shows approval [Broken · Tested · A failing case is confirmed.]"
+        ),
+        "{memory}"
+    );
+
+    // Seen from another commit, the fake history is unknown: never Done.
+    client.repo.head = Some(sha('b'));
+    let later = client.ok("read_memory", json!({}))?;
+    assert!(
+        later.contains("- Criterion 1: Lists every intent [To do · Not observed"),
+        "{later}"
+    );
+
+    client.repo.head = None;
+    let no_commit = client.ok("read_memory", json!({}))?;
+    assert!(
+        no_commit.contains("- Criterion 1: Lists every intent\n"),
+        "{no_commit}"
+    );
     Ok(())
 }
