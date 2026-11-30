@@ -3,6 +3,9 @@
 A static page: `index.html` and `styles.css`. No build step, no framework, no
 JavaScript, no tracking. It sits outside the Cargo workspace.
 
+**Not ready to publish.** `BEFORE_PUBLISHING.md` lists everything to fix
+first: placeholders, dead links, and statements the product does not back.
+
 ## View it locally
 
 Open the file directly:
