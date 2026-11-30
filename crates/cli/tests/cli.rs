@@ -443,3 +443,144 @@ fn the_whole_loop_from_an_agents_proof_to_what_the_person_sees() -> TestResult {
     );
     Ok(())
 }
+
+fn hook(dir: &Path, event: &str, input: &str) -> Result<Output, Box<dyn std::error::Error>> {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_trame"))
+        .args(["hook", event])
+        .current_dir(dir)
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    child
+        .stdin
+        .take()
+        .ok_or("no stdin")?
+        .write_all(input.as_bytes())?;
+    Ok(child.wait_with_output()?)
+}
+
+#[test]
+fn session_hooks_turn_a_session_into_a_run_that_the_agent_can_use() -> TestResult {
+    let dir = project()?;
+    let p = dir.path();
+    let started = hook(
+        p,
+        "session-start",
+        r#"{"session_id":"s-1","transcript_path":"/x","cwd":"/x","hook_event_name":"SessionStart","source":"startup"}"#,
+    )?;
+    assert!(started.status.success());
+    assert!(started.stderr.is_empty(), "{}", stderr(&started));
+    assert!(
+        stdout(&started).starts_with("Trame: this session is recorded as run 1."),
+        "{}",
+        stdout(&started)
+    );
+
+    // The agent uses the run number it was given.
+    let calls = agent_calls(
+        p,
+        &[
+            (
+                "create_intent",
+                serde_json::json!({ "title": "t", "reason": "r" }),
+            ),
+            ("start_run", serde_json::json!({ "intent": 1, "run": 1 })),
+        ],
+    )?;
+    assert!(calls.iter().all(|(_, is_error)| !is_error), "{calls:?}");
+
+    let ended = hook(
+        p,
+        "session-end",
+        r#"{"session_id":"s-1","hook_event_name":"SessionEnd","reason":"other"}"#,
+    )?;
+    assert!(ended.status.success());
+    assert!(ended.stdout.is_empty() && ended.stderr.is_empty());
+
+    // Resuming the session picks the same run up, still tied to its intent.
+    let resumed = hook(
+        p,
+        "session-start",
+        r#"{"session_id":"s-1","source":"resume"}"#,
+    )?;
+    assert_eq!(
+        stdout(&resumed),
+        "Trame: this session continues as run 1. It is working on intent 1.\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn hooks_never_fail_the_session() -> TestResult {
+    // Outside a git repository, and in one where Trame is not set up.
+    let nowhere = TempDir::new()?;
+    let bare = TempDir::new()?;
+    assert!(
+        Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(bare.path())
+            .output()?
+            .status
+            .success()
+    );
+    for dir in [nowhere.path(), bare.path()] {
+        for event in ["session-start", "session-end"] {
+            let out = hook(dir, event, r#"{"session_id":"s"}"#)?;
+            assert!(out.status.success(), "{event}");
+            assert!(
+                out.stdout.is_empty() && out.stderr.is_empty(),
+                "{event}: {}",
+                stderr(&out)
+            );
+        }
+    }
+    // Garbage or empty input in a real project.
+    let dir = project()?;
+    for input in ["", "not json", "[]", "{}"] {
+        let out = hook(dir.path(), "session-start", input)?;
+        assert!(out.status.success(), "{input:?}");
+        assert!(out.stdout.is_empty(), "{input:?}: {}", stdout(&out));
+    }
+    Ok(())
+}
+
+#[test]
+fn claude_code_install_writes_the_configuration_once() -> TestResult {
+    let dir = project()?;
+    let out = trame(dir.path(), &["claude-code", "install"])?;
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stdout(&out).contains("Connected this repository to Claude Code."),
+        "{}",
+        stdout(&out)
+    );
+
+    let mcp: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.path().join(".mcp.json"))?)?;
+    assert_eq!(mcp["mcpServers"]["trame"]["command"], "trame");
+    let settings: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(
+        dir.path().join(".claude/settings.json"),
+    )?)?;
+    assert_eq!(
+        settings["hooks"]["SessionEnd"][0]["hooks"][0]["command"],
+        "trame hook session-end"
+    );
+
+    let again = trame(dir.path(), &["claude-code", "install"])?;
+    assert!(
+        stdout(&again).contains("Nothing changed"),
+        "{}",
+        stdout(&again)
+    );
+
+    // The hook command is hidden from the help: it is not for people.
+    let help = stdout(&trame(dir.path(), &["--help"])?);
+    assert!(help.contains("claude-code"), "{help}");
+    assert!(!help.contains("hook"), "{help}");
+    Ok(())
+}

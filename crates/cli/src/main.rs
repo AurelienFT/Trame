@@ -1,11 +1,13 @@
 //! The `trame` binary.
 
+mod claude_code;
 mod error;
 mod git;
+mod hook;
 mod intent;
 mod project;
 
-use std::io::{BufRead, IsTerminal, Write};
+use std::io::{BufRead, IsTerminal, Read, Write};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -29,9 +31,34 @@ enum Command {
     Init,
     /// Run the MCP server on standard input and output, for an agent.
     Mcp,
+    /// Connect this repository to Claude Code.
+    #[command(subcommand, name = "claude-code")]
+    ClaudeCode(ClaudeCodeCommand),
+    /// Called by Claude Code hooks. Not meant to be run by hand.
+    #[command(subcommand, hide = true)]
+    Hook(HookCommand),
     /// Work with intents: a feature or fix, its reason and its criteria.
     #[command(subcommand)]
     Intent(IntentCommand),
+}
+
+#[derive(Debug, Subcommand)]
+enum ClaudeCodeCommand {
+    /// Add the Trame MCP server and session hooks to this repository's
+    /// Claude Code configuration.
+    Install {
+        /// How Claude Code should run Trame.
+        #[arg(long, default_value = "trame")]
+        command: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Subcommand)]
+enum HookCommand {
+    /// A Claude Code session started.
+    SessionStart,
+    /// A Claude Code session ended.
+    SessionEnd,
 }
 
 #[derive(Debug, Subcommand)]
@@ -135,6 +162,41 @@ fn run_intent(command: IntentCommand) -> Result<ExitCode, CliError> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// Runs a hook. A hook must never get in the way of the session it is
+/// attached to: outside a Trame project it does nothing, and any failure is
+/// reported on standard error without failing.
+fn run_hook(command: HookCommand) {
+    let outcome = (|| -> Result<Option<String>, CliError> {
+        let start = match std::env::var_os("CLAUDE_PROJECT_DIR") {
+            Some(dir) => std::path::PathBuf::from(dir),
+            None => current_dir()?,
+        };
+        let (root, mut store) = match project::open(&start) {
+            Ok(opened) => opened,
+            Err(CliError::NotInitialised { .. } | CliError::NotInGitRepository { .. }) => {
+                return Ok(None);
+            }
+            Err(e) => return Err(e),
+        };
+        let mut text = String::new();
+        // Unreadable input is treated as no input.
+        let _ = std::io::stdin().lock().read_to_string(&mut text);
+        let input = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
+        match command {
+            HookCommand::SessionStart => {
+                let branch = trame_mcp::Repository::branch(&Git::new(&root));
+                hook::session_start(store.as_mut(), branch.as_deref(), &input)
+            }
+            HookCommand::SessionEnd => hook::session_end(store.as_mut(), &input).map(|()| None),
+        }
+    })();
+    match outcome {
+        Ok(Some(context)) => println!("{context}"),
+        Ok(None) => {}
+        Err(e) => eprintln!("trame: this session was not recorded: {e}"),
+    }
+}
+
 fn current_dir() -> Result<std::path::PathBuf, CliError> {
     std::env::current_dir().map_err(|source| CliError::Io {
         path: ".".into(),
@@ -159,6 +221,15 @@ fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     source,
                 }
             })?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::ClaudeCode(ClaudeCodeCommand::Install { command }) => {
+            let root = project::find_root(&current_dir()?)?;
+            print!("{}", claude_code::install(&root, &command)?);
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Hook(command) => {
+            run_hook(command);
             Ok(ExitCode::SUCCESS)
         }
         Command::Intent(command) => run_intent(command),

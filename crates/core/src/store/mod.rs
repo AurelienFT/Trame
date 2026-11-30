@@ -167,6 +167,15 @@ pub trait Store {
         step: Option<StepId>,
     ) -> Result<Run, StoreError>;
 
+    /// Records that a run ended, and why.
+    fn end_run(&mut self, run: RunId, reason: &str) -> Result<Run, StoreError>;
+
+    /// Records that an ended run was picked up again.
+    fn resume_run(&mut self, run: RunId) -> Result<Run, StoreError>;
+
+    /// The latest run recorded for an agent session, if any.
+    fn run_for_session(&self, session: &str) -> Result<Option<Run>, StoreError>;
+
     /// One run.
     fn run(&self, id: RunId) -> Result<Run, StoreError>;
 

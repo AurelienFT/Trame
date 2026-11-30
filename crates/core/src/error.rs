@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::{CriterionId, IntentId, Level, StepId};
+use crate::{CriterionId, IntentId, Level, RunId, StepId};
 
 /// A rule of the domain was broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +49,10 @@ pub enum Error {
     },
     /// The plan's dependencies form a cycle through this step.
     DependencyCycle(StepId),
+    /// The run already ended.
+    RunAlreadyEnded(RunId),
+    /// The run is still going, so it cannot be picked up again.
+    RunNotEnded(RunId),
     /// The author of a proof tried to raise its level.
     SelfRaise,
     /// A raise must reach a strictly higher level than the current one.
@@ -106,6 +110,8 @@ impl fmt::Display for Error {
                     id.get()
                 )
             }
+            Self::RunAlreadyEnded(id) => write!(f, "run {} already ended", id.get()),
+            Self::RunNotEnded(id) => write!(f, "run {} has not ended", id.get()),
             Self::SelfRaise => write!(f, "the author of a proof cannot raise its level"),
             Self::LevelNotRaised { current, supported } => write!(
                 f,
