@@ -327,12 +327,21 @@ fn a_fix_can_be_created_and_a_wrong_kind_is_refused() -> TestResult {
         trame_core::IntentKind::Fix
     );
 
+    client.ok(
+        "create_intent",
+        json!({ "title": "Rename helpers", "reason": "Clearer names", "kind": "chore" }),
+    )?;
+    assert_eq!(
+        client.store.intent(IntentId::new(2))?.kind(),
+        trame_core::IntentKind::Chore
+    );
+
     let text = client.refused(
         "create_intent",
-        json!({ "title": "t", "reason": "r", "kind": "chore" }),
+        json!({ "title": "t", "reason": "r", "kind": "epic" }),
     )?;
-    assert!(text.contains("\"feature\" or \"fix\""), "{text}");
-    assert_eq!(client.store.intents()?.len(), 1);
+    assert!(text.contains("\"feature\", \"fix\" or \"chore\""), "{text}");
+    assert_eq!(client.store.intents()?.len(), 2);
     Ok(())
 }
 

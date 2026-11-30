@@ -10,9 +10,13 @@ pub mod runs;
 pub mod today;
 pub mod triage;
 
-use trame_core::{Actor, IntentId, IntentKind, Level, Verdict};
+use trame_core::{Actor, IntentId, IntentKind, Verdict};
 
-use crate::data::{IntentEntry, RunEntry, Snapshot, Zone};
+pub use trame_core::snapshot::{
+    Shown, StepPosition, Tally, ready_to_validate, shown, step_position, tally,
+};
+
+use crate::data::{RunEntry, Snapshot};
 
 /// A title with a line of context under it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,11 +94,12 @@ pub fn verdict_class(verdict: Verdict) -> &'static str {
     }
 }
 
-/// "Feature" or "Fix".
+/// "Feature", "Fix" or "Chore".
 pub fn kind_label(kind: IntentKind) -> &'static str {
     match kind {
         IntentKind::Feature => "Feature",
         IntentKind::Fix => "Fix",
+        IntentKind::Chore => "Chore",
     }
 }
 
@@ -183,110 +188,12 @@ pub fn project_line(snapshot: &Snapshot) -> String {
     )
 }
 
-/// What a criterion shows once its zone's policy is taken into account.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Shown {
-    /// The verdict to show.
-    pub verdict: Verdict,
-    /// The level a proof reached, when one still counts.
-    pub level: Option<Level>,
-    /// The level the zone asks for and the proof has not reached.
-    pub needs: Option<Level>,
-}
-
-/// Applies the zone's lowest level (decision 0002): a criterion whose proof
-/// is below it is not done yet, and what is missing is that level.
-pub fn shown(verdict: Verdict, level: Option<Level>, zone: Option<&Zone>) -> Shown {
-    let needs = zone
-        .map(|zone| zone.min_level)
-        .filter(|min| level.is_none_or(|level| level < *min));
-    let verdict = match (verdict, needs) {
-        (Verdict::Established, Some(_)) => Verdict::Owed,
-        (verdict, _) => verdict,
-    };
-    Shown {
-        verdict,
-        level,
-        needs,
-    }
-}
-
-/// How an intent's criteria stand.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Tally {
-    /// How many criteria the intent has.
-    pub total: usize,
-    /// How many are done.
-    pub done: usize,
-    /// How many have a gap.
-    pub gaps: usize,
-    /// How many have a confirmed failing case.
-    pub broken: usize,
-}
-
-impl Tally {
-    /// Whether every criterion is done. An intent without criteria is not.
-    pub fn all_done(self) -> bool {
-        self.total > 0 && self.done == self.total
-    }
-
-    /// "2 of 4 done".
-    pub fn progress(self) -> String {
-        format!("{} of {} done", self.done, self.total)
-    }
-}
-
-/// Counts an intent's criteria by what they show.
-pub fn tally(snapshot: &Snapshot, entry: &IntentEntry) -> Tally {
-    let mut tally = Tally::default();
-    for criterion in entry.intent.criteria() {
-        let status = snapshot.status(criterion.id());
-        tally.total += 1;
-        match shown(status.verdict(), status.level(), entry.zone.as_ref()).verdict {
-            Verdict::Established => tally.done += 1,
-            Verdict::Invalid => tally.gaps += 1,
-            Verdict::Broken => tally.broken += 1,
-            Verdict::Owed => {}
-        }
-    }
-    tally
-}
-
-/// Whether the intent waits for a person to validate it: approved, every
-/// criterion done, not shipped yet.
-pub fn ready_to_validate(snapshot: &Snapshot, entry: &IntentEntry) -> bool {
-    entry.intent.is_approved() && entry.delivery.is_none() && tally(snapshot, entry).all_done()
-}
-
 /// What a run works on: its plan step's title, or its own title.
 pub fn run_title(snapshot: &Snapshot, entry: &RunEntry) -> String {
     step_position(snapshot, entry)
         .map(|position| position.title)
         .or_else(|| entry.title.clone())
         .unwrap_or_else(|| "Untitled run".to_owned())
-}
-
-/// Where a run's step sits in its plan.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StepPosition {
-    /// The step's title.
-    pub title: String,
-    /// Its position, starting at 1.
-    pub number: usize,
-    /// How many steps the plan has.
-    pub of: usize,
-}
-
-/// Finds the step a run attempts in its intent's plan.
-pub fn step_position(snapshot: &Snapshot, entry: &RunEntry) -> Option<StepPosition> {
-    let plan = snapshot.intent(entry.run.intent()?)?.plan.as_ref()?;
-    let step = entry.run.step()?;
-    let index = plan.steps().iter().position(|s| s.id() == step)?;
-    Some(StepPosition {
-        title: plan.steps().get(index)?.title().to_owned(),
-        number: index + 1,
-        of: plan.steps().len(),
-    })
 }
 
 /// Names, without repeats, in the order first seen.
@@ -304,15 +211,7 @@ pub fn distinct_names<'a>(actors: impl IntoIterator<Item = &'a Actor>) -> Vec<&'
 mod tests {
     use super::*;
     use crate::data::sample;
-    use trame_core::{Error, RepoPath};
-
-    fn zone(min_level: Level) -> Result<Zone, Error> {
-        Ok(Zone {
-            path: RepoPath::parse("checkout/")?,
-            min_level,
-            person_check: true,
-        })
-    }
+    use trame_core::{Error, Level};
 
     #[test]
     fn durations_use_the_largest_unit_that_fits() {
@@ -361,33 +260,6 @@ mod tests {
         assert_eq!(segments("plain").len(), 1);
         assert!(segments("`code` first")[0].code);
         assert!(segments("").is_empty());
-    }
-
-    #[test]
-    fn a_proof_below_the_zone_level_is_not_done() -> Result<(), Error> {
-        let tested = zone(Level::T2)?;
-        let explained = shown(Verdict::Established, Some(Level::T1), Some(&tested));
-        assert_eq!(explained.verdict, Verdict::Owed);
-        assert_eq!(explained.needs, Some(Level::T2));
-
-        let reached = shown(Verdict::Established, Some(Level::T3), Some(&tested));
-        assert_eq!(reached.verdict, Verdict::Established);
-        assert_eq!(reached.needs, None);
-
-        let no_zone = shown(Verdict::Established, Some(Level::T0), None);
-        assert_eq!(no_zone.verdict, Verdict::Established);
-        Ok(())
-    }
-
-    #[test]
-    fn a_zone_never_hides_a_finding() -> Result<(), Error> {
-        let tested = zone(Level::T2)?;
-        for verdict in [Verdict::Invalid, Verdict::Broken] {
-            let s = shown(verdict, Some(Level::T1), Some(&tested));
-            assert_eq!(s.verdict, verdict);
-            assert_eq!(s.needs, Some(Level::T2));
-        }
-        Ok(())
     }
 
     #[test]

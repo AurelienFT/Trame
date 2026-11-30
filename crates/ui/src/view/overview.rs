@@ -551,7 +551,7 @@ mod tests {
                     "4 steps, waiting for your OK"
                 ),
                 (
-                    "Feature · written by Maya",
+                    "Chore · written by Maya",
                     [Past; 5],
                     "Shipped 2 h ago",
                     "Coded by hand · Maya"

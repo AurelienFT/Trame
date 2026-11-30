@@ -24,6 +24,7 @@ pub mod plan;
 pub mod proof;
 pub mod run;
 pub mod signal;
+pub mod snapshot;
 pub mod status;
 pub mod store;
 pub mod verdict;

@@ -52,6 +52,7 @@ fn kind_word(kind: IntentKind) -> &'static str {
     match kind {
         IntentKind::Feature => "Feature",
         IntentKind::Fix => "Fix",
+        IntentKind::Chore => "Chore",
     }
 }
 

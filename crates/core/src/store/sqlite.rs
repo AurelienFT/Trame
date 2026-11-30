@@ -22,6 +22,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema/0002_plans_runs_proofs.sql"),
     include_str!("schema/0003_proof_paths.sql"),
     include_str!("schema/0004_run_events.sql"),
+    include_str!("schema/0005_intent_kind_chore.sql"),
 ];
 
 /// How long a writer waits for another process to finish before failing.
@@ -57,8 +58,11 @@ impl SqliteStore {
         conn.busy_timeout(BUSY_TIMEOUT)?;
         set_wal(&conn)?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
-        conn.pragma_update(None, "foreign_keys", "ON")?;
+        // A migration that rebuilds a table needs foreign keys off while it
+        // runs. `migrate` checks them all before committing.
+        conn.pragma_update(None, "foreign_keys", "OFF")?;
         migrate(&mut conn)?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
         Ok(Self { conn })
     }
 }
@@ -119,6 +123,22 @@ fn migrate(conn: &mut Connection) -> Result<(), StoreError> {
         tx.execute_batch(sql)?;
         tx.pragma_update(None, "user_version", version)?;
     }
+    if found < supported {
+        // Foreign keys were off while migrating: make sure every reference
+        // still points at a row before keeping the result.
+        let broken: Option<String> = tx
+            .query_row(
+                "SELECT \"table\" FROM pragma_foreign_key_check LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(table) = broken {
+            return Err(StoreError::Corrupt(format!(
+                "the schema upgrade would leave `{table}` pointing at missing rows; nothing was changed"
+            )));
+        }
+    }
     tx.commit()?;
     Ok(())
 }
@@ -151,6 +171,7 @@ fn intent_kind_code(kind: IntentKind) -> &'static str {
     match kind {
         IntentKind::Feature => "feature",
         IntentKind::Fix => "fix",
+        IntentKind::Chore => "chore",
     }
 }
 
@@ -158,6 +179,7 @@ fn intent_kind_from(kind: &str) -> Result<IntentKind, StoreError> {
     match kind {
         "feature" => Ok(IntentKind::Feature),
         "fix" => Ok(IntentKind::Fix),
+        "chore" => Ok(IntentKind::Chore),
         other => Err(StoreError::Corrupt(format!(
             "unknown intent kind `{other}`"
         ))),
