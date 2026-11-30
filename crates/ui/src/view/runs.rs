@@ -348,7 +348,9 @@ pub fn run_detail(snapshot: &Snapshot, id: RunId) -> Option<RunDetail> {
                 .unwrap_or_else(|| "Working. It has not said on what.".to_owned()),
             Tone::Neutral,
         ),
-        RunState::Paused { question } => ("Waiting for your answer", question.clone(), Tone::Gap),
+        RunState::Paused { question, .. } => {
+            ("Waiting for your answer", question.clone(), Tone::Gap)
+        }
         RunState::Queued { .. } => ("Not started", state_words(snapshot, run), Tone::Muted),
         RunState::Finished => ("Ended", state_words(snapshot, run), Tone::Done),
         RunState::Stopped { .. } => ("Ended", state_words(snapshot, run), Tone::Broken),

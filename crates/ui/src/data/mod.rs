@@ -213,6 +213,8 @@ pub enum RunState {
     Paused {
         /// What it asks.
         question: String,
+        /// The answers it offers, if it offers any.
+        options: Vec<String>,
     },
     /// Waiting for another step to finish.
     Queued {

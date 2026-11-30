@@ -123,7 +123,7 @@ fn needs_you(snapshot: &Snapshot) -> Vec<Need> {
         .runs
         .iter()
         .filter_map(|run| match &run.state {
-            RunState::Paused { question } => Some((run, question.as_str())),
+            RunState::Paused { question, .. } => Some((run, question.as_str())),
             _ => None,
         })
         .collect();
