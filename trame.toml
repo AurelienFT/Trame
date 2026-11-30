@@ -1,0 +1,12 @@
+# Trame configuration. Commit this file; it is reviewed like code.
+#
+# Autonomy zones set stricter rules for parts of the repository.
+# They are described in docs/decisions/0002-autonomy-zones.md of the Trame
+# project. This version of Trame does not enforce them yet.
+#
+# [[zone]]
+# name = "payments"
+# paths = ["crates/payments/**"]
+# agent_runs = "needs_person"   # an agent needs a person's go-ahead on the plan step
+# min_level = "T3"              # Done needs at least Double-checked
+# person_check = true           # a person must take part in the proof
