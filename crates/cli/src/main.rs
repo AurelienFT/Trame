@@ -27,6 +27,8 @@ struct Cli {
 enum Command {
     /// Set up Trame in the current git repository.
     Init,
+    /// Run the MCP server on standard input and output, for an agent.
+    Mcp,
     /// Work with intents: a feature or fix, its reason and its criteria.
     #[command(subcommand)]
     Intent(IntentCommand),
@@ -144,6 +146,16 @@ fn run(cli: Cli) -> Result<ExitCode, CliError> {
     match cli.command {
         Command::Init => {
             print!("{}", project::init(&current_dir()?)?);
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Mcp => {
+            let (_root, mut store) = project::open(&current_dir()?)?;
+            let stdin = std::io::stdin().lock();
+            let stdout = std::io::stdout().lock();
+            trame_mcp::serve(stdin, stdout, store.as_mut()).map_err(|source| CliError::Io {
+                path: "standard input/output".into(),
+                source,
+            })?;
             Ok(ExitCode::SUCCESS)
         }
         Command::Intent(command) => run_intent(command),

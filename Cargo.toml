@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 trame-core = { path = "crates/core" }
+trame-mcp = { path = "crates/mcp" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
