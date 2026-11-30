@@ -1,0 +1,11 @@
+// Deploys the landing page (the static files in landing/) to Cloudflare.
+// Cloudflare's build runs `npx wrangler deploy` on main and
+// `npx wrangler versions upload` on other branches; both read this file.
+{
+  // Must be the name of the project created in the Cloudflare dashboard.
+  "name": "trame-landing",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./landing"
+  }
+}
