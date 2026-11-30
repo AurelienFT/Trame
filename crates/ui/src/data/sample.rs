@@ -211,8 +211,22 @@ impl Builder {
         self.proposals.push(Proposal {
             kind,
             title: title.to_owned(),
+            summary: String::new(),
             signals,
+            criteria: Vec::new(),
+            zone: None,
+            dismissed_before: 0,
         });
+    }
+
+    /// Completes the last proposal.
+    fn describe(&mut self, summary: &str, criteria: &[&str], zone: Option<Zone>, dismissed: u32) {
+        if let Some(proposal) = self.proposals.last_mut() {
+            proposal.summary = summary.to_owned();
+            proposal.criteria = criteria.iter().map(|c| (*c).to_owned()).collect();
+            proposal.zone = zone;
+            proposal.dismissed_before = dismissed;
+        }
     }
 }
 
@@ -774,6 +788,7 @@ fn signals_and_proposals(b: &mut Builder, cast: &Cast) -> Result<(), Error> {
         "Order lookup fails for emails with a plus sign",
         plus_sign,
     );
+    b.describe("Lookup links break when the address contains a plus sign: the email is not URL-encoded when the link is built. Four separate reports describe the same failure.", &["A lookup link opens the order for any valid email address, plus signs included.", "The failing production request is reproduced first, then passes.", "No other link builder concatenates a raw email address."], Some(zone("orders/")?), 0);
 
     let shipping_address = vec![
         b.signal(
@@ -800,6 +815,7 @@ fn signals_and_proposals(b: &mut Builder, cast: &Cast) -> Result<(), Error> {
         "Let customers edit the shipping address after ordering",
         shipping_address,
     );
+    b.describe("Customers notice a wrong address right after paying and have no way to correct it before the parcel leaves.", &["A customer can change the shipping address until the order is packed.", "An order that is already packed refuses the change and says why."], Some(zone("orders/")?), 0);
 
     let webhook = vec![b.signal(
         "Webhook delivery is not retried when the receiver answers 5xx",
@@ -811,6 +827,15 @@ fn signals_and_proposals(b: &mut Builder, cast: &Cast) -> Result<(), Error> {
         ProposalKind::Fix,
         "Retry webhook delivery on 5xx responses",
         webhook,
+    );
+    b.describe(
+        "A webhook that gets a 5xx answer is dropped. The receiver never hears about the order.",
+        &[
+            "A delivery that gets a 5xx answer is retried with a growing delay.",
+            "A delivery that keeps failing is reported after the last attempt.",
+        ],
+        None,
+        0,
     );
 
     let cookie = vec![b.signal(
@@ -824,6 +849,7 @@ fn signals_and_proposals(b: &mut Builder, cast: &Cast) -> Result<(), Error> {
         "Session cookie lacks SameSite on the admin subdomain",
         cookie,
     );
+    b.describe("The admin session cookie is sent on cross-site requests, which leaves the admin open to request forgery.", &["The admin session cookie is set with SameSite=Lax or stricter."], None, 0);
 
     let coupon_table = vec![
         b.signal(
@@ -844,6 +870,15 @@ fn signals_and_proposals(b: &mut Builder, cast: &Cast) -> Result<(), Error> {
         "Remove the unused legacy coupon table",
         coupon_table,
     );
+    b.describe(
+        "Nothing reads the legacy coupon table any more, and one disabled job still writes to it.",
+        &[
+            "No code reads or writes the legacy coupon table.",
+            "The table is dropped by a migration that can be rolled back.",
+        ],
+        None,
+        0,
+    );
 
     let dark_emails = vec![b.signal(
         "Order emails could follow the reader's dark mode",
@@ -855,6 +890,12 @@ fn signals_and_proposals(b: &mut Builder, cast: &Cast) -> Result<(), Error> {
         ProposalKind::Feature,
         "Dark mode for order emails",
         dark_emails,
+    );
+    b.describe(
+        "Order emails are always light, even for readers whose mail client is dark.",
+        &[],
+        None,
+        0,
     );
 
     let mut rename = Vec::new();
@@ -875,6 +916,12 @@ fn signals_and_proposals(b: &mut Builder, cast: &Cast) -> Result<(), Error> {
         )?);
     }
     b.proposal(ProposalKind::Chore, "Rename util/helpers2.ts", rename);
+    b.describe(
+        "Several runs remarked on the file's name. Nothing breaks because of it.",
+        &[],
+        None,
+        2,
+    );
     Ok(())
 }
 

@@ -296,6 +296,14 @@ pub struct Proposal {
     pub kind: ProposalKind,
     /// Short title.
     pub title: String,
+    /// What is wrong or wanted, in a few sentences.
+    pub summary: String,
     /// The signals merged into it.
     pub signals: Vec<SignalId>,
+    /// Draft criteria, written by whoever grouped the signals.
+    pub criteria: Vec<String>,
+    /// The policy its changes would fall under (decision 0002).
+    pub zone: Option<Zone>,
+    /// How many times the same proposal was dismissed before.
+    pub dismissed_before: u32,
 }
