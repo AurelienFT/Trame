@@ -27,5 +27,8 @@ jobs:
       - run: cargo check -p trame-core --no-default-features --target wasm32-unknown-unknown
       # So must what crosses the network: the app decodes it.
       - run: cargo check -p trame-api --target wasm32-unknown-unknown
+      # The store suite must build as other crates will use it: as a feature,
+      # without the SQLite backend.
+      - run: cargo clippy -p trame-core --no-default-features --features store-suite -- -D warnings
       # The app must build for the browser too.
       - run: cargo check -p trame-ui --target wasm32-unknown-unknown

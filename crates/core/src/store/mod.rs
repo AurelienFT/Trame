@@ -9,6 +9,8 @@
 
 #[cfg(feature = "sqlite")]
 mod sqlite;
+#[cfg(any(test, feature = "store-suite"))]
+pub mod suite;
 
 use std::fmt;
 

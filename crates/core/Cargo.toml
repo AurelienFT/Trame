@@ -15,6 +15,9 @@ default = ["sqlite"]
 # The local SQLite backend. Off, the crate has no dependency at all and
 # builds for the browser (wasm32), so a web UI can share the domain types.
 sqlite = ["dep:rusqlite"]
+# The cases every `Store` must pass, for the crates that implement one
+# (`store::suite`). Test support: it adds no dependency.
+store-suite = []
 
 [dependencies]
 rusqlite = { version = "0.43", features = ["bundled"], optional = true }

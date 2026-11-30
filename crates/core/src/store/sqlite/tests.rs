@@ -59,6 +59,59 @@ fn reopen(path: &Path) -> Result<SqliteStore, StoreError> {
     SqliteStore::open(path)
 }
 
+// --- The contract every store keeps ------------------------------------------
+
+/// A project kept in one database file, opened afresh by each reader.
+impl crate::store::suite::Project for TempDb {
+    fn open(&self) -> Result<Box<dyn Store>, StoreError> {
+        Ok(Box::new(SqliteStore::open(self.path())?))
+    }
+}
+
+#[test]
+fn sqlite_passes_every_case_of_the_store_suite() -> TestResult {
+    let passed = crate::store::suite::run(TempDb::new)?;
+    assert_eq!(passed, crate::store::suite::CASES.len());
+    Ok(())
+}
+
+/// A broken backend: every reader gets its own empty database, so nothing
+/// written is ever found by someone else.
+struct Forgetful;
+
+impl crate::store::suite::Project for Forgetful {
+    fn open(&self) -> Result<Box<dyn Store>, StoreError> {
+        Ok(Box::new(SqliteStore::open_in_memory()?))
+    }
+}
+
+#[test]
+fn the_store_suite_fails_a_backend_that_loses_what_was_written() {
+    let fresh = || Ok::<_, StoreError>(Forgetful);
+    let Err(failures) = crate::store::suite::run(fresh) else {
+        panic!("a store that forgets everything passed the suite");
+    };
+    let names = failures.names();
+    assert!(names.contains(&"what_is_written_is_what_another_reader_finds"));
+    assert!(names.contains(&"a_plan_is_kept_with_steps_after_their_dependencies"));
+    assert!(names.contains(&"the_store_grants_the_level_not_the_author"));
+    // Cases that never read through a second reader still pass.
+    assert!(!names.contains(&"signals_are_kept_in_order_with_their_source"));
+    let report = failures.to_string();
+    assert!(report.contains("store case(s) failed"));
+    assert!(report.contains("suite.rs"), "{report}");
+}
+
+#[test]
+fn the_store_suite_reports_a_project_that_cannot_be_made() {
+    let fresh = || Err::<Forgetful, _>("no database here");
+    let Err(failures) = crate::store::suite::run(fresh) else {
+        panic!("the suite passed without any project");
+    };
+    assert_eq!(failures.names().len(), crate::store::suite::CASES.len());
+    assert!(failures.to_string().contains("no database here"));
+}
+
 // --- Round trips -----------------------------------------------------------
 
 #[test]
