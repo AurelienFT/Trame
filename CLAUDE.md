@@ -119,7 +119,15 @@ The UI uses plain words only. Internal codes never appear in user-facing text.
   plugin. See `docs/decisions/0004-local-now-hosted-next.md`.
 - **v1 is always online.** The local SQLite store is for building and testing
   this slice. Write CLI and MCP code against the `Store` trait, never against
-  SQLite directly.
+  SQLite directly. There is no offline mode.
+- **The binary sets up; hooks and the web app do the work.** The `trame`
+  binary is a setup tool, like `gh` or `glab`. After setup the agent's hooks
+  record the work and the web app is where a person reads and approves.
+  The CLI may offer the same actions but is never the required path. See
+  `docs/decisions/0005-binary-sets-up-hooks-and-web-do-the-work.md`.
+- **Several agents, not only Claude Code.** Claude Code is the first agent
+  integrated. Never write `core`, the server or the domain model so that
+  they assume which agent is on the other side.
 
 ## Scope of the first slice
 

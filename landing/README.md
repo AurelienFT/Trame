@@ -38,7 +38,8 @@ python3 -m http.server 8000 --directory landing
 
 `wrangler.jsonc` at the repository root deploys this folder to Cloudflare as
 static files. Cloudflare's build runs `npx wrangler deploy` on `main` and
-`npx wrangler versions upload` on other branches. `.assetsignore` keeps the
+`npx wrangler preview` on other branches, which needs the `previews` block
+in that file. `.assetsignore` keeps the
 Markdown notes out of the site.
 
 To see exactly what Cloudflare will serve:
