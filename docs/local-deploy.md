@@ -16,12 +16,27 @@ docker compose up --build -d
 | --- | --- | --- |
 | Landing page | http://localhost:4000 | `landing/` |
 | App | http://localhost:4001 | `crates/ui`, built for the web |
+| Postgres | localhost:4003 | `postgres:18-alpine`, user and password `trame` |
 
-Both listen on this machine only (`127.0.0.1`).
+All listen on this machine only (`127.0.0.1`).
 
 The first build downloads the Rust image and compiles the app; count a few
 minutes. Later builds reuse the downloaded crates and the compiled
 dependencies.
+
+## Postgres, for the server's tests
+
+The server keeps projects in Postgres (decision 0006). Its tests need a real
+one and are ignored without it, so `cargo test` reports them as not run:
+
+```sh
+docker compose up -d postgres
+TRAME_TEST_POSTGRES_URL=postgres://trame:trame@127.0.0.1:4003/postgres \
+    cargo test -p trame-server -- --include-ignored
+```
+
+Each test creates its own database and drops it at the end. The container
+has no volume: its data goes away with it.
 
 ## After a change
 
