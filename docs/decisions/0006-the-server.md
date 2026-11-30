@@ -1,7 +1,8 @@
 # 0006. The server
 
-- Status: **Proposed**. Nothing is built on it until Aurélien accepts it.
-- Date: 2026-11-30
+- Status: **Accepted**
+- Date: 2026-11-30 (proposed by the agent; Aurélien answered the questions
+  the same day, see "Questions, answered")
 - Scope: the hosted server that every user's CLI, agent hooks and web app
   talk to; how it is built, in which order, and what has to be decided first
 - Trame intent: 2
@@ -70,27 +71,38 @@ both backends. That suite is the proof that the server keeps the rules.
 
 ### 3. Storage on the server
 
-Proposed: **one SQLite database per project**, using `SqliteStore` as it is,
-plus one small database for accounts, organisations, projects and tokens.
+**Postgres.** Decided by Aurélien: a second SQL backend, different from the
+first, is what tests that the `Store` trait does not depend on one database.
 
-- For: the backend exists, is tested, and enforces append-only in its
-  schema. "One store holds one project" (decision 0004) maps to one file.
-  The server can be finished without writing a second backend.
-- Against: one machine with a disk. No horizontal scaling. Backups are file
-  copies (or continuous replication of the files).
-- Way out, kept open: a Postgres backend implements the same `Store` trait
-  and passes the same test suite; a project moves by replaying its facts.
+- A `PostgresStore` implements `Store`. It lives outside `trame-core`, which
+  keeps no network dependency: in the `server` crate, or in a crate of its
+  own if the server grows a second user of it.
+- One Postgres database holds every project. "One store holds one project"
+  (decision 0004) still holds for the code: a `PostgresStore` value is bound
+  to one project and cannot see another. Identifiers stay short numbers
+  counted per project, so intent 3 of one project is not intent 3 of
+  another.
+- Facts stay append-only (decision 0003): the Postgres schema refuses
+  `UPDATE` and `DELETE` on fact tables, as the SQLite schema does.
+- The shared suite of store tests runs against both backends. In CI the
+  Postgres tests run against a real Postgres. Without one they must not
+  pass silently: they are reported as not run.
+- `SqliteStore` stays for tests and for working on Trame itself.
+- The accounts, organisations, projects and tokens live in the same
+  Postgres database.
 
-The alternative is Postgres from the start. It costs a second backend now
-and buys scaling we do not need yet. See question 1.
+The `Store` trait is synchronous (decision 0004). How the server calls it
+from asynchronous request handlers is settled in the pull request that adds
+the backend, with the driver's current documentation in hand.
 
 ### 4. Who acts
 
 Today the caller declares its actor. On the server the caller never does.
 
-- **Sign-in.** A person signs in in the browser. Because non-developers use
-  Trame, GitHub cannot be the only way: proposed, GitHub or a link sent by
-  email.
+- **Sign-in.** A person signs in in the browser, with GitHub or with a link
+  sent by email. Non-developers use Trame, so GitHub cannot be the only
+  way. Signing in with an Anthropic account was asked for "if it exists":
+  see "Signing in with an Anthropic account" below.
 - **The binary.** `trame login` opens the browser; the person confirms; the
   binary receives a token and keeps it in the machine's keychain, never in
   the repository.
@@ -98,7 +110,7 @@ Today the caller declares its actor. On the server the caller never does.
   token held by the binary acts as *a tool of that person*: what it writes
   is recorded as coming from an agent (with the agent's declared name, for
   example "claude-code") or as work done by hand, on behalf of that user.
-- **Approval needs a browser session.** Approving an intent is refused with
+- **Approval needs a browser session**, for now. Approving an intent is refused with
   a binary token. This is the first time "only a person approves" is
   actually enforced: today an agent can run `trame intent approve` itself.
   `trame intent approve 3` in a terminal then opens the approval page.
@@ -116,7 +128,7 @@ with `trame init`, which signs in if needed, lets them pick the project,
 writes its address in `trame.toml` (committed, so a teammate who clones is
 connected to the same project) and installs the agent's hooks.
 
-In v1 a project has zero or one repository. See question 5.
+In v1 a project has zero or one repository.
 
 ### 6. What only the binary can do
 
@@ -151,37 +163,51 @@ Each one is reviewable in one sitting and leaves `main` working.
 | 1 | This record | The plan is agreed |
 | 2 | `api` crate: wire types and conversions | Every domain object survives a round trip; invalid data is refused |
 | 3 | Shared store test suite, extracted from the SQLite tests | One definition of "a correct store" |
-| 4 | `server` crate: the API for one project, no sign-in, listening on this machine only; `client` crate with `HttpStore` | The shared suite passes over HTTP |
-| 5 | Accounts, sign-in, sessions, tokens; the actor comes from the credential; approval needs a browser session | A client cannot declare itself a person |
-| 6 | Organisations, projects, membership | Two people share a project; a stranger cannot read it |
-| 7 | Binary: `trame login`, `trame init` connects to a project, `trame.toml` carries the address; hooks never block | An agent session writes to the server |
-| 8 | App: sign-in and the real snapshot | The app shows a real project |
-| 9 | App: the write actions | A non-developer does everything without a terminal |
-| 10 | Deployment: container, configuration, backups | The server runs somewhere real |
-| 11 | Import of a project started locally | Trame's own project moves online |
+| 4 | `PostgresStore`, and Postgres in CI and in `compose.yaml` | The shared suite passes on a second SQL database |
+| 5 | `server` crate: the API for one project, no sign-in, listening on this machine only; `client` crate with `HttpStore` | The shared suite passes over HTTP |
+| 6 | Accounts, sign-in, sessions, tokens; the actor comes from the credential; approval needs a browser session | A client cannot declare itself a person |
+| 7 | Organisations, projects, membership | Two people share a project; a stranger cannot read it |
+| 8 | Binary: `trame login`, `trame init` connects to a project, `trame.toml` carries the address; hooks never block | An agent session writes to the server |
+| 9 | App: sign-in and the real snapshot | The app shows a real project |
+| 10 | App: the write actions | A non-developer does everything without a terminal |
+| 11 | Deployment: container, configuration, backups | The server runs somewhere real |
+| 12 | Import of a project started locally | Trame's own project moves from SQLite to Postgres |
 
-Pull requests 2 and 3 do not depend on the open questions below, apart from
-question 4.
+## Signing in with an Anthropic account
 
-## Questions for Aurélien
+Checked on 2026-11-30 with two web searches, not with a prototype.
 
-1. **Storage.** SQLite per project on the server, as proposed, or Postgres
-   from the start?
-2. **Sign-in.** GitHub and email link, as proposed? Anything else needed on
-   day one (Google, company single sign-on)?
-3. **Approval only from a browser session.** It closes the hole where an
-   agent approves for the person. It also means an approval always passes
-   through the browser, even for a developer in a terminal. Agreed?
-4. **A separate `api` crate** for what crosses the network, rather than an
-   optional `serde` feature inside `core`. Agreed?
-5. **One repository per project in v1.** Enough, or do you already need a
-   project that spans several repositories?
-6. **Hosting and domain.** Where the server runs and under which name. Not
-   needed before pull request 10.
-7. **Dependencies.** An HTTP server framework and an async runtime for the
-   server, an HTTP client for the binary, `serde` for the wire types. Each
-   is named, justified and checked against its current documentation in the
-   pull request that adds it; none is chosen here from memory.
+- No general "Sign in with Claude" for third-party products was found.
+- Anthropic's legal and compliance page for Claude Code says it "does not
+  permit third-party developers to offer Claude.ai login into their own
+  applications".
+- Anthropic documents OAuth apps on its developer platform. From the search
+  results they are tied to API accounts and billing, which is not what
+  Trame's users have: they use a subscription. This was not read in detail.
+
+So it is not built. Sign-in is written so that a provider can be added, and
+this is checked again before pull request 6.
+
+## Questions, answered
+
+Answered by Aurélien on 2026-11-30.
+
+1. **Storage.** Postgres, so that the `Store` trait is shown not to depend
+   on one SQL database.
+2. **Approval only from a browser session.** Yes, for now.
+3. **A separate `api` crate** for what crosses the network. Yes.
+4. **Sign-in.** GitHub and email link. An Anthropic account if that exists;
+   see the section above.
+5. **Repositories.** One per project.
+6. **Hosting and domain.** Later. Not needed before pull request 11.
+
+Still open, and not Aurélien's to answer now:
+
+- **Dependencies.** An HTTP server framework and an async runtime for the
+  server, a Postgres driver, an HTTP client for the binary, `serde` for the
+  wire types. Each is named, justified and checked against its current
+  documentation in the pull request that adds it; none is chosen here from
+  memory.
 
 ## What is not in this plan
 

@@ -53,8 +53,10 @@ and `cargo test --workspace` must pass. Paste the result in the Proof section.
 | `cli` | The `trame` binary | Yes |
 | `mcp` | MCP server that agents talk to | Yes |
 | `daemon` | Long-running local process | Later |
-| `server` | Team sync, backs the web app | Later (v1) |
-| `ui` | Dioxus app | Later |
+| `server` | The hosted API and its Postgres store; backs the binary and the web app | Second slice |
+| `api` | What crosses the network: wire types and their conversions | Second slice |
+| `client` | `Store` over HTTP, used by the binary | Second slice |
+| `ui` | Dioxus app | Second slice |
 
 `core` must stay independent of every other crate. That is what keeps the UI
 choice reversible.
@@ -145,6 +147,14 @@ runners and races, team sync, the web and mobile apps, production integrations,
 external proof providers, npm packaging.
 
 The goal of this slice is that Trame can be used to build Trame.
+
+## Scope of the second slice
+
+The hosted server, the binary connected to it, and the app showing and
+changing a real project. The plan, the order of the pull requests and the
+answers already given are in `docs/decisions/0006-the-server.md`. Follow that
+order. The "Out" list above still applies, except for the UI, the web app
+and team sync.
 
 ## Open decisions: propose in a PR, do not decide alone
 
