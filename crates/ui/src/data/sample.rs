@@ -12,8 +12,8 @@ use trame_core::{
 };
 
 use super::{
-    Channel, ClientError, DecisionEntry, Delivery, IntentEntry, Origin, Project, ProjectClient,
-    Proposal, ProposalKind, RunEntry, RunState, SignalEntry, Snapshot, Zone,
+    Assumption, Channel, ClientError, DecisionEntry, Delivery, IntentEntry, Origin, Project,
+    ProjectClient, Proposal, ProposalKind, RunEntry, RunState, SignalEntry, Snapshot, Zone,
 };
 
 /// The commit every sample proof is tied to.
@@ -61,6 +61,7 @@ struct Builder {
     next_id: u64,
     proofs: Vec<Proof>,
     runs: Vec<RunEntry>,
+    assumptions: Vec<Assumption>,
     signals: Vec<SignalEntry>,
     proposals: Vec<Proposal>,
 }
@@ -227,6 +228,7 @@ pub fn build() -> Result<Snapshot, Error> {
         next_id: 0,
         proofs: Vec::new(),
         runs: Vec::new(),
+        assumptions: Vec::new(),
         signals: Vec::new(),
         proposals: Vec::new(),
     };
@@ -284,6 +286,7 @@ pub fn build() -> Result<Snapshot, Error> {
         proofs: b.proofs,
         runs: b.runs,
         decisions,
+        assumptions: b.assumptions,
         signals: b.signals,
         proposals: b.proposals,
     })
@@ -334,10 +337,25 @@ fn guest_checkout(b: &mut Builder, cast: &Cast) -> Result<IntentEntry, Error> {
             citation(
                 "src/checkout/guest.ts:41-78",
                 "Guest orders are written by `createGuestOrder`, which never calls \
-                 `createAccount`. The orders table accepts an empty account reference.",
+                 `createAccount`.",
             ),
             &cast.claude,
         )?;
+        b.proof(
+            kind,
+            no_account,
+            Verdict::Established,
+            citation(
+                "db/migrations/0042_orders_account_optional.sql",
+                "The orders table accepts an empty account reference.",
+            ),
+            &cast.claude,
+        )?;
+        b.assumptions.push(Assumption {
+            criterion: no_account,
+            statement: "The payment provider's webhooks are trusted.".to_owned(),
+            declared_by: cast.maya.clone(),
+        });
         b.proof(
             kind,
             no_account,

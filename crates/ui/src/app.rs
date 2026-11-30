@@ -5,6 +5,7 @@ use std::rc::Rc;
 use dioxus::prelude::*;
 
 use crate::data::{ProjectClient, Snapshot, sample::SampleClient};
+use crate::screens::intent::Intent;
 use crate::screens::overview::Overview;
 use crate::view::{Target, nav_counts, project_line};
 
@@ -29,6 +30,8 @@ mod routes {
         #[layout(Shell)]
             #[route("/")]
             Overview {},
+            #[route("/intents/:id")]
+            Intent { id: u64 },
             #[route("/:..segments")]
             NotFound { segments: Vec<String> },
     }
@@ -40,7 +43,8 @@ pub use routes::Route;
 pub fn route_to(target: Target) -> Option<Route> {
     match target {
         Target::Overview => Some(Route::Overview {}),
-        Target::Intent(_) | Target::Triage | Target::Runs => None,
+        Target::Intent(id) => Some(Route::Intent { id: id.get() }),
+        Target::Triage | Target::Runs => None,
     }
 }
 
@@ -51,6 +55,25 @@ struct Loaded(Rc<Snapshot>);
 /// The project being shown.
 pub fn use_snapshot() -> Rc<Snapshot> {
     use_context::<Loaded>().0
+}
+
+/// A line that tells the person what an action did, or did not do.
+#[derive(Clone, Copy)]
+pub struct Notice(Signal<Option<&'static str>>);
+
+impl Notice {
+    /// Says that the action changed nothing. There is no server behind the
+    /// app yet, and it must not pretend otherwise.
+    pub fn not_connected(mut self) {
+        self.0.set(Some(
+            "Nothing was changed: this preview shows sample data and is not connected to a project yet.",
+        ));
+    }
+}
+
+/// The notice line of the shell.
+pub fn use_notice() -> Notice {
+    use_context::<Notice>()
 }
 
 /// The root component.
@@ -142,6 +165,8 @@ fn Shell() -> Element {
     let route = use_route::<Route>();
     let first_intent = snapshot.intents.first().map(|entry| entry.intent.id());
     let on_overview = matches!(route, Route::Overview {});
+    let on_intent = matches!(route, Route::Intent { .. });
+    let mut notice = use_context_provider(|| Notice(Signal::new(None)));
 
     rsx! {
         div { class: "shell",
@@ -161,7 +186,10 @@ fn Shell() -> Element {
                         span { class: "nav-count", "{counts.triage}" }
                     }
                     if let Some(intent) = first_intent {
-                        Go { to: Target::Intent(intent), class: "nav-link",
+                        Go {
+                            to: Target::Intent(intent),
+                            class: "nav-link",
+                            current: on_intent,
                             "Intents"
                             span { class: "nav-count", "{counts.intents}" }
                         }
@@ -185,7 +213,23 @@ fn Shell() -> Element {
                 Go { to: Target::Triage, class: "tab", "Triage" }
                 Go { to: Target::Runs, class: "tab", "Runs" }
                 if let Some(intent) = first_intent {
-                    Go { to: Target::Intent(intent), class: "tab", "Intents" }
+                    Go {
+                        to: Target::Intent(intent),
+                        class: "tab",
+                        current: on_intent,
+                        "Intents"
+                    }
+                }
+            }
+            if let Some(text) = (notice.0)() {
+                div { class: "notice", role: "status",
+                    span { "{text}" }
+                    button {
+                        r#type: "button",
+                        class: "link-button",
+                        onclick: move |_| notice.0.set(None),
+                        "Close"
+                    }
                 }
             }
         }
@@ -225,11 +269,11 @@ mod tests {
     #[test]
     fn only_built_screens_have_a_route() {
         assert_eq!(route_to(Target::Overview), Some(Route::Overview {}));
-        for target in [
-            Target::Triage,
-            Target::Runs,
-            Target::Intent(IntentId::new(1)),
-        ] {
+        assert_eq!(
+            route_to(Target::Intent(IntentId::new(3))),
+            Some(Route::Intent { id: 3 })
+        );
+        for target in [Target::Triage, Target::Runs] {
             assert_eq!(route_to(target), None);
         }
     }
@@ -238,6 +282,15 @@ mod tests {
     fn routes_round_trip_through_their_address() {
         assert_eq!("/".parse::<Route>().ok(), Some(Route::Overview {}));
         assert_eq!(Route::Overview {}.to_string(), "/");
+        assert_eq!(
+            "/intents/3".parse::<Route>().ok(),
+            Some(Route::Intent { id: 3 })
+        );
+        assert_eq!(Route::Intent { id: 3 }.to_string(), "/intents/3");
+        assert!(matches!(
+            "/intents/three".parse::<Route>(),
+            Ok(Route::NotFound { .. })
+        ));
         assert!(matches!(
             "/nowhere/else".parse::<Route>(),
             Ok(Route::NotFound { .. })
