@@ -7,6 +7,8 @@
 pub mod intent;
 pub mod overview;
 pub mod runs;
+pub mod today;
+pub mod triage;
 
 use trame_core::{Actor, IntentId, IntentKind, Level, Verdict};
 
