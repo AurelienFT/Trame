@@ -650,6 +650,376 @@ code.mono {
   background: var(--broken);
 }
 
+/* Verdicts: one shape each. */
+
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-soft);
+}
+
+.verdict .marker {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--text-muted);
+}
+
+.verdict.v-done {
+  color: var(--done);
+}
+
+.verdict.v-done .marker {
+  border: 0;
+  background: var(--done);
+}
+
+.verdict.v-gap {
+  color: var(--gap);
+}
+
+.verdict.v-gap .marker {
+  width: 9px;
+  height: 9px;
+  border: 0;
+  border-radius: 0;
+  background: var(--gap);
+  transform: rotate(45deg);
+}
+
+.verdict.v-broken {
+  color: var(--broken);
+}
+
+.verdict.v-broken .marker {
+  border: 0;
+  border-radius: 0;
+  background: var(--broken);
+}
+
+.verdict.small {
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.verdict.small .marker {
+  width: 8px;
+  height: 8px;
+  border-width: 1.5px;
+}
+
+.verdict.small.v-gap .marker {
+  width: 7px;
+  height: 7px;
+}
+
+.chip {
+  font-size: 12px;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text-soft);
+}
+
+.live-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.empty {
+  padding: 12px 16px;
+  color: var(--text-muted);
+}
+
+.notice {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 20;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 12px 16px;
+  background: var(--surface-selected);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+@media (max-width: 779px) {
+  .notice {
+    bottom: calc(var(--tabs-height) + 12px);
+  }
+}
+
+/* Intent */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.columns-24 {
+  gap: 24px;
+}
+
+.intent-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.intent-head-text {
+  flex: 1 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.crumb {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.crumb:hover {
+  color: var(--text-soft);
+}
+
+.intent-title {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.intent-reason {
+  color: var(--text-soft);
+  max-width: 70ch;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.facts code.mono {
+  font-size: inherit;
+  color: var(--text);
+}
+
+.validate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.validate-button {
+  padding: 0 20px;
+  background: var(--accent);
+  color: var(--bg);
+  border: 0;
+  font-weight: 600;
+}
+
+.validate-button:disabled {
+  background: var(--surface-selected);
+  color: var(--text-muted);
+  border: 1px solid var(--line-strong);
+  cursor: default;
+}
+
+.intent-main {
+  flex: 3 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.criterion-root,
+.criterion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 14px 16px;
+}
+
+.criterion-root {
+  justify-content: space-between;
+}
+
+.criterion-root-title {
+  flex: 1 1 280px;
+  font-weight: 600;
+}
+
+.criteria {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-left: 20px;
+  padding-left: 20px;
+  border-left: 2px solid var(--line);
+}
+
+.criterion {
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.criterion[aria-pressed="true"] {
+  background: var(--surface-selected);
+  border-color: var(--done);
+}
+
+.criterion-text {
+  flex: 1 1 280px;
+}
+
+.criterion-statement {
+  display: block;
+  font-weight: 500;
+}
+
+.criterion[aria-pressed="true"] .criterion-statement {
+  font-weight: 600;
+}
+
+.criterion-note {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.criterion-note code.mono {
+  font-size: inherit;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+}
+
+.see-all {
+  font-size: 13px;
+}
+
+.plan {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+
+.plan-number {
+  flex: 0 0 20px;
+  color: var(--text-muted);
+}
+
+.plan-title {
+  flex: 1 1 260px;
+}
+
+.plan-title.running {
+  font-weight: 500;
+}
+
+.plan-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.certificate {
+  flex: 2 1 360px;
+  min-width: 0;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.columns > .handoff {
+  flex: 1 1 100%;
+}
+
+.certificate-head,
+.certificate-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.certificate-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.certificate-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.part-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.citations {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.evidence {
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.evidence + .evidence {
+  margin-top: 2px;
+}
+
 /* Shown when the project could not be loaded or a page does not exist. */
 .fallback {
   display: flex;

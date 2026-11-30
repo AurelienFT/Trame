@@ -16,8 +16,8 @@ pub mod sample;
 use std::fmt;
 
 use trame_core::{
-    Changes, CommitSha, CriterionId, CriterionStatus, Decision, History, Intent, IntentId, Level,
-    Plan, Proof, RepoPath, Run, Signal, SignalId, StepId, criterion_status,
+    Actor, Changes, CommitSha, CriterionId, CriterionStatus, Decision, History, Intent, IntentId,
+    Level, Plan, Proof, RepoPath, Run, Signal, SignalId, StepId, criterion_status,
 };
 
 /// Why a snapshot could not be loaded.
@@ -64,6 +64,8 @@ pub struct Snapshot {
     pub runs: Vec<RunEntry>,
     /// Recorded decisions, oldest first.
     pub decisions: Vec<DecisionEntry>,
+    /// What proofs rely on without proving it.
+    pub assumptions: Vec<Assumption>,
     /// Raw signals.
     pub signals: Vec<SignalEntry>,
     /// Signals grouped into proposals that wait for a person.
@@ -222,6 +224,17 @@ pub struct DecisionEntry {
     pub intent: Option<IntentId>,
     /// Whether it is part of the memory given to every new run.
     pub in_memory: bool,
+}
+
+/// Something a criterion's proof takes for granted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Assumption {
+    /// The criterion whose proof relies on it.
+    pub criterion: CriterionId,
+    /// What is assumed.
+    pub statement: String,
+    /// Who declared it.
+    pub declared_by: Actor,
 }
 
 /// A raw signal and where it came from.
