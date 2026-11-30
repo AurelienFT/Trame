@@ -1,0 +1,577 @@
+//! Every domain object survives the trip domain → wire → JSON → wire →
+//! domain, and data the domain would refuse is refused on the way back.
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use trame_api::InvalidData;
+use trame_core::{
+    Actor, CommitSha, CriterionId, DecisionId, Error, Evidence, IntentId, IntentKind, Level,
+    PlanId, ProofId, ProofProposal, RepoPath, RunId, SignalId, StepId, Verdict,
+};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
+
+fn ada() -> Result<Actor, Error> {
+    Actor::person("Ada")
+}
+
+fn claude() -> Result<Actor, Error> {
+    Actor::agent("claude-code")
+}
+
+fn checker() -> Result<Actor, Error> {
+    Actor::agent("checker")
+}
+
+/// Sends a domain object through JSON and back.
+fn round_trip<W, D>(domain: &D) -> Result<D, Box<dyn std::error::Error>>
+where
+    W: for<'a> From<&'a D> + Serialize + DeserializeOwned,
+    D: TryFrom<W, Error = InvalidData>,
+{
+    let json = serde_json::to_string(&W::from(domain))?;
+    let wire: W = serde_json::from_str(&json)?;
+    Ok(D::try_from(wire)?)
+}
+
+/// Decodes JSON as the wire type `W` and tries to make the domain object.
+fn receive<W, D>(json: &str) -> Result<Result<D, InvalidData>, serde_json::Error>
+where
+    W: DeserializeOwned,
+    D: TryFrom<W, Error = InvalidData>,
+{
+    Ok(D::try_from(serde_json::from_str::<W>(json)?))
+}
+
+fn approved_intent() -> Result<trame_core::Intent, Error> {
+    let mut intent = trame_core::Intent::propose(
+        IntentId::new(3),
+        IntentKind::Fix,
+        "Guests can check out",
+        "Half of the carts are abandoned at sign-up",
+        claude()?,
+    )?;
+    intent.propose_criterion(CriterionId::new(7), "No account is created", claude()?)?;
+    intent.propose_criterion(CriterionId::new(8), "The order is emailed", ada()?)?;
+    intent.approve(&ada()?)?;
+    Ok(intent)
+}
+
+fn proposal(evidence: Evidence, claimed_level: Level) -> Result<ProofProposal, Error> {
+    Ok(ProofProposal {
+        criterion: CriterionId::new(7),
+        commit: CommitSha::parse(SHA)?,
+        verdict: Verdict::Established,
+        claimed_level,
+        evidence,
+        covers: vec![
+            RepoPath::parse("crates/shop/src")?,
+            RepoPath::parse("README.md")?,
+        ],
+        author: claude()?,
+    })
+}
+
+fn test_evidence() -> Evidence {
+    Evidence::Test {
+        name: "guest_checkout_creates_no_account".to_owned(),
+    }
+}
+
+// --- Round trips ---------------------------------------------------------
+
+#[test]
+fn actors_of_every_kind_round_trip() -> TestResult {
+    for actor in [ada()?, claude()?, Actor::integration("ci")?] {
+        assert_eq!(round_trip::<trame_api::Actor, _>(&actor)?, actor);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_signal_round_trips() -> TestResult {
+    let signal = trame_core::Signal::file(SignalId::new(4), "Checkout is slow", claude()?)?;
+    assert_eq!(round_trip::<trame_api::Signal, _>(&signal)?, signal);
+    Ok(())
+}
+
+#[test]
+fn a_decision_round_trips() -> TestResult {
+    let decision = trame_core::Decision::record(
+        DecisionId::new(2),
+        "Storage",
+        "Postgres on the server",
+        "A second SQL backend tests the trait",
+        ada()?,
+    )?;
+    assert_eq!(round_trip::<trame_api::Decision, _>(&decision)?, decision);
+    Ok(())
+}
+
+#[test]
+fn a_pending_intent_without_criteria_round_trips() -> TestResult {
+    let intent = trame_core::Intent::propose(
+        IntentId::new(1),
+        IntentKind::Chore,
+        "Tidy the CI",
+        "It is slow",
+        ada()?,
+    )?;
+    assert_eq!(round_trip::<trame_api::Intent, _>(&intent)?, intent);
+    Ok(())
+}
+
+#[test]
+fn an_approved_intent_round_trips_with_its_criteria_and_approver() -> TestResult {
+    let intent = approved_intent()?;
+    let back = round_trip::<trame_api::Intent, _>(&intent)?;
+    assert_eq!(back, intent);
+    assert!(back.is_approved());
+    Ok(())
+}
+
+#[test]
+fn an_intent_waiting_again_after_a_new_criterion_round_trips_as_pending() -> TestResult {
+    let mut intent = approved_intent()?;
+    intent.propose_criterion(CriterionId::new(9), "Added later", claude()?)?;
+    let back = round_trip::<trame_api::Intent, _>(&intent)?;
+    assert_eq!(back, intent);
+    assert!(!back.is_approved());
+    Ok(())
+}
+
+#[test]
+fn a_plan_round_trips_with_its_dependencies() -> TestResult {
+    let plan = trame_core::Plan::new(
+        PlanId::new(5),
+        IntentId::new(3),
+        claude()?,
+        vec![
+            trame_core::Step::new(StepId::new(11), "Form", [])?,
+            trame_core::Step::new(StepId::new(12), "Email", [StepId::new(11)])?,
+            trame_core::Step::new(StepId::new(13), "Docs", [StepId::new(11), StepId::new(12)])?,
+        ],
+    )?;
+    assert_eq!(round_trip::<trame_api::Plan, _>(&plan)?, plan);
+    Ok(())
+}
+
+#[test]
+fn a_step_draft_round_trips() -> TestResult {
+    let draft = trame_core::StepDraft {
+        title: "Email".to_owned(),
+        depends_on: vec![0, 2],
+    };
+    let json = serde_json::to_string(&trame_api::StepDraft::from(&draft))?;
+    let back: trame_core::StepDraft = serde_json::from_str::<trame_api::StepDraft>(&json)?.into();
+    assert_eq!(back, draft);
+    Ok(())
+}
+
+#[test]
+fn a_run_round_trips_at_every_stage() -> TestResult {
+    let bare = trame_core::Run::start(RunId::new(2), claude()?);
+    let assigned = bare
+        .clone()
+        .for_work(IntentId::new(3), Some(StepId::new(11)))
+        .on_branch("feat/guest-checkout")?
+        .in_session("session-abc")?;
+    let without_step = bare.clone().for_work(IntentId::new(3), None);
+    let ended = assigned.clone().end("the session ended")?;
+    let by_hand = trame_core::Run::start(RunId::new(6), ada()?).on_branch("fix/typo")?;
+    for run in [bare, assigned, without_step, ended, by_hand] {
+        assert_eq!(round_trip::<trame_api::Run, _>(&run)?, run);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_proof_proposal_round_trips() -> TestResult {
+    let proposal = proposal(test_evidence(), Level::T2)?;
+    assert_eq!(
+        round_trip::<trame_api::ProofProposal, _>(&proposal)?,
+        proposal
+    );
+    Ok(())
+}
+
+#[test]
+fn a_proof_round_trips_with_every_kind_of_first_evidence() -> TestResult {
+    let evidence = [
+        Evidence::Claim {
+            note: "done".to_owned(),
+        },
+        Evidence::CodeCitation {
+            location: "crates/shop/src/checkout.rs:40".to_owned(),
+            explanation: "the guest branch returns before the insert".to_owned(),
+        },
+        test_evidence(),
+        Evidence::FixConfirmed {
+            failing_test: "guest_order_used_to_create_an_account".to_owned(),
+        },
+    ];
+    for evidence in evidence {
+        let level = evidence.supports();
+        let proof = trame_core::Proof::accept(
+            ProofId::new(9),
+            proposal(evidence, level)?,
+            IntentKind::Fix,
+        )?;
+        assert_eq!(round_trip::<trame_api::Proof, _>(&proof)?, proof);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_proof_keeps_the_granted_level_when_the_author_claimed_more() -> TestResult {
+    let proof = trame_core::Proof::accept(
+        ProofId::new(9),
+        proposal(test_evidence(), Level::T4)?,
+        IntentKind::Feature,
+    )?;
+    let back = round_trip::<trame_api::Proof, _>(&proof)?;
+    assert_eq!(back.claimed_level(), Level::T4);
+    assert_eq!(back.level(), Level::T2);
+    assert_eq!(back, proof);
+    Ok(())
+}
+
+#[test]
+fn a_raised_proof_round_trips_with_who_raised_it() -> TestResult {
+    let mut proof = trame_core::Proof::accept(
+        ProofId::new(9),
+        proposal(test_evidence(), Level::T2)?,
+        IntentKind::Fix,
+    )?;
+    proof.raise(
+        Evidence::Reproduction {
+            report: "ran the checkout as a guest, no account row".to_owned(),
+        },
+        &checker()?,
+        IntentKind::Fix,
+    )?;
+    proof.raise(
+        Evidence::FixConfirmed {
+            failing_test: "guest_order_used_to_create_an_account".to_owned(),
+        },
+        &ada()?,
+        IntentKind::Fix,
+    )?;
+    let back = round_trip::<trame_api::Proof, _>(&proof)?;
+    assert_eq!(back, proof);
+    assert_eq!(back.level(), Level::T4);
+    assert_eq!(back.raised_by(), [checker()?, ada()?]);
+    Ok(())
+}
+
+// --- The shape on the wire -----------------------------------------------
+
+#[test]
+fn an_intent_has_this_json_shape() -> TestResult {
+    let json = serde_json::to_value(trame_api::Intent::from(&approved_intent()?))?;
+    let expected = serde_json::json!({
+        "id": 3,
+        "kind": "fix",
+        "title": "Guests can check out",
+        "reason": "Half of the carts are abandoned at sign-up",
+        "proposed_by": { "kind": "agent", "name": "claude-code" },
+        "criteria": [
+            { "id": 7, "statement": "No account is created",
+              "proposed_by": { "kind": "agent", "name": "claude-code" } },
+            { "id": 8, "statement": "The order is emailed",
+              "proposed_by": { "kind": "person", "name": "Ada" } }
+        ],
+        "approved_by": { "kind": "person", "name": "Ada" }
+    });
+    assert_eq!(json, expected);
+    Ok(())
+}
+
+#[test]
+fn a_proof_has_this_json_shape() -> TestResult {
+    let mut proof = trame_core::Proof::accept(
+        ProofId::new(9),
+        proposal(test_evidence(), Level::T2)?,
+        IntentKind::Feature,
+    )?;
+    proof.raise(
+        Evidence::Reproduction {
+            report: "reproduced".to_owned(),
+        },
+        &checker()?,
+        IntentKind::Feature,
+    )?;
+    let json = serde_json::to_value(trame_api::Proof::from(&proof))?;
+    let expected = serde_json::json!({
+        "id": 9,
+        "criterion": 7,
+        "commit": SHA,
+        "verdict": "established",
+        "claimed_level": "T2",
+        "level": "T3",
+        "evidence": [
+            { "kind": "test", "name": "guest_checkout_creates_no_account" },
+            { "kind": "reproduction", "report": "reproduced" }
+        ],
+        "covers": ["README.md", "crates/shop/src"],
+        "author": { "kind": "agent", "name": "claude-code" },
+        "raised_by": [{ "kind": "agent", "name": "checker" }]
+    });
+    assert_eq!(json, expected);
+    Ok(())
+}
+
+#[test]
+fn a_run_leaves_out_what_is_not_known() -> TestResult {
+    let run = trame_core::Run::start(RunId::new(2), claude()?);
+    let json = serde_json::to_value(trame_api::Run::from(&run))?;
+    let expected = serde_json::json!({
+        "id": 2,
+        "author": { "kind": "agent", "name": "claude-code" }
+    });
+    assert_eq!(json, expected);
+    Ok(())
+}
+
+#[test]
+fn a_field_this_version_does_not_know_is_ignored() -> TestResult {
+    let json =
+        r#"{"id":4,"summary":"Slow","source":{"kind":"person","name":"Ada"},"added_later":true}"#;
+    let signal: trame_core::Signal = receive::<trame_api::Signal, _>(json)??;
+    assert_eq!(signal.summary(), "Slow");
+    Ok(())
+}
+
+// --- Refusals -------------------------------------------------------------
+
+#[test]
+fn an_unknown_code_is_not_decoded() {
+    let actor = r#"{"kind":"robot","name":"x"}"#;
+    assert!(serde_json::from_str::<trame_api::Actor>(actor).is_err());
+    let evidence = r#"{"kind":"hunch","note":"x"}"#;
+    assert!(serde_json::from_str::<trame_api::Evidence>(evidence).is_err());
+    assert!(serde_json::from_str::<trame_api::Level>(r#""T9""#).is_err());
+    assert!(serde_json::from_str::<trame_api::Verdict>(r#""done""#).is_err());
+}
+
+#[test]
+fn an_empty_text_is_refused() -> TestResult {
+    let actor = r#"{"kind":"person","name":"  "}"#;
+    assert_eq!(
+        receive::<trame_api::Actor, trame_core::Actor>(actor)?,
+        Err(InvalidData::Rule(Error::EmptyField("actor name")))
+    );
+    let signal = r#"{"id":1,"summary":"","source":{"kind":"person","name":"Ada"}}"#;
+    assert_eq!(
+        receive::<trame_api::Signal, trame_core::Signal>(signal)?,
+        Err(InvalidData::Rule(Error::EmptyField("summary")))
+    );
+    Ok(())
+}
+
+fn intent_json(criteria: &str, approved_by: &str) -> String {
+    format!(
+        r#"{{"id":3,"kind":"feature","title":"T","reason":"R",
+            "proposed_by":{{"kind":"agent","name":"claude"}},
+            "criteria":{criteria},"approved_by":{approved_by}}}"#
+    )
+}
+
+const ONE_CRITERION: &str =
+    r#"[{"id":7,"statement":"S","proposed_by":{"kind":"agent","name":"claude"}}]"#;
+
+#[test]
+fn an_intent_approved_by_an_agent_is_refused() -> TestResult {
+    let json = intent_json(ONE_CRITERION, r#"{"kind":"agent","name":"claude"}"#);
+    assert_eq!(
+        receive::<trame_api::Intent, trame_core::Intent>(&json)?,
+        Err(InvalidData::Rule(Error::NotAPerson {
+            action: "approve an intent"
+        }))
+    );
+    Ok(())
+}
+
+#[test]
+fn an_intent_approved_without_criteria_is_refused() -> TestResult {
+    let json = intent_json("[]", r#"{"kind":"person","name":"Ada"}"#);
+    assert_eq!(
+        receive::<trame_api::Intent, trame_core::Intent>(&json)?,
+        Err(InvalidData::Rule(Error::NoCriteria))
+    );
+    Ok(())
+}
+
+#[test]
+fn an_intent_with_the_same_criterion_twice_is_refused() -> TestResult {
+    let twice = format!(
+        "[{0},{0}]",
+        ONE_CRITERION.trim_start_matches('[').trim_end_matches(']')
+    );
+    let json = intent_json(&twice, "null");
+    assert_eq!(
+        receive::<trame_api::Intent, trame_core::Intent>(&json)?,
+        Err(InvalidData::Rule(Error::DuplicateCriterion(
+            CriterionId::new(7)
+        )))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_plan_with_a_cycle_or_a_missing_dependency_is_refused() -> TestResult {
+    let plan = |steps: &str| {
+        format!(
+            r#"{{"id":5,"intent":3,"author":{{"kind":"agent","name":"claude"}},"steps":{steps}}}"#
+        )
+    };
+    let cycle =
+        plan(r#"[{"id":1,"title":"A","depends_on":[2]},{"id":2,"title":"B","depends_on":[1]}]"#);
+    assert_eq!(
+        receive::<trame_api::Plan, trame_core::Plan>(&cycle)?,
+        Err(InvalidData::Rule(Error::DependencyCycle(StepId::new(1))))
+    );
+    let missing = plan(r#"[{"id":1,"title":"A","depends_on":[9]}]"#);
+    assert_eq!(
+        receive::<trame_api::Plan, trame_core::Plan>(&missing)?,
+        Err(InvalidData::Rule(Error::UnknownDependency {
+            step: StepId::new(1),
+            dependency: StepId::new(9)
+        }))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_run_with_a_step_but_no_intent_is_refused() -> TestResult {
+    let json = r#"{"id":2,"author":{"kind":"agent","name":"claude"},"step":11}"#;
+    assert!(matches!(
+        receive::<trame_api::Run, trame_core::Run>(json)?,
+        Err(InvalidData::Inconsistent(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_run_with_an_empty_branch_is_refused() -> TestResult {
+    let json = r#"{"id":2,"author":{"kind":"agent","name":"claude"},"branch":" "}"#;
+    assert_eq!(
+        receive::<trame_api::Run, trame_core::Run>(json)?,
+        Err(InvalidData::Rule(Error::EmptyField("branch")))
+    );
+    Ok(())
+}
+
+/// A proof as JSON, with the parts the refusal tests vary.
+fn proof_json(commit: &str, level: &str, evidence: &str, raised_by: &str, covers: &str) -> String {
+    format!(
+        r#"{{"id":9,"criterion":7,"commit":"{commit}","verdict":"established",
+            "claimed_level":"T4","level":"{level}","evidence":{evidence},
+            "covers":{covers},"author":{{"kind":"agent","name":"claude"}},
+            "raised_by":{raised_by}}}"#
+    )
+}
+
+const TEST: &str = r#"{"kind":"test","name":"t"}"#;
+const REPRODUCTION: &str = r#"{"kind":"reproduction","report":"r"}"#;
+
+fn receive_proof(json: &str) -> Result<Result<trame_core::Proof, InvalidData>, serde_json::Error> {
+    receive::<trame_api::Proof, trame_core::Proof>(json)
+}
+
+#[test]
+fn a_proof_that_states_a_level_its_evidence_does_not_support_is_refused() -> TestResult {
+    let honest = proof_json(SHA, "T2", &format!("[{TEST}]"), "[]", "[]");
+    assert_eq!(receive_proof(&honest)??.level(), Level::T2);
+    let inflated = proof_json(SHA, "T3", &format!("[{TEST}]"), "[]", "[]");
+    assert!(matches!(
+        receive_proof(&inflated)?,
+        Err(InvalidData::Inconsistent(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_proof_raised_by_its_own_author_is_refused() -> TestResult {
+    let json = proof_json(
+        SHA,
+        "T3",
+        &format!("[{TEST},{REPRODUCTION}]"),
+        r#"[{"kind":"agent","name":"claude"}]"#,
+        "[]",
+    );
+    assert_eq!(
+        receive_proof(&json)?,
+        Err(InvalidData::Rule(Error::SelfRaise))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_proof_whose_first_evidence_is_a_reproduction_is_refused() -> TestResult {
+    let json = proof_json(SHA, "T3", &format!("[{REPRODUCTION}]"), "[]", "[]");
+    assert_eq!(
+        receive_proof(&json)?,
+        Err(InvalidData::Rule(Error::IndependentCheckRequired))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_proof_without_evidence_or_without_who_raised_it_is_refused() -> TestResult {
+    let empty = proof_json(SHA, "T0", "[]", "[]", "[]");
+    assert!(matches!(
+        receive_proof(&empty)?,
+        Err(InvalidData::Inconsistent(_))
+    ));
+    let nobody = proof_json(SHA, "T3", &format!("[{TEST},{REPRODUCTION}]"), "[]", "[]");
+    assert!(matches!(
+        receive_proof(&nobody)?,
+        Err(InvalidData::Inconsistent(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_proof_with_a_bad_commit_or_path_is_refused() -> TestResult {
+    let short = proof_json("abc123", "T2", &format!("[{TEST}]"), "[]", "[]");
+    assert_eq!(
+        receive_proof(&short)?,
+        Err(InvalidData::Rule(Error::InvalidCommitSha(
+            "abc123".to_owned()
+        )))
+    );
+    let outside = proof_json(SHA, "T2", &format!("[{TEST}]"), "[]", r#"["../secrets"]"#);
+    assert_eq!(
+        receive_proof(&outside)?,
+        Err(InvalidData::Rule(Error::InvalidPath(
+            "../secrets".to_owned()
+        )))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_proof_with_empty_evidence_text_is_refused() -> TestResult {
+    let json = proof_json(SHA, "T2", r#"[{"kind":"test","name":""}]"#, "[]", "[]");
+    assert_eq!(
+        receive_proof(&json)?,
+        Err(InvalidData::Rule(Error::EmptyField("test name")))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_proof_proposal_with_a_bad_commit_is_refused() -> TestResult {
+    let json = r#"{"criterion":7,"commit":"nope","verdict":"owed","claimed_level":"T0",
+        "evidence":{"kind":"claim","note":"n"},"author":{"kind":"agent","name":"claude"}}"#;
+    assert_eq!(
+        receive::<trame_api::ProofProposal, trame_core::ProofProposal>(json)?,
+        Err(InvalidData::Rule(Error::InvalidCommitSha(
+            "nope".to_owned()
+        )))
+    );
+    Ok(())
+}

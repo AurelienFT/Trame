@@ -1,0 +1,38 @@
+//! Signals.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Actor, InvalidData};
+
+/// Anything that could become work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Signal {
+    /// The signal's number in its project.
+    pub id: u64,
+    /// What was noticed.
+    pub summary: String,
+    /// Who or what filed it.
+    pub source: Actor,
+}
+
+impl From<&trame_core::Signal> for Signal {
+    fn from(signal: &trame_core::Signal) -> Self {
+        Self {
+            id: signal.id().get(),
+            summary: signal.summary().to_owned(),
+            source: signal.source().into(),
+        }
+    }
+}
+
+impl TryFrom<Signal> for trame_core::Signal {
+    type Error = InvalidData;
+
+    fn try_from(signal: Signal) -> Result<Self, InvalidData> {
+        Ok(Self::file(
+            trame_core::SignalId::new(signal.id),
+            signal.summary,
+            signal.source.try_into()?,
+        )?)
+    }
+}

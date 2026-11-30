@@ -1,0 +1,22 @@
+[package]
+name = "trame-api"
+description = "What crosses the network between Trame's server and its clients."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The wire types are plain data that is encoded and decoded.
+serde = { version = "1", features = ["derive"] }
+# Domain types only, without the SQLite backend, so this crate builds for the
+# browser.
+trame-core.workspace = true
+
+[dev-dependencies]
+# The tests encode to JSON and back, as the server and its clients will.
+serde_json = "1"
