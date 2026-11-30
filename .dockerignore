@@ -1,0 +1,10 @@
+# Keep the build context small: the images use Cargo.toml, crates/, docker/
+# and rust-toolchain.toml.
+.git
+.github
+.claude
+.trame
+target
+crates/*/target
+landing
+docs
