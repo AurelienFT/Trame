@@ -7,8 +7,7 @@
 FROM rust:1.100-trixie AS build
 
 # The Dioxus CLI, as a prebuilt binary: compiling it takes far longer than
-# building the app. The version must be the `dioxus` version in
-# crates/ui/Cargo.lock, or the CLI reports that the two are incompatible.
+# building the app. The version must be the `dioxus` version in Cargo.lock, or the CLI reports that the two are incompatible.
 # When that version changes, change the three values below together; the
 # checksums are the ones published with the release.
 ARG DX_VERSION=0.7.10
@@ -35,21 +34,19 @@ WORKDIR /src
 COPY rust-toolchain.toml ./
 RUN rustup toolchain install
 
-# crates/core takes its edition and version from the root workspace, so the
-# root manifest and every member it names must be there for cargo to read
-# it. Only crates/core and crates/ui are compiled.
-COPY Cargo.toml ./
+# The app is a member of the root workspace: cargo needs the root manifest,
+# the lockfile and every member. Only crates/core and crates/ui are compiled.
+COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 
 # The cargo registry and the build directory are kept between builds. The
 # previous bundle is removed first, or its files would be shipped too. The
 # new bundle is copied out of the cache so the next stage can take it.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/crates/ui/target \
+    --mount=type=cache,target=/src/target \
     set -eux; \
-    cd crates/ui; \
     rm -rf target/dx/trame-ui/release/web/public; \
-    dx build --web --release; \
+    (cd crates/ui && dx build --web --release); \
     mkdir -p /out; \
     cp -r target/dx/trame-ui/release/web/public/. /out/; \
     test -f /out/index.html

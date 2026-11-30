@@ -45,7 +45,7 @@ docker compose down
   crate exists it becomes a third service on port 4002 (the place is marked
   in `compose.yaml`).
 - The Dioxus CLI version in `docker/app.Dockerfile` must be the `dioxus`
-  version in `crates/ui/Cargo.lock`. When the app moves to a new Dioxus
+  version in `Cargo.lock`. When the app moves to a new Dioxus
   version, update `DX_VERSION` and its two checksums in that file.
 - For work on the app itself, `dx serve --web` in `crates/ui` is faster:
   it reloads on each change. This setup is for seeing everything together.

@@ -13,3 +13,7 @@ trame-core.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# The tests run the server against a real store.
+trame-core = { workspace = true, features = ["sqlite"] }
