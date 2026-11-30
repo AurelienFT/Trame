@@ -175,14 +175,7 @@ fn render(intent: &Intent, statuses: &[CriterionStatus]) -> String {
     let _ = writeln!(out, "Criteria ({})", criteria_words(statuses));
     for (n, (criterion, status)) in intent.criteria().iter().zip(statuses).enumerate() {
         let _ = writeln!(out, "  {}. {}", n + 1, criterion.statement());
-        let mut line = status.verdict().label().to_owned();
-        if let Some(level) = status.level() {
-            let _ = write!(line, " · {}", level.label());
-        }
-        if let Some(owed) = status.owed() {
-            let _ = write!(line, " · {owed}");
-        }
-        let _ = writeln!(out, "     {line}");
+        let _ = writeln!(out, "     {}", status.summary());
     }
     out
 }

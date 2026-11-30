@@ -283,7 +283,7 @@ fn the_mcp_server_speaks_over_stdio_and_writes_to_the_project() -> TestResult {
     assert_eq!(replies[0]["result"]["serverInfo"]["name"], "trame");
     assert_eq!(
         replies[1]["result"]["tools"].as_array().map(Vec::len),
-        Some(5)
+        Some(7)
     );
     assert_eq!(replies[2]["result"]["isError"], false);
 
@@ -319,6 +319,127 @@ fn the_mcp_server_asks_for_init_first() -> TestResult {
         stderr(&out).contains("Run `trame init` first."),
         "{}",
         stderr(&out)
+    );
+    Ok(())
+}
+
+/// Runs `trame mcp` in `dir`, sends the handshake then one `tools/call` per
+/// entry, and returns the text of each tool result with its error flag.
+fn agent_calls(
+    dir: &Path,
+    calls: &[(&str, serde_json::Value)],
+) -> Result<Vec<(String, bool)>, Box<dyn std::error::Error>> {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_trame"))
+        .arg("mcp")
+        .current_dir(dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    {
+        let mut stdin = child.stdin.take().ok_or("no stdin")?;
+        writeln!(
+            stdin,
+            r#"{{"jsonrpc":"2.0","id":0,"method":"initialize","params":{{"protocolVersion":"2025-06-18","clientInfo":{{"name":"claude-code"}}}}}}"#
+        )?;
+        for (n, (name, arguments)) in calls.iter().enumerate() {
+            let request = serde_json::json!({
+                "jsonrpc": "2.0", "id": n + 1, "method": "tools/call",
+                "params": { "name": name, "arguments": arguments }
+            });
+            writeln!(stdin, "{request}")?;
+        }
+    }
+    let out = child.wait_with_output()?;
+    assert!(out.status.success(), "{}", stderr(&out));
+    let mut results = Vec::new();
+    for line in stdout(&out).lines().skip(1) {
+        let reply: serde_json::Value = serde_json::from_str(line)?;
+        let result = &reply["result"];
+        results.push((
+            result["content"][0]["text"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            result["isError"] == true,
+        ));
+    }
+    Ok(results)
+}
+
+#[test]
+fn the_whole_loop_from_an_agents_proof_to_what_the_person_sees() -> TestResult {
+    let dir = project()?;
+    let p = dir.path();
+    let git = |args: &[&str]| -> TestResult {
+        let out = Command::new("git").args(args).current_dir(p).output()?;
+        assert!(out.status.success(), "git {args:?}: {}", stderr(&out));
+        Ok(())
+    };
+    std::fs::create_dir_all(p.join("src"))?;
+    std::fs::write(p.join("src/list.rs"), "v1")?;
+
+    // The agent proposes, starts a run, and tries to prove before committing.
+    let early = agent_calls(
+        p,
+        &[
+            (
+                "create_intent",
+                serde_json::json!({ "title": "List intents", "reason": "Visibility", "criteria": ["Lists every intent"] }),
+            ),
+            ("start_run", serde_json::json!({ "intent": 1 })),
+            (
+                "attach_proof",
+                serde_json::json!({ "criterion": 1, "verdict": "done", "evidence": "test", "detail": "cargo test list", "covers": ["src"] }),
+            ),
+        ],
+    )?;
+    assert!(!early[0].1 && !early[1].1, "{early:?}");
+    assert!(
+        early[2].1,
+        "a proof before any commit must be refused: {early:?}"
+    );
+    assert!(early[2].0.contains("There is no commit yet"), "{early:?}");
+
+    // Once the work is committed, the proof is accepted.
+    git(&["add", "-A"])?;
+    git(&["commit", "-q", "-m", "list intents"])?;
+    let proved = agent_calls(
+        p,
+        &[(
+            "attach_proof",
+            serde_json::json!({ "criterion": 1, "verdict": "done", "evidence": "test", "detail": "cargo test list", "covers": ["src"] }),
+        )],
+    )?;
+    assert!(!proved[0].1, "{proved:?}");
+    assert!(proved[0].0.ends_with("Done · Tested."), "{proved:?}");
+
+    // The person sees it, and sees that their approval is still missing.
+    let shown = stdout(&trame(p, &["intent", "show", "1"])?);
+    assert!(shown.contains("Criteria (1 of 1 done)"), "{shown}");
+    assert!(shown.contains("Done · Tested"), "{shown}");
+    let validated = trame(p, &["intent", "validate", "1"])?;
+    assert_eq!(validated.status.code(), Some(1));
+    assert!(stdout(&validated).contains("it needs a person's approval"));
+
+    // An edit to a file the proof depends on reopens the criterion, and the
+    // agent is told the same thing through its own tools.
+    std::fs::write(p.join("src/list.rs"), "v2")?;
+    let shown = stdout(&trame(p, &["intent", "show", "1"])?);
+    assert!(
+        shown.contains("To do · Changed since the last proof: src/list.rs."),
+        "{shown}"
+    );
+    let memory = agent_calls(p, &[("read_memory", serde_json::json!({}))])?;
+    assert!(
+        memory[0]
+            .0
+            .contains("[To do · Changed since the last proof: src/list.rs.]"),
+        "{}",
+        memory[0].0
     );
     Ok(())
 }

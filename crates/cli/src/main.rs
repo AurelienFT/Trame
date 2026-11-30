@@ -149,12 +149,15 @@ fn run(cli: Cli) -> Result<ExitCode, CliError> {
             Ok(ExitCode::SUCCESS)
         }
         Command::Mcp => {
-            let (_root, mut store) = project::open(&current_dir()?)?;
+            let (root, mut store) = project::open(&current_dir()?)?;
+            let git = Git::new(&root);
             let stdin = std::io::stdin().lock();
             let stdout = std::io::stdout().lock();
-            trame_mcp::serve(stdin, stdout, store.as_mut()).map_err(|source| CliError::Io {
-                path: "standard input/output".into(),
-                source,
+            trame_mcp::serve(stdin, stdout, store.as_mut(), &git).map_err(|source| {
+                CliError::Io {
+                    path: "standard input/output".into(),
+                    source,
+                }
             })?;
             Ok(ExitCode::SUCCESS)
         }

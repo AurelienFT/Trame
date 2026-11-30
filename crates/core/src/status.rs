@@ -76,6 +76,22 @@ impl CriterionStatus {
         &self.basis
     }
 
+    /// One line in plain words: the verdict, the level when a proof counts,
+    /// and what is missing. For example `Done · Tested` or
+    /// `To do · No proof yet.`
+    pub fn summary(&self) -> String {
+        let mut line = self.verdict.label().to_owned();
+        if let Some(level) = self.level {
+            line.push_str(" · ");
+            line.push_str(level.label());
+        }
+        if let Some(owed) = self.owed() {
+            line.push_str(" · ");
+            line.push_str(&owed);
+        }
+        line
+    }
+
     /// In plain words, what is missing for the criterion to be done. `None`
     /// when it is done.
     pub fn owed(&self) -> Option<String> {
@@ -127,7 +143,7 @@ fn is_finding(verdict: Verdict) -> bool {
 pub fn criterion_status(
     proofs: &[Proof],
     head: &CommitSha,
-    history: &impl History,
+    history: &(impl History + ?Sized),
 ) -> CriterionStatus {
     let mut deciding: Option<&Proof> = None;
     let mut reopened: Option<(ProofId, Vec<RepoPath>)> = None;
@@ -275,6 +291,25 @@ mod tests {
         assert_eq!(status.level(), None);
         assert_eq!(status.basis(), &Basis::NoProof);
         assert_eq!(status.owed().as_deref(), Some("No proof yet."));
+        Ok(())
+    }
+
+    #[test]
+    fn the_summary_line_uses_plain_words_only() -> Result<(), Error> {
+        let done = [proof(1, 'a', DONE, Level::T2, &[])?];
+        assert_eq!(
+            criterion_status(&done, &sha('a')?, &Fake::default()).summary(),
+            "Done · Tested"
+        );
+        assert_eq!(
+            criterion_status(&[], &sha('a')?, &Fake::default()).summary(),
+            "To do · No proof yet."
+        );
+        let broken = [proof(1, 'a', Verdict::Broken, Level::T2, &[])?];
+        assert_eq!(
+            criterion_status(&broken, &sha('a')?, &Fake::default()).summary(),
+            "Broken · Tested · A failing case is confirmed."
+        );
         Ok(())
     }
 
