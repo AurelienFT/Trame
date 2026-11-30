@@ -128,6 +128,10 @@ The UI uses plain words only. Internal codes never appear in user-facing text.
 - **Several agents, not only Claude Code.** Claude Code is the first agent
   integrated. Never write `core`, the server or the domain model so that
   they assume which agent is on the other side.
+- **Everything a person does can be done in the web app.** People who are not
+  developers use Trame too. No action a person takes may need a terminal or
+  a repository. An action exists in the server's API first; the app and the
+  CLI are two ways to call it.
 
 ## Scope of the first slice
 
