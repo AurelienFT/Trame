@@ -8,7 +8,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use trame_core::SqliteStore;
+use trame_core::{SqliteStore, Store};
 
 use crate::error::CliError;
 
@@ -128,6 +128,18 @@ pub fn init(start: &Path) -> Result<InitReport, CliError> {
     })
 }
 
+/// Opens the project that contains `start`. Returns the repository root and
+/// the store. Commands use the store through the `Store` trait only.
+pub fn open(start: &Path) -> Result<(PathBuf, Box<dyn Store>), CliError> {
+    let root = find_root(start)?;
+    let database = root.join(STATE_DIR).join(DATABASE);
+    if !database.is_file() {
+        return Err(CliError::NotInitialised { root });
+    }
+    let store = SqliteStore::open(&database)?;
+    Ok((root, Box::new(store)))
+}
+
 /// Makes sure `.gitignore` ignores the state directory. Returns whether the
 /// file was changed.
 fn ignore_state_dir(root: &Path) -> Result<bool, CliError> {
@@ -159,7 +171,7 @@ fn ignore_state_dir(root: &Path) -> Result<bool, CliError> {
 pub(crate) mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    use trame_core::{Actor, Store};
+    use trame_core::Actor;
 
     use super::*;
 
@@ -312,6 +324,21 @@ pub(crate) mod tests {
         let repo = TempDir::repo()?;
         fs::write(repo.path().join(".gitignore"), ".trame-cache/\n# .trame/\n")?;
         assert!(init(repo.path())?.updated_gitignore);
+        Ok(())
+    }
+
+    #[test]
+    fn open_gives_the_store_after_init_and_asks_for_init_before() -> TestResult {
+        let repo = TempDir::repo()?;
+        assert!(matches!(
+            open(repo.path()),
+            Err(CliError::NotInitialised { .. })
+        ));
+        init(repo.path())?;
+        let (root, mut store) = open(&repo.path().join(".trame"))?;
+        assert_eq!(root, repo.path());
+        store.file_signal("s", &Actor::person("Ada")?)?;
+        assert_eq!(store.signals()?.len(), 1);
         Ok(())
     }
 

@@ -23,6 +23,20 @@ pub enum CliError {
     },
     /// The project's state could not be read or written.
     Store(StoreError),
+    /// `trame init` has not been run in this repository.
+    NotInitialised {
+        /// The repository root.
+        root: PathBuf,
+    },
+    /// git does not know who the person is.
+    NoIdentity,
+    /// The command needs a person at a terminal and there is none.
+    NeedsTerminal {
+        /// What was attempted.
+        action: &'static str,
+    },
+    /// A git command failed.
+    Git(String),
 }
 
 impl fmt::Display for CliError {
@@ -36,6 +50,21 @@ impl fmt::Display for CliError {
             ),
             Self::Io { path, source } => write!(f, "{}: {source}", path.display()),
             Self::Store(e) => write!(f, "{e}"),
+            Self::NotInitialised { root } => write!(
+                f,
+                "Trame is not set up in {}. Run `trame init` first.",
+                root.display()
+            ),
+            Self::NoIdentity => write!(
+                f,
+                "git does not know your name. Set it with `git config user.name \"Your Name\"`."
+            ),
+            Self::NeedsTerminal { action } => write!(
+                f,
+                "only a person can {action}, so this command must be run in a terminal \
+                 and answered by hand."
+            ),
+            Self::Git(message) => write!(f, "{message}"),
         }
     }
 }
@@ -43,7 +72,11 @@ impl fmt::Display for CliError {
 impl std::error::Error for CliError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::NotInGitRepository { .. } => None,
+            Self::NotInGitRepository { .. }
+            | Self::NotInitialised { .. }
+            | Self::NoIdentity
+            | Self::NeedsTerminal { .. }
+            | Self::Git(_) => None,
             Self::Io { source, .. } => Some(source),
             Self::Store(e) => Some(e),
         }

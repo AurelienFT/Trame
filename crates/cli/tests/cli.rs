@@ -100,3 +100,147 @@ fn an_unknown_command_is_refused() -> TestResult {
     assert!(!out.status.success());
     Ok(())
 }
+
+/// A real repository with Trame set up and a git identity.
+fn project() -> Result<TempDir, Box<dyn std::error::Error>> {
+    let dir = TempDir::new()?;
+    for args in [
+        &["init", "-q"][..],
+        &["config", "user.name", "Ada"],
+        &["config", "user.email", "ada@example.invalid"],
+        &["config", "commit.gpgsign", "false"],
+    ] {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(dir.path())
+            .output()?;
+        assert!(out.status.success(), "git {args:?}");
+    }
+    assert!(trame(dir.path(), &["init"])?.status.success());
+    Ok(dir)
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+#[test]
+fn an_intent_can_be_proposed_listed_shown_and_validated_by_hand() -> TestResult {
+    let dir = project()?;
+    let p = dir.path();
+
+    let out = trame(
+        p,
+        &[
+            "intent",
+            "propose",
+            "--title",
+            "List intents",
+            "--reason",
+            "Visibility",
+        ],
+    )?;
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(stdout(&out).starts_with("Proposed intent 1: List intents"));
+
+    let out = trame(p, &["intent", "criterion", "1", "Lists every intent"])?;
+    assert_eq!(stdout(&out), "Added criterion 1 to intent 1.\n");
+
+    let out = trame(p, &["intent", "list"])?;
+    assert!(
+        stdout(&out).contains(" 1  Needs approval  0 of 1 done  List intents"),
+        "{}",
+        stdout(&out)
+    );
+
+    let out = trame(p, &["intent", "show", "1"])?;
+    let text = stdout(&out);
+    assert!(out.status.success());
+    assert!(text.contains("Proposed by: Ada\n"), "{text}");
+    assert!(text.contains("To do · No proof yet."), "{text}");
+
+    let out = trame(p, &["intent", "validate", "1"])?;
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stdout(&out).contains("is not done: it needs a person's approval."));
+    assert!(out.stderr.is_empty());
+    Ok(())
+}
+
+#[test]
+fn approval_is_refused_without_a_terminal_and_nothing_is_recorded() -> TestResult {
+    let dir = project()?;
+    let p = dir.path();
+    trame(p, &["intent", "propose", "--title", "t", "--reason", "r"])?;
+    trame(p, &["intent", "criterion", "1", "c"])?;
+
+    // The test harness gives the child no terminal, like an agent's shell.
+    let out = trame(p, &["intent", "approve", "1"])?;
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).contains("only a person can approve an intent"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(stdout(&trame(p, &["intent", "show", "1"])?).contains("Needs a person's approval"));
+    Ok(())
+}
+
+#[test]
+fn intent_commands_ask_for_init_first_and_report_unknown_intents() -> TestResult {
+    let dir = TempDir::new()?;
+    assert!(
+        Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(dir.path())
+            .output()?
+            .status
+            .success()
+    );
+    let out = trame(dir.path(), &["intent", "list"])?;
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).contains("Run `trame init` first."),
+        "{}",
+        stderr(&out)
+    );
+
+    assert!(trame(dir.path(), &["init"])?.status.success());
+    assert!(stdout(&trame(dir.path(), &["intent", "list"])?).starts_with("No intents yet."));
+    let out = trame(dir.path(), &["intent", "show", "9"])?;
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(stderr(&out), "error: no intent with id 9\n");
+    Ok(())
+}
+
+#[test]
+fn proposing_without_a_git_identity_explains_how_to_set_one() -> TestResult {
+    let dir = TempDir::new()?;
+    assert!(
+        Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(dir.path())
+            .output()?
+            .status
+            .success()
+    );
+    assert!(trame(dir.path(), &["init"])?.status.success());
+    // Ignore any identity configured on this machine.
+    let out = Command::new(env!("CARGO_BIN_EXE_trame"))
+        .args(["intent", "propose", "--title", "t", "--reason", "r"])
+        .current_dir(dir.path())
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()?;
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).contains("git config user.name"),
+        "{}",
+        stderr(&out)
+    );
+    Ok(())
+}
