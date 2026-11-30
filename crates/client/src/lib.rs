@@ -1,0 +1,318 @@
+//! The [`Store`] trait over HTTP.
+//!
+//! [`HttpStore`] is how the `trame` binary reaches a project kept on the
+//! server (decision 0006). It implements the same trait as the local SQLite
+//! store, so the CLI, the MCP server and the hooks work against it without
+//! change.
+//!
+//! What comes back is checked twice. The server already enforces every
+//! rule; what it sends is then replayed through the domain types here
+//! (`trame-api`), so this process never holds an object the rules would
+//! refuse, whatever answered. A refusal comes back as the same
+//! [`StoreError`] the local store would have given.
+//!
+//! No TLS yet: the server only listens on the machine it runs on until it
+//! has sign-in. Both arrive together.
+
+use std::time::Duration;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use trame_api::{InvalidData, Refusal, request};
+use trame_core::{
+    Actor, CriterionId, Decision, Evidence, Intent, IntentId, IntentKind, Plan, PlanId, Proof,
+    ProofId, ProofProposal, Run, RunId, Signal, StepDraft, StepId, Store, StoreError,
+};
+
+/// How long a request may take before the store gives up.
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// One project on a Trame server.
+pub struct HttpStore {
+    agent: ureq::Agent,
+    /// `http://host:port/v1/projects/{project}`.
+    base: String,
+}
+
+impl HttpStore {
+    /// Names project `project` of the server at `server`, for example
+    /// `http://127.0.0.1:4002`. Nothing is contacted yet.
+    pub fn new(server: &str, project: u64) -> Self {
+        Self::with_timeout(server, project, DEFAULT_TIMEOUT)
+    }
+
+    /// Like [`HttpStore::new`], giving up on a request after `timeout`.
+    pub fn with_timeout(server: &str, project: u64, timeout: Duration) -> Self {
+        Self {
+            agent: agent(timeout),
+            base: format!("{}/v1/projects/{project}", server.trim_end_matches('/')),
+        }
+    }
+
+    /// Asks the server at `server` for a new, empty project and returns its
+    /// number.
+    pub fn create_project(server: &str) -> Result<u64, StoreError> {
+        #[derive(serde::Deserialize)]
+        struct Created {
+            id: u64,
+        }
+        let url = format!("{}/v1/projects", server.trim_end_matches('/'));
+        let response = agent(DEFAULT_TIMEOUT).post(&url).send_empty();
+        Ok(answer::<Created>(response)?.id)
+    }
+
+    fn get<W: DeserializeOwned>(&self, path: &str) -> Result<W, StoreError> {
+        answer(self.agent.get(format!("{}{path}", self.base)).call())
+    }
+
+    fn post<W: DeserializeOwned>(&self, path: &str, body: impl Serialize) -> Result<W, StoreError> {
+        answer(
+            self.agent
+                .post(format!("{}{path}", self.base))
+                .send_json(body),
+        )
+    }
+
+    fn post_empty<W: DeserializeOwned>(&self, path: &str) -> Result<W, StoreError> {
+        answer(self.agent.post(format!("{}{path}", self.base)).send_empty())
+    }
+}
+
+fn agent(timeout: Duration) -> ureq::Agent {
+    let config = ureq::Agent::config_builder()
+        // A refusal is an answer to read, not a transport failure.
+        .http_status_as_error(false)
+        .timeout_global(Some(timeout))
+        .build();
+    ureq::Agent::new_with_config(config)
+}
+
+/// Reads the server's answer: the expected data, or its refusal.
+fn answer<W: DeserializeOwned>(
+    response: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+) -> Result<W, StoreError> {
+    let mut response = response
+        .map_err(|e| unreachable_server(format!("the server could not be reached: {e}")))?;
+    let status = response.status();
+    if status.is_success() {
+        return response.body_mut().read_json::<W>().map_err(|e| {
+            StoreError::Corrupt(format!("the server's answer could not be read: {e}"))
+        });
+    }
+    match response.body_mut().read_json::<Refusal>() {
+        Ok(refusal) => Err(refusal.into()),
+        Err(_) => Err(unreachable_server(format!(
+            "the server answered {status} without saying why"
+        ))),
+    }
+}
+
+fn unreachable_server(detail: String) -> StoreError {
+    StoreError::Backend(detail.into())
+}
+
+/// Makes the domain object from what the server sent.
+fn received<W, D>(wire: W) -> Result<D, StoreError>
+where
+    D: TryFrom<W, Error = InvalidData>,
+{
+    D::try_from(wire).map_err(|e| StoreError::Corrupt(format!("the server sent data that {e}")))
+}
+
+fn received_all<W, D>(wire: Vec<W>) -> Result<Vec<D>, StoreError>
+where
+    D: TryFrom<W, Error = InvalidData>,
+{
+    wire.into_iter().map(received).collect()
+}
+
+fn actor(actor: &Actor) -> trame_api::Actor {
+    actor.into()
+}
+
+impl Store for HttpStore {
+    fn file_signal(&mut self, summary: &str, source: &Actor) -> Result<Signal, StoreError> {
+        let body = request::FileSignal {
+            summary: summary.to_owned(),
+            source: actor(source),
+        };
+        received(self.post::<trame_api::Signal>("/signals", body)?)
+    }
+
+    fn signals(&self) -> Result<Vec<Signal>, StoreError> {
+        received_all(self.get::<Vec<trame_api::Signal>>("/signals")?)
+    }
+
+    fn propose_intent(
+        &mut self,
+        kind: IntentKind,
+        title: &str,
+        reason: &str,
+        by: &Actor,
+    ) -> Result<Intent, StoreError> {
+        let body = request::ProposeIntent {
+            kind: kind.into(),
+            title: title.to_owned(),
+            reason: reason.to_owned(),
+            by: actor(by),
+        };
+        received(self.post::<trame_api::Intent>("/intents", body)?)
+    }
+
+    fn propose_criterion(
+        &mut self,
+        intent: IntentId,
+        statement: &str,
+        by: &Actor,
+    ) -> Result<Intent, StoreError> {
+        let body = request::ProposeCriterion {
+            statement: statement.to_owned(),
+            by: actor(by),
+        };
+        let path = format!("/intents/{}/criteria", intent.get());
+        received(self.post::<trame_api::Intent>(&path, body)?)
+    }
+
+    fn approve_intent(&mut self, intent: IntentId, by: &Actor) -> Result<Intent, StoreError> {
+        let body = request::ApproveIntent { by: actor(by) };
+        let path = format!("/intents/{}/approval", intent.get());
+        received(self.post::<trame_api::Intent>(&path, body)?)
+    }
+
+    fn intent(&self, id: IntentId) -> Result<Intent, StoreError> {
+        received(self.get::<trame_api::Intent>(&format!("/intents/{}", id.get()))?)
+    }
+
+    fn intents(&self) -> Result<Vec<Intent>, StoreError> {
+        received_all(self.get::<Vec<trame_api::Intent>>("/intents")?)
+    }
+
+    fn record_decision(
+        &mut self,
+        title: &str,
+        choice: &str,
+        reason: &str,
+        by: &Actor,
+    ) -> Result<Decision, StoreError> {
+        let body = request::RecordDecision {
+            title: title.to_owned(),
+            choice: choice.to_owned(),
+            reason: reason.to_owned(),
+            by: actor(by),
+        };
+        received(self.post::<trame_api::Decision>("/decisions", body)?)
+    }
+
+    fn decisions(&self) -> Result<Vec<Decision>, StoreError> {
+        received_all(self.get::<Vec<trame_api::Decision>>("/decisions")?)
+    }
+
+    fn write_plan(
+        &mut self,
+        intent: IntentId,
+        author: &Actor,
+        steps: &[StepDraft],
+    ) -> Result<Plan, StoreError> {
+        let body = request::WritePlan {
+            author: actor(author),
+            steps: steps.iter().map(Into::into).collect(),
+        };
+        let path = format!("/intents/{}/plans", intent.get());
+        received(self.post::<trame_api::Plan>(&path, body)?)
+    }
+
+    fn plan(&self, id: PlanId) -> Result<Plan, StoreError> {
+        received(self.get::<trame_api::Plan>(&format!("/plans/{}", id.get()))?)
+    }
+
+    fn plans_for(&self, intent: IntentId) -> Result<Vec<Plan>, StoreError> {
+        let path = format!("/intents/{}/plans", intent.get());
+        received_all(self.get::<Vec<trame_api::Plan>>(&path)?)
+    }
+
+    fn start_run(
+        &mut self,
+        author: &Actor,
+        branch: Option<&str>,
+        session: Option<&str>,
+    ) -> Result<Run, StoreError> {
+        let body = request::StartRun {
+            author: actor(author),
+            branch: branch.map(str::to_owned),
+            session: session.map(str::to_owned),
+        };
+        received(self.post::<trame_api::Run>("/runs", body)?)
+    }
+
+    fn assign_run(
+        &mut self,
+        run: RunId,
+        intent: IntentId,
+        step: Option<StepId>,
+    ) -> Result<Run, StoreError> {
+        let body = request::AssignRun {
+            intent: intent.get(),
+            step: step.map(StepId::get),
+        };
+        let path = format!("/runs/{}/assignment", run.get());
+        received(self.post::<trame_api::Run>(&path, body)?)
+    }
+
+    fn end_run(&mut self, run: RunId, reason: &str) -> Result<Run, StoreError> {
+        let body = request::EndRun {
+            reason: reason.to_owned(),
+        };
+        received(self.post::<trame_api::Run>(&format!("/runs/{}/end", run.get()), body)?)
+    }
+
+    fn resume_run(&mut self, run: RunId) -> Result<Run, StoreError> {
+        received(self.post_empty::<trame_api::Run>(&format!("/runs/{}/resume", run.get()))?)
+    }
+
+    fn run_for_session(&self, session: &str) -> Result<Option<Run>, StoreError> {
+        let response = self
+            .agent
+            .get(format!("{}/session-run", self.base))
+            .query("session", session)
+            .call();
+        answer::<Option<trame_api::Run>>(response)?
+            .map(received)
+            .transpose()
+    }
+
+    fn run(&self, id: RunId) -> Result<Run, StoreError> {
+        received(self.get::<trame_api::Run>(&format!("/runs/{}", id.get()))?)
+    }
+
+    fn runs(&self) -> Result<Vec<Run>, StoreError> {
+        received_all(self.get::<Vec<trame_api::Run>>("/runs")?)
+    }
+
+    fn attach_proof(&mut self, proposal: ProofProposal) -> Result<Proof, StoreError> {
+        let body = trame_api::ProofProposal::from(&proposal);
+        received(self.post::<trame_api::Proof>("/proofs", body)?)
+    }
+
+    fn raise_proof(
+        &mut self,
+        proof: ProofId,
+        evidence: Evidence,
+        by: &Actor,
+    ) -> Result<Proof, StoreError> {
+        let body = request::RaiseProof {
+            evidence: (&evidence).into(),
+            by: actor(by),
+        };
+        let path = format!("/proofs/{}/evidence", proof.get());
+        received(self.post::<trame_api::Proof>(&path, body)?)
+    }
+
+    fn proof(&self, id: ProofId) -> Result<Proof, StoreError> {
+        received(self.get::<trame_api::Proof>(&format!("/proofs/{}", id.get()))?)
+    }
+
+    fn proofs_for(&self, criterion: CriterionId) -> Result<Vec<Proof>, StoreError> {
+        let path = format!("/criteria/{}/proofs", criterion.get());
+        received_all(self.get::<Vec<trame_api::Proof>>(&path)?)
+    }
+}

@@ -18,9 +18,11 @@
 
 mod actor;
 mod decision;
+mod error;
 mod intent;
 mod plan;
 mod proof;
+pub mod request;
 mod run;
 mod signal;
 
@@ -28,6 +30,7 @@ use std::fmt;
 
 pub use actor::{Actor, ActorKind};
 pub use decision::Decision;
+pub use error::{Problem, Refusal};
 pub use intent::{Criterion, Intent, IntentKind};
 pub use plan::{Plan, Step, StepDraft};
 pub use proof::{Evidence, Level, Proof, ProofProposal, Verdict};
