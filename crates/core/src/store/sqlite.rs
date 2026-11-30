@@ -20,6 +20,7 @@ use crate::{
 const MIGRATIONS: &[&str] = &[
     include_str!("schema/0001_init.sql"),
     include_str!("schema/0002_plans_runs_proofs.sql"),
+    include_str!("schema/0003_proof_paths.sql"),
 ];
 
 /// How long a writer waits for another process to finish before failing.

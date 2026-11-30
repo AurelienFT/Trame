@@ -19,10 +19,12 @@ pub mod error;
 pub mod id;
 pub mod intent;
 pub mod level;
+pub mod path;
 pub mod plan;
 pub mod proof;
 pub mod run;
 pub mod signal;
+pub mod status;
 pub mod store;
 pub mod verdict;
 
@@ -33,10 +35,12 @@ pub use error::Error;
 pub use id::{CriterionId, DecisionId, IntentId, PlanId, ProofId, RunId, SignalId, StepId};
 pub use intent::{Approval, Criterion, Intent, IntentKind};
 pub use level::Level;
+pub use path::RepoPath;
 pub use plan::{Plan, Step};
 pub use proof::{Evidence, Proof, ProofProposal};
 pub use run::Run;
 pub use signal::Signal;
+pub use status::{Basis, Changes, CriterionStatus, History, criterion_status};
 #[cfg(feature = "sqlite")]
 pub use store::SqliteStore;
 pub use store::{StepDraft, Store, StoreError};

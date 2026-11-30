@@ -11,6 +11,8 @@ pub enum Error {
     EmptyField(&'static str),
     /// A commit identifier is not a full 40- or 64-character hex SHA.
     InvalidCommitSha(String),
+    /// A path is empty, absolute, or leaves the repository.
+    InvalidPath(String),
     /// The action is reserved to a person, and the actor is not one.
     NotAPerson {
         /// What was attempted.
@@ -72,6 +74,10 @@ impl fmt::Display for Error {
                     "`{sha}` is not a full commit SHA (40 or 64 hex characters)"
                 )
             }
+            Self::InvalidPath(path) => write!(
+                f,
+                "`{path}` is not a path inside the repository (relative, `/`-separated, no `..`)"
+            ),
             Self::NotAPerson { action } => write!(f, "only a person can {action}"),
             Self::AlreadyApproved => write!(f, "the intent is already approved"),
             Self::NoCriteria => write!(f, "an intent needs at least one criterion to be approved"),
