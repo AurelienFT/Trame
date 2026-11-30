@@ -119,6 +119,10 @@ fn is_finding(verdict: Verdict) -> bool {
 ///   a finding (gap or failing case) is not cleared by a later proof of a
 ///   lower level, and a proof does not lower the level of an earlier one
 ///   with the same verdict.
+/// - A finding whose commit cannot be related to `head` is not ignored: it
+///   makes the criterion "not observed", unless a later proof of at least
+///   its level counts. A positive proof in the same situation adds nothing
+///   and takes nothing away.
 /// - If none counts, work is owed, and the basis says why.
 pub fn criterion_status(
     proofs: &[Proof],
@@ -128,11 +132,16 @@ pub fn criterion_status(
     let mut deciding: Option<&Proof> = None;
     let mut reopened: Option<(ProofId, Vec<RepoPath>)> = None;
     let mut not_observed: Option<ProofId> = None;
+    // A gap or failing case that may or may not apply at `head`.
+    let mut open_finding: Option<&Proof> = None;
 
     for proof in proofs {
         let touched = match history.changes(proof.commit(), head) {
             Changes::Unknown => {
                 not_observed = Some(proof.id());
+                if is_finding(proof.verdict()) {
+                    open_finding = Some(proof);
+                }
                 continue;
             }
             Changes::None => Vec::new(),
@@ -146,6 +155,9 @@ pub fn criterion_status(
             reopened = Some((proof.id(), touched));
             continue;
         }
+        if open_finding.is_some_and(|finding| proof.level() >= finding.level()) {
+            open_finding = None;
+        }
         let keep_earlier = deciding.is_some_and(|earlier| {
             let weaker = proof.level() < earlier.level();
             let clears_a_finding = is_finding(earlier.verdict()) && !is_finding(proof.verdict());
@@ -156,6 +168,15 @@ pub fn criterion_status(
         }
     }
 
+    if let Some(finding) = open_finding {
+        return CriterionStatus {
+            verdict: Verdict::Owed,
+            level: None,
+            basis: Basis::NotObserved {
+                proof: finding.id(),
+            },
+        };
+    }
     if let Some(proof) = deciding {
         return CriterionStatus {
             verdict: proof.verdict(),
@@ -342,6 +363,64 @@ mod tests {
         );
         let owed = status.owed().unwrap_or_default();
         assert!(owed.starts_with("Not observed"), "{owed}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_later_finding_that_cannot_be_placed_is_not_hidden_by_an_earlier_done() -> Result<(), Error>
+    {
+        // 'f' is a commit the history knows nothing about.
+        let proofs = [
+            proof(1, 'a', DONE, Level::T2, &[])?,
+            proof(2, 'f', Verdict::Broken, Level::T2, &[])?,
+        ];
+        let status = criterion_status(&proofs, &sha('a')?, &Fake::default());
+        assert_eq!(status.verdict(), Verdict::Owed);
+        assert_eq!(status.level(), None);
+        assert_eq!(
+            status.basis(),
+            &Basis::NotObserved {
+                proof: ProofId::new(2)
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_later_positive_proof_that_cannot_be_placed_changes_nothing() -> Result<(), Error> {
+        let proofs = [
+            proof(1, 'a', DONE, Level::T2, &[])?,
+            proof(2, 'f', DONE, Level::T2, &[])?,
+        ];
+        let status = criterion_status(&proofs, &sha('a')?, &Fake::default());
+        assert_eq!(status.verdict(), DONE);
+        assert_eq!(
+            status.basis(),
+            &Basis::Proof {
+                proof: ProofId::new(1)
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_unplaced_finding_is_cleared_only_by_a_later_proof_of_its_level() -> Result<(), Error> {
+        let finding = proof(1, 'f', Verdict::Broken, Level::T2, &[])?;
+        let claim = proof(2, 'a', DONE, Level::T0, &[])?;
+        let tested = proof(3, 'a', DONE, Level::T2, &[])?;
+        let head = sha('a')?;
+
+        let weak = criterion_status(&[finding.clone(), claim.clone()], &head, &Fake::default());
+        assert_eq!(
+            weak.basis(),
+            &Basis::NotObserved {
+                proof: ProofId::new(1)
+            }
+        );
+
+        let strong = criterion_status(&[finding, claim, tested], &head, &Fake::default());
+        assert_eq!(strong.verdict(), DONE);
+        assert_eq!(strong.level(), Some(Level::T2));
         Ok(())
     }
 
