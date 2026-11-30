@@ -84,8 +84,10 @@ changed.
 - [ ] **Fonts.** IBM Plex Sans and Mono load from Google Fonts, the page's
       only third-party request. This sends each visitor's IP address to
       Google. Self-host the fonts, or say so in the privacy policy.
-- [ ] **Hosting and domain.** Nothing deploys the page. Choose where it
-      lives and add the deployment.
+- [ ] **Hosting and domain.** Cloudflare deploys the page from
+      `wrangler.jsonc` on every push to `main`, at a `workers.dev` address.
+      Choose the real domain and attach it. Until this list is done, treat
+      that address as public: anyone with the link can read the page.
 - [ ] **Page metadata.** Title and description are set. Add a social
       preview image and Open Graph tags, a canonical URL, and a real favicon
       file if the inline one is not enough.

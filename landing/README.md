@@ -33,3 +33,16 @@ python3 -m http.server 8000 --directory landing
 - Links whose destination does not exist yet point at `#`.
 - Bracketed text such as `[TEAM PRICE]` is a placeholder from the design,
   waiting for a real value.
+
+## Hosting
+
+`wrangler.jsonc` at the repository root deploys this folder to Cloudflare as
+static files. Cloudflare's build runs `npx wrangler deploy` on `main` and
+`npx wrangler versions upload` on other branches. `.assetsignore` keeps the
+Markdown notes out of the site.
+
+To see exactly what Cloudflare will serve:
+
+```sh
+npx wrangler dev        # http://localhost:8787
+```
