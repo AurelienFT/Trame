@@ -15,6 +15,20 @@ jobs:
   check:
     name: fmt, clippy, test
     runs-on: ubuntu-latest
+    # The server's store is tested against a real Postgres.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: trame
+          POSTGRES_PASSWORD: trame
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U trame"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v7
       # Installs the toolchain pinned in rust-toolchain.toml, with rustfmt and clippy.
@@ -23,6 +37,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # The tests that need Postgres are ignored by default, so that they are
+      # reported as not run where there is none. Here there is one.
+      - run: cargo test -p trame-server -- --ignored
+        env:
+          TRAME_TEST_POSTGRES_URL: postgres://trame:trame@localhost:5432/postgres
       # The domain types must build for the browser, without the SQLite backend.
       - run: cargo check -p trame-core --no-default-features --target wasm32-unknown-unknown
       # So must what crosses the network: the app decodes it.
