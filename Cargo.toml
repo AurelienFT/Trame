@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/cli", "crates/mcp"]
+members = ["crates/core", "crates/cli", "crates/mcp", "crates/ui"]
 
 [workspace.package]
 version = "0.0.0"
@@ -10,7 +10,9 @@ license = "UNLICENSED"
 publish = false
 
 [workspace.dependencies]
-trame-core = { path = "crates/core" }
+# Without default features `trame-core` has no dependency and builds for the
+# browser. A crate that needs the local SQLite backend asks for `sqlite`.
+trame-core = { path = "crates/core", default-features = false }
 trame-mcp = { path = "crates/mcp" }
 
 [workspace.lints.rust]
@@ -19,3 +21,15 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+
+# Profiles the Dioxus CLI builds the app with. Cargo only reads profiles
+# from the workspace root.
+[profile.wasm-dev]
+inherits = "dev"
+opt-level = 1
+
+[profile.server-dev]
+inherits = "dev"
+
+[profile.android-dev]
+inherits = "dev"

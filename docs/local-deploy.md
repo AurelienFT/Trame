@@ -1,0 +1,52 @@
+# Running Trame's sites on your machine
+
+`compose.yaml` at the repository root starts the landing page and the app
+in Docker, so you can look at them in a browser. It is for looking, not for
+production.
+
+## Start
+
+Docker must be running.
+
+```sh
+docker compose up --build -d
+```
+
+| What | Address | Source |
+| --- | --- | --- |
+| Landing page | http://localhost:4000 | `landing/` |
+| App | http://localhost:4001 | `crates/ui`, built for the web |
+
+Both listen on this machine only (`127.0.0.1`).
+
+The first build downloads the Rust image and compiles the app; count a few
+minutes. Later builds reuse the downloaded crates and the compiled
+dependencies.
+
+## After a change
+
+- **Landing page:** nothing to do. The files are read from `landing/` as
+  they are; reload the browser.
+- **App:** rebuild it.
+
+```sh
+docker compose up --build -d app
+```
+
+## Stop
+
+```sh
+docker compose down
+```
+
+## What to know
+
+- The app shows sample data. There is no server yet; when the `server`
+  crate exists it becomes a third service on port 4002 (the place is marked
+  in `compose.yaml`).
+- The Dioxus CLI version in `docker/app.Dockerfile` must be the `dioxus`
+  version in `Cargo.lock`. When the app moves to a new Dioxus
+  version, update `DX_VERSION` and its two checksums in that file.
+- For work on the app itself, `dx serve --web` in `crates/ui` is faster:
+  it reloads on each change. This setup is for seeing everything together.
+- The Markdown notes in `landing/` are not served.

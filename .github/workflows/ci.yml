@@ -25,3 +25,5 @@ jobs:
       - run: cargo test --workspace
       # The domain types must build for the browser, without the SQLite backend.
       - run: cargo check -p trame-core --no-default-features --target wasm32-unknown-unknown
+      # The app must build for the browser too.
+      - run: cargo check -p trame-ui --target wasm32-unknown-unknown

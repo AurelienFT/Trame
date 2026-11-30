@@ -5,6 +5,7 @@ use trame_core::{CriterionId, IntentId, Verdict};
 
 use crate::app::{Go, use_notice, use_snapshot};
 use crate::components::{Handoff, ItemList, Rich, VerdictTag};
+use crate::screens::phone::Validate;
 use crate::view::Target;
 use crate::view::intent::{
     Certificate, CriterionRow, IntentView, certificate, default_criterion, intent_view,
@@ -18,9 +19,18 @@ const LEGEND: [(Verdict, &str); 4] = [
     (Verdict::Broken, "a failing case is confirmed"),
 ];
 
-/// The page of the intent with this identifier.
+/// The page of the intent with this identifier. On a phone it is the
+/// validation screen.
 #[component]
 pub fn Intent(id: u64) -> Element {
+    rsx! {
+        div { class: "wide-only", Wide { id } }
+        div { class: "phone-only", Validate { id } }
+    }
+}
+
+#[component]
+fn Wide(id: u64) -> Element {
     let snapshot = use_snapshot();
     let mut picked = use_signal(|| None::<CriterionId>);
     let mut challenge = use_signal(|| false);
@@ -192,8 +202,14 @@ fn Criterion(row: CriterionRow, selected: bool, on_pick: EventHandler<CriterionI
     }
 }
 
+/// The proof certificate of one criterion.
 #[component]
-fn Proof(cert: Certificate, on_diff: EventHandler<()>, on_challenge: EventHandler<()>) -> Element {
+pub fn Proof(
+    cert: Certificate,
+    on_diff: EventHandler<()>,
+    on_challenge: EventHandler<()>,
+    #[props(default = true)] actions: bool,
+) -> Element {
     rsx! {
         aside { class: "card certificate", aria_label: "Proof certificate",
             div { class: "certificate-head",
@@ -266,6 +282,7 @@ fn Proof(cert: Certificate, on_diff: EventHandler<()>, on_challenge: EventHandle
                 }
             }
 
+            if actions {
             div { class: "actions",
                 button {
                     r#type: "button",
@@ -279,6 +296,7 @@ fn Proof(cert: Certificate, on_diff: EventHandler<()>, on_challenge: EventHandle
                     onclick: move |_| on_challenge.call(()),
                     "Challenge it again"
                 }
+            }
             }
         }
     }

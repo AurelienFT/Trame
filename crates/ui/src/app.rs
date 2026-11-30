@@ -8,6 +8,7 @@ use crate::data::{ProjectClient, Snapshot, sample::SampleClient};
 use crate::screens::intent::Intent;
 use crate::screens::overview::Overview;
 use crate::screens::runs::Runs;
+use crate::screens::triage::Triage;
 use crate::view::{Target, nav_counts, project_line};
 
 const MAIN_CSS: Asset = asset!("/assets/main.css");
@@ -35,6 +36,8 @@ mod routes {
             Intent { id: u64 },
             #[route("/runs")]
             Runs {},
+            #[route("/triage")]
+            Triage {},
             #[route("/:..segments")]
             NotFound { segments: Vec<String> },
     }
@@ -42,13 +45,13 @@ mod routes {
 
 pub use routes::Route;
 
-/// The route a target leads to, once its screen exists.
-pub fn route_to(target: Target) -> Option<Route> {
+/// The route a target leads to.
+pub fn route_to(target: Target) -> Route {
     match target {
-        Target::Overview => Some(Route::Overview {}),
-        Target::Intent(id) => Some(Route::Intent { id: id.get() }),
-        Target::Runs => Some(Route::Runs {}),
-        Target::Triage => None,
+        Target::Overview => Route::Overview {},
+        Target::Intent(id) => Route::Intent { id: id.get() },
+        Target::Runs => Route::Runs {},
+        Target::Triage => Route::Triage {},
     }
 }
 
@@ -136,8 +139,7 @@ fn Fonts() -> Element {
     }
 }
 
-/// A link to a target. While the target's screen does not exist yet, it
-/// keeps its look and says it leads nowhere.
+/// A link to a target's screen.
 #[component]
 pub fn Go(
     to: Target,
@@ -145,18 +147,13 @@ pub fn Go(
     #[props(default)] current: bool,
     children: Element,
 ) -> Element {
-    match route_to(to) {
-        Some(route) => rsx! {
-            Link { to: route, class: if current { format!("{class} current") } else { class }, {children} }
-        },
-        None => rsx! {
-            a {
-                class,
-                aria_disabled: "true",
-                title: "This screen is not built yet",
-                {children}
-            }
-        },
+    let class = if current {
+        format!("{class} current")
+    } else {
+        class
+    };
+    rsx! {
+        Link { to: route_to(to), class, {children} }
     }
 }
 
@@ -171,10 +168,12 @@ fn Shell() -> Element {
     let on_overview = matches!(route, Route::Overview {});
     let on_intent = matches!(route, Route::Intent { .. });
     let on_runs = matches!(route, Route::Runs {});
+    let on_triage = matches!(route, Route::Triage {});
     let mut notice = use_context_provider(|| Notice(Signal::new(None)));
 
     rsx! {
-        div { class: "shell",
+        // On a phone an intent's page ends with its own action bar.
+        div { class: if on_intent { "shell no-tabs" } else { "shell" },
             nav { class: "side", aria_label: "Main",
                 div { class: "brand",
                     span { class: "brand-mark", aria_hidden: "true" }
@@ -186,7 +185,7 @@ fn Shell() -> Element {
                 }
                 div { class: "nav-group",
                     Go { to: Target::Overview, class: "nav-link", current: on_overview, "Overview" }
-                    Go { to: Target::Triage, class: "nav-link",
+                    Go { to: Target::Triage, class: "nav-link", current: on_triage,
                         "Triage"
                         span { class: "nav-count", "{counts.triage}" }
                     }
@@ -215,7 +214,7 @@ fn Shell() -> Element {
             main { class: "main", Outlet::<Route> {} }
             nav { class: "tabs", aria_label: "Tabs",
                 Go { to: Target::Overview, class: "tab", current: on_overview, "Today" }
-                Go { to: Target::Triage, class: "tab", "Triage" }
+                Go { to: Target::Triage, class: "tab", current: on_triage, "Triage" }
                 Go { to: Target::Runs, class: "tab", current: on_runs, "Runs" }
                 if let Some(intent) = first_intent {
                     Go {
@@ -272,14 +271,14 @@ mod tests {
     use trame_core::IntentId;
 
     #[test]
-    fn only_built_screens_have_a_route() {
-        assert_eq!(route_to(Target::Overview), Some(Route::Overview {}));
+    fn every_target_has_a_route() {
+        assert_eq!(route_to(Target::Overview), Route::Overview {});
         assert_eq!(
             route_to(Target::Intent(IntentId::new(3))),
-            Some(Route::Intent { id: 3 })
+            Route::Intent { id: 3 }
         );
-        assert_eq!(route_to(Target::Runs), Some(Route::Runs {}));
-        assert_eq!(route_to(Target::Triage), None);
+        assert_eq!(route_to(Target::Runs), Route::Runs {});
+        assert_eq!(route_to(Target::Triage), Route::Triage {});
     }
 
     #[test]
@@ -292,6 +291,7 @@ mod tests {
         );
         assert_eq!(Route::Intent { id: 3 }.to_string(), "/intents/3");
         assert_eq!("/runs".parse::<Route>().ok(), Some(Route::Runs {}));
+        assert_eq!("/triage".parse::<Route>().ok(), Some(Route::Triage {}));
         assert!(matches!(
             "/intents/three".parse::<Route>(),
             Ok(Route::NotFound { .. })
