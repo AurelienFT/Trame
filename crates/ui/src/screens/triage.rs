@@ -5,11 +5,20 @@ use dioxus::prelude::*;
 
 use crate::app::{use_notice, use_snapshot};
 use crate::components::Rich;
+use crate::screens::phone::TriageCard;
 use crate::view::triage::{Detail, Filter, detail, filters, rows, selected, summary};
 
-/// The Triage screen.
+/// The Triage screen. On a phone it shows one proposal at a time.
 #[component]
 pub fn Triage() -> Element {
+    rsx! {
+        div { class: "wide-only", Wide {} }
+        div { class: "phone-only", TriageCard {} }
+    }
+}
+
+#[component]
+fn Wide() -> Element {
     let snapshot = use_snapshot();
     let mut filter = use_signal(|| Filter::All);
     let mut picked = use_signal(|| None::<usize>);

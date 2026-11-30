@@ -5,12 +5,21 @@ use dioxus::prelude::*;
 
 use crate::app::{Go, use_snapshot};
 use crate::components::{Handoff, ItemList, Section};
+use crate::screens::phone::Today;
 use crate::view::Target;
 use crate::view::overview::{Need, STAGES, Stage, Thread, draft_prompt, overview};
 
-/// The Overview screen.
+/// The Overview screen. On a phone it is the Today screen.
 #[component]
 pub fn Overview() -> Element {
+    rsx! {
+        div { class: "wide-only stack-28", Wide {} }
+        div { class: "phone-only", Today {} }
+    }
+}
+
+#[component]
+fn Wide() -> Element {
     let snapshot = use_snapshot();
     let view = overview(&snapshot);
     let mut description = use_signal(String::new);

@@ -470,6 +470,7 @@ fn guest_checkout(b: &mut Builder, cast: &Cast) -> Result<IntentEntry, Error> {
                 "guest-checkout-4",
                 RunState::Paused {
                     question: "Should order links expire after 24 hours or 7 days?".to_owned(),
+                    options: vec!["24 hours".to_owned(), "7 days".to_owned()],
                 },
                 Some(6),
                 Some(21),

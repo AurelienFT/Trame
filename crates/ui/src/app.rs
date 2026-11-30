@@ -172,7 +172,8 @@ fn Shell() -> Element {
     let mut notice = use_context_provider(|| Notice(Signal::new(None)));
 
     rsx! {
-        div { class: "shell",
+        // On a phone an intent's page ends with its own action bar.
+        div { class: if on_intent { "shell no-tabs" } else { "shell" },
             nav { class: "side", aria_label: "Main",
                 div { class: "brand",
                     span { class: "brand-mark", aria_hidden: "true" }

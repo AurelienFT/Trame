@@ -23,6 +23,8 @@ pub struct IntentView {
     pub reason: String,
     /// Short facts under the reason. Backticks mark code.
     pub facts: Vec<String>,
+    /// Kind and zone rule in one line, for narrow screens.
+    pub phone_line: String,
     /// Whether a person can validate it now.
     pub can_validate: bool,
     /// Why not, or what validating means.
@@ -103,6 +105,14 @@ pub fn intent_view(snapshot: &Snapshot, id: IntentId) -> Option<IntentView> {
         title: intent.title().to_owned(),
         reason: intent.reason().to_owned(),
         facts: facts(entry),
+        phone_line: match &entry.zone {
+            Some(zone) => format!(
+                "{} · {}",
+                kind_label(intent.kind()),
+                lower_first(&zone_rule(zone))
+            ),
+            None => kind_label(intent.kind()).to_owned(),
+        },
         can_validate,
         validate_note,
         verdict,
@@ -538,6 +548,10 @@ mod tests {
         let snapshot = sample::build()?;
         let view = guest(&snapshot).ok_or(Error::NoCriteria)?;
         assert_eq!(view.crumb, "Intents / Feature");
+        assert_eq!(
+            view.phone_line,
+            "Feature · zone `checkout/` needs a passing test and a person"
+        );
         assert_eq!(
             view.facts,
             [

@@ -1426,6 +1426,360 @@ button.runs-row {
   border-color: transparent;
 }
 
+/* Phone layouts, from the mobile mockups. Each replaces its wide layout
+   below 780 px. */
+
+.phone-only {
+  display: none;
+}
+
+.stack-28 {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.block {
+  display: block;
+}
+
+.strong {
+  font-weight: 600;
+}
+
+@media (max-width: 779px) {
+  .wide-only {
+    display: none;
+  }
+
+  .phone-only {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .shell.no-tabs .tabs {
+    display: none;
+  }
+
+  .shell.no-tabs .main {
+    padding-bottom: 180px;
+  }
+
+  .shell.no-tabs .notice {
+    bottom: 160px;
+  }
+
+  .phone-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .phone-title {
+    font-size: 28px;
+    font-weight: 600;
+  }
+
+  .phone-count {
+    font-size: 13px;
+    color: var(--text-muted);
+    padding-bottom: 6px;
+  }
+
+  .phone-pager {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 14px;
+    font-size: 13px;
+  }
+
+  .phone-pager .link-button {
+    min-height: 44px;
+  }
+
+  .phone-pager .link-button:disabled {
+    color: var(--text-faint);
+    text-decoration: none;
+    cursor: default;
+  }
+
+  .phone-card {
+    padding: 16px;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .phone-label {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .phone-meta {
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .phone-meta code.mono {
+    font-size: inherit;
+    color: var(--text);
+  }
+
+  .phone-primary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 46px;
+    background: var(--accent);
+    color: var(--bg);
+    border-radius: 8px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .phone-primary:hover {
+    background: var(--accent-hover);
+    color: var(--bg);
+  }
+
+  .phone-answers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .phone-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 46px;
+    padding: 0 8px;
+    border-radius: 8px;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .phone-button.round {
+    border-radius: 10px;
+  }
+
+  .phone-button.quiet-text {
+    color: var(--text-soft);
+  }
+
+  .phone-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 64px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .phone-link:hover {
+    color: var(--text);
+  }
+
+  .phone-open {
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  .phone-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .phone-live {
+    border-radius: 10px;
+  }
+
+  .phone-live > div {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 8px 16px;
+  }
+
+  .phone-live-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .phone-steer {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 12px;
+    border-radius: 8px;
+    color: var(--text-soft);
+    text-decoration: none;
+  }
+
+  .phone-proposal {
+    padding: 18px;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .phone-proposal-title {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .pill {
+    padding: 4px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    font-size: 13px;
+    color: var(--text-soft);
+  }
+
+  .gap-8 {
+    gap: 8px;
+  }
+
+  .phone-drafts {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .phone-drafts li {
+    display: flex;
+    gap: 10px;
+  }
+
+  .phone-rule {
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .phone-rule code.mono {
+    font-size: inherit;
+    color: var(--text);
+  }
+
+  .phone-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .phone-accept {
+    min-height: 50px;
+    border-radius: 10px;
+  }
+
+  .phone-back {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    min-height: 44px;
+    color: var(--text-muted);
+    text-decoration: none;
+  }
+
+  .phone-intent-title {
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .phone-criteria {
+    display: flex;
+    flex-direction: column;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .phone-criterion {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 14px 16px;
+    background: transparent;
+    color: var(--text);
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .phone-criterion:last-child {
+    border-bottom: 0;
+  }
+
+  .phone-criterion:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .phone-criterion[aria-expanded="true"] {
+    background: var(--surface-selected);
+  }
+
+  .phone-criterion-state {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+  }
+
+  .phone-criterion-state .marker {
+    width: 9px;
+    height: 9px;
+  }
+
+  .phone-premise {
+    padding: 12px 16px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .phone-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    padding: 12px 20px max(22px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line-chrome);
+    background: var(--bg-chrome);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
 /* Shown when the project could not be loaded or a page does not exist. */
 .fallback {
   display: flex;
