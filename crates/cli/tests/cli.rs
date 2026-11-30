@@ -456,11 +456,14 @@ fn hook(dir: &Path, event: &str, input: &str) -> Result<Output, Box<dyn std::err
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    child
-        .stdin
-        .take()
-        .ok_or("no stdin")?
-        .write_all(input.as_bytes())?;
+    // A hook that has nothing to do exits without reading its input, so the
+    // write can find the pipe already closed. That is not a failure.
+    let mut stdin = child.stdin.take().ok_or("no stdin")?;
+    match stdin.write_all(input.as_bytes()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => return Err(e.into()),
+        _ => {}
+    }
+    drop(stdin);
     Ok(child.wait_with_output()?)
 }
 
