@@ -1,0 +1,11 @@
+# Dioxus CLI configuration. Web is the default target; `dx serve --desktop`,
+# `--ios` and `--android` build the same code with the matching cargo feature.
+
+[application]
+
+[web.app]
+title = "Trame"
+
+[web.watcher]
+# Deep links such as /intents/3 are routes of the app, not files.
+index_on_404 = true
