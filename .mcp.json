@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "trame": {
+      "args": [
+        "mcp"
+      ],
+      "command": "trame"
+    }
+  }
+}
