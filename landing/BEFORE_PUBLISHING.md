@@ -29,12 +29,12 @@ once a real sign-up exists.
 
 ## 3. Statements that contradicted decisions already taken
 
-Three of these were rewritten to follow decisions 0004 and 0005. Check the
+Two of these were rewritten to follow decisions 0004 and 0005. Check the
 new wording, and the pricing choice it implies.
 
 - [x] **Local mode without an account.** The compare table now says
       "Online, with hooks in your repo". The free plan is now "Solo": the
-      app, Claude Code hooks and project memory, for one person. The final
+      app, agent hooks and project memory, for one person. The final
       section says setup happens once in the terminal and the rest in the
       app.
 - [ ] **The free Solo plan is an assumption.** The page kept "Free on your
@@ -42,9 +42,6 @@ new wording, and the pricing choice it implies.
       person exists, or change the heading and the plan.
 - [x] **Hosted runners.** The plan was removed: Trame never calls a model
       and does not start agents on the user's behalf.
-- [x] **Codex, Cursor and "any agent".** The page now names Claude Code and
-      work by hand only, in the hero note, the illustrations, the feature
-      card and the compare table.
 - [ ] **"Bring your own agent subscription. Trame never resells tokens."**
       True to the constraint, but check the wording against Anthropic's
       terms: a third party may not offer claude.ai login for its product
@@ -54,6 +51,12 @@ new wording, and the pricing choice it implies.
 
 - [ ] **`npx trame init`** (lines 47, 167, 370). The CLI is not published on
       npm. Today it runs with `cargo run -p trame-cli -- init`.
+- [ ] **"Works with Claude Code, Codex, Cursor, your own agent, or no agent
+      at all"** (hero note), **"Any agent, or none"** (feature card), **"Any
+      agent, or by hand"** (compare table) and the illustrations that show
+      Codex. Several agents is the goal (decision 0005). Today only Claude
+      Code is integrated; work by hand is real. Other agents are not built
+      or tested.
 - [ ] **"Free and open source"** (hero note, Solo plan). The repository has
       no licence file and the crates are marked `UNLICENSED`. Choose a
       licence first.

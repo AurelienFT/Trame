@@ -16,11 +16,11 @@ Three things hide behind "offline":
 2. A network cut on an online project.
 3. Two copies edited offline and merged later.
 
-Trame's users work in Claude Code, and Claude Code needs the network. So when
-a session runs, the network is there. Cases 2 and 3 barely exist. Case 1 was
+Trame's users work with coding agents such as Claude Code, and these need
+the network. So when a session runs, the network is there. Cases 2 and 3 barely exist. Case 1 was
 never about the network; it was about trying Trame without signing up. These
-users have already signed in to Claude in a browser, so one more sign-in does
-not stop them, while a second mode would cost two journeys to document and
+users have already signed in to their agent in a browser, so one more
+sign-in does not stop them, while a second mode would cost two journeys to document and
 test, a migration to the server, an approval nobody can verify, and no app to
 look at the evidence.
 
@@ -33,8 +33,12 @@ look at the evidence.
 2. **The `trame` binary is a setup tool**, in the way `gh`, `glab` or the
    Linear CLI are: the user installs it, signs in, and connects a repository.
    It is not where the product is used.
-3. **After setup, the Claude Code hooks do the work.** A session becomes a
-   run, and the facts reach Trame, without the user typing a Trame command.
+3. **After setup, the agent's hooks do the work.** A session becomes a run,
+   and the facts reach Trame, without the user typing a Trame command.
+   Claude Code is the first agent integrated, not the only one intended:
+   **Trame must work with several agents.** Each one is connected through
+   what it offers (hooks, an MCP server), and nothing in `core` or in the
+   server may assume which agent is on the other side.
 4. **The web app is the entry point** for a person: reading the state,
    looking at the evidence, approving an intent.
 5. **The CLI can still do these things, but it is never the required path.**
@@ -63,10 +67,16 @@ a model and that code is written against the `Store` trait.
 
 ## Consequences
 
-- The landing page promised a free local mode without an account, hosted
-  runners, and support for Codex and Cursor (signal 2). The same change
-  rewrites it: Trame is online, the free plan is for one person, and the
-  page names Claude Code and work by hand only.
+- The landing page promised a free local mode without an account and hosted
+  runners (signal 2). The same change rewrites it: Trame is online and the
+  free plan is for one person. The page keeps naming several agents, since
+  that is the goal; only Claude Code is integrated today, which
+  `landing/BEFORE_PUBLISHING.md` lists as a check before publishing.
+- Decision 0004 and CLAUDE.md are written around Claude Code because it is
+  the first integration and because the rule about subscriptions was checked
+  against Anthropic's terms. The same rule, that Trame never calls a model
+  and never starts an agent for the user, applies to every agent. The terms
+  of each other vendor have not been checked.
 - Setup has to be short, because it is the only time the binary is in the
   user's hands: install, sign in, connect the repository.
 - The CLI commands of the first slice (`intent list`, `show`, `approve`)
