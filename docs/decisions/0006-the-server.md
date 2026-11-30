@@ -1,0 +1,217 @@
+# 0006. The server
+
+- Status: **Accepted**
+- Date: 2026-11-30 (proposed by the agent; Aurélien answered the questions
+  the same day, see "Questions, answered")
+- Scope: the hosted server that every user's CLI, agent hooks and web app
+  talk to; how it is built, in which order, and what has to be decided first
+- Trame intent: 2
+
+## Context
+
+Decisions 0004 and 0005 fixed the frame: v1 is always online, there is no
+offline mode, the `trame` binary sets a project up, the agent's hooks record
+the work, and the web app is where a person reads and acts. Trame never
+calls a model and must work with several agents.
+
+On 2026-11-30 Aurélien added: **people who are not developers must be able
+to do everything in the web app.** No action a person takes may need a
+terminal or a repository.
+
+What exists today:
+
+- `trame-core`: the domain types, their rules, and the `Store` trait with
+  one backend, `SqliteStore`. The schema itself refuses `UPDATE` and `DELETE`
+  (decision 0003).
+- The CLI, the MCP server and the hooks, all written against `dyn Store`.
+  One function opens the store (`project::open` in the CLI).
+- The app (`crates/ui`), which reads one `Snapshot` through the
+  `ProjectClient` trait and shows sample data.
+
+So the work is: put a server behind `Store` and `ProjectClient`, add who the
+user is, and give the app the actions it lacks.
+
+## Proposal
+
+### 1. One server, one API, three kinds of client
+
+```
+agent session ── hooks, MCP ──▶ trame binary ──┐
+                                               ├──▶ server ──▶ storage
+person ──────── browser ──────▶ web app ───────┘
+```
+
+The server exposes one HTTP API with JSON bodies. The binary and the web app
+are both clients of it, with the same rights for the same person. **An action
+exists in the API first**; the app and the CLI are two ways to call it. This
+is what keeps "everything can be done in the app" true over time: there is
+no second path to forget.
+
+The server uses `trame-core` for every rule. A write goes through the domain
+types on the server, whatever the client sent.
+
+### 2. What crosses the network
+
+`trame-core` has no dependency and must keep building for the browser.
+Deriving a decoder on the domain types would also let a client build an
+object without going through the constructors that check the rules.
+
+Proposed: a new crate, `api`, with the wire types (plain data, with `serde`)
+and the conversions to and from the domain types. The conversions go through
+the domain constructors. The server, the binary and the app all depend on
+it.
+
+On the client side, a new crate, `client`, implements `Store` over HTTP
+(`HttpStore`). The CLI, the MCP server and the hooks then work unchanged:
+only `project::open` chooses the backend. The app gets a `ProjectClient`
+that fetches the snapshot from the server.
+
+One suite of store tests is extracted from the SQLite tests and run against
+both backends. That suite is the proof that the server keeps the rules.
+
+### 3. Storage on the server
+
+**Postgres.** Decided by Aurélien: a second SQL backend, different from the
+first, is what tests that the `Store` trait does not depend on one database.
+
+- A `PostgresStore` implements `Store`. It lives outside `trame-core`, which
+  keeps no network dependency: in the `server` crate, or in a crate of its
+  own if the server grows a second user of it.
+- One Postgres database holds every project. "One store holds one project"
+  (decision 0004) still holds for the code: a `PostgresStore` value is bound
+  to one project and cannot see another. Identifiers stay short numbers
+  counted per project, so intent 3 of one project is not intent 3 of
+  another.
+- Facts stay append-only (decision 0003): the Postgres schema refuses
+  `UPDATE` and `DELETE` on fact tables, as the SQLite schema does.
+- The shared suite of store tests runs against both backends. In CI the
+  Postgres tests run against a real Postgres. Without one they must not
+  pass silently: they are reported as not run.
+- `SqliteStore` stays for tests and for working on Trame itself.
+- The accounts, organisations, projects and tokens live in the same
+  Postgres database.
+
+The `Store` trait is synchronous (decision 0004). How the server calls it
+from asynchronous request handlers is settled in the pull request that adds
+the backend, with the driver's current documentation in hand.
+
+### 4. Who acts
+
+Today the caller declares its actor. On the server the caller never does.
+
+- **Sign-in.** A person signs in in the browser, with GitHub or with a link
+  sent by email. Non-developers use Trame, so GitHub cannot be the only
+  way. Signing in with an Anthropic account was asked for "if it exists":
+  see "Signing in with an Anthropic account" below.
+- **The binary.** `trame login` opens the browser; the person confirms; the
+  binary receives a token and keeps it in the machine's keychain, never in
+  the repository.
+- **Two kinds of credential.** A browser session acts as a *person*. A
+  token held by the binary acts as *a tool of that person*: what it writes
+  is recorded as coming from an agent (with the agent's declared name, for
+  example "claude-code") or as work done by hand, on behalf of that user.
+- **Approval needs a browser session**, for now. Approving an intent is refused with
+  a binary token. This is the first time "only a person approves" is
+  actually enforced: today an agent can run `trame intent approve` itself.
+  `trame intent approve 3` in a terminal then opens the approval page.
+
+Around the store: user, organisation, project, membership. Kept minimal in
+v1: a member can do everything in the organisation's projects, an owner can
+also invite and remove people. Finer roles and autonomy zones (decision
+0002) come after.
+
+### 5. A project does not need a repository
+
+A non-developer can create a project in the app and write signals and
+intents before any code exists. A developer connects a repository later
+with `trame init`, which signs in if needed, lets them pick the project,
+writes its address in `trame.toml` (committed, so a teammate who clones is
+connected to the same project) and installs the agent's hooks.
+
+In v1 a project has zero or one repository.
+
+### 6. What only the binary can do
+
+Observing the repository: branch, commit, changed files, test results. It
+sends them as facts. The server never reads a user's repository in v1.
+
+**A hook never blocks a session.** Short timeout; when the server cannot be
+reached, the hook says the session was not recorded and exits cleanly.
+Nothing is queued (decision 0005).
+
+### 7. The app
+
+- Reads: the snapshot from the server. Refreshed by polling at first.
+- Writes, all needed for non-developers: create a project, invite a person,
+  file a signal, write an intent and its criteria, approve an intent, record
+  a decision.
+- Nothing in the app starts an agent (decision 0004). Where work has to be
+  run, the app shows what to run.
+
+### 8. What the server never does
+
+It never calls a model, never starts an agent, never holds a model
+credential. It does not assume which agent is on the other side: the agent's
+name is data.
+
+## Order of the pull requests
+
+Each one is reviewable in one sitting and leaves `main` working.
+
+| # | Pull request | Shows that |
+| --- | --- | --- |
+| 1 | This record | The plan is agreed |
+| 2 | `api` crate: wire types and conversions | Every domain object survives a round trip; invalid data is refused |
+| 3 | Shared store test suite, extracted from the SQLite tests | One definition of "a correct store" |
+| 4 | `PostgresStore`, and Postgres in CI and in `compose.yaml` | The shared suite passes on a second SQL database |
+| 5 | `server` crate: the API for one project, no sign-in, listening on this machine only; `client` crate with `HttpStore` | The shared suite passes over HTTP |
+| 6 | Accounts, sign-in, sessions, tokens; the actor comes from the credential; approval needs a browser session | A client cannot declare itself a person |
+| 7 | Organisations, projects, membership | Two people share a project; a stranger cannot read it |
+| 8 | Binary: `trame login`, `trame init` connects to a project, `trame.toml` carries the address; hooks never block | An agent session writes to the server |
+| 9 | App: sign-in and the real snapshot | The app shows a real project |
+| 10 | App: the write actions | A non-developer does everything without a terminal |
+| 11 | Deployment: container, configuration, backups | The server runs somewhere real |
+| 12 | Import of a project started locally | Trame's own project moves from SQLite to Postgres |
+
+## Signing in with an Anthropic account
+
+Checked on 2026-11-30 with two web searches, not with a prototype.
+
+- No general "Sign in with Claude" for third-party products was found.
+- Anthropic's legal and compliance page for Claude Code says it "does not
+  permit third-party developers to offer Claude.ai login into their own
+  applications".
+- Anthropic documents OAuth apps on its developer platform. From the search
+  results they are tied to API accounts and billing, which is not what
+  Trame's users have: they use a subscription. This was not read in detail.
+
+So it is not built. Sign-in is written so that a provider can be added, and
+this is checked again before pull request 6.
+
+## Questions, answered
+
+Answered by Aurélien on 2026-11-30.
+
+1. **Storage.** Postgres, so that the `Store` trait is shown not to depend
+   on one SQL database.
+2. **Approval only from a browser session.** Yes, for now.
+3. **A separate `api` crate** for what crosses the network. Yes.
+4. **Sign-in.** GitHub and email link. An Anthropic account if that exists;
+   see the section above.
+5. **Repositories.** One per project.
+6. **Hosting and domain.** Later. Not needed before pull request 11.
+
+Still open, and not Aurélien's to answer now:
+
+- **Dependencies.** An HTTP server framework and an async runtime for the
+  server, a Postgres driver, an HTTP client for the binary, `serde` for the
+  wire types. Each is named, justified and checked against its current
+  documentation in the pull request that adds it; none is chosen here from
+  memory.
+
+## What is not in this plan
+
+Autonomy zones enforced by the server, finer roles, live updates pushed to
+the app, CI and deploy integrations (deliveries), signals from production,
+agents other than Claude Code on the binary's side, billing, a self-hosted
+distribution. Each needs its own decision.
