@@ -308,7 +308,7 @@ fn step_state(run: &RunEntry, number_of: impl Fn(StepId) -> Option<usize>) -> (S
     match &run.state {
         RunState::Running => (format!("Running · {name}"), Tone::Neutral),
         RunState::Paused { .. } => (format!("Paused, needs an answer · {name}"), Tone::Gap),
-        RunState::Queued { behind } => (
+        RunState::Queued { behind, .. } => (
             match number_of(*behind) {
                 Some(number) => format!("Queued behind step {number} · {name}"),
                 None => format!("Queued · {name}"),

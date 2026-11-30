@@ -6,6 +6,7 @@
 
 pub mod intent;
 pub mod overview;
+pub mod runs;
 
 use trame_core::{Actor, IntentId, IntentKind, Level, Verdict};
 

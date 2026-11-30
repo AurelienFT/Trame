@@ -182,6 +182,19 @@ pub struct RunEntry {
     pub serves: Option<CriterionId>,
     /// The signal it was started from, if any.
     pub from_signal: Option<SignalId>,
+    /// What it is doing right now, in its own words.
+    pub now: Option<String>,
+    /// What it did so far, oldest first.
+    pub activity: Vec<Activity>,
+}
+
+/// One thing a run did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Activity {
+    /// The time of day, as the session reported it.
+    pub at: String,
+    /// What happened. Backticks mark code.
+    pub text: String,
 }
 
 impl RunEntry {
@@ -205,6 +218,8 @@ pub enum RunState {
     Queued {
         /// The step it waits for.
         behind: StepId,
+        /// The file both steps touch, when that is why it waits.
+        over: Option<RepoPath>,
     },
     /// Ended normally.
     Finished,
