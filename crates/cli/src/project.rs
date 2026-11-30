@@ -1,0 +1,333 @@
+//! Where a project's Trame files live, and `trame init`.
+//!
+//! This is the only place that knows the local layout. Commands get a
+//! `Store` from here and never touch SQLite or paths themselves, so the same
+//! commands can run against a hosted store (decision 0004).
+
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use trame_core::SqliteStore;
+
+use crate::error::CliError;
+
+/// Directory for local state, at the repository root. Not committed.
+const STATE_DIR: &str = ".trame";
+/// The database file inside [`STATE_DIR`].
+const DATABASE: &str = "trame.db";
+/// Project configuration, at the repository root. Committed.
+const CONFIG: &str = "trame.toml";
+/// The line added to `.gitignore`.
+const IGNORE_LINE: &str = ".trame/";
+
+const CONFIG_TEMPLATE: &str = "\
+# Trame configuration. Commit this file; it is reviewed like code.
+#
+# Autonomy zones set stricter rules for parts of the repository.
+# They are described in docs/decisions/0002-autonomy-zones.md of the Trame
+# project. This version of Trame does not enforce them yet.
+#
+# [[zone]]
+# name = \"payments\"
+# paths = [\"crates/payments/**\"]
+# agent_runs = \"needs_person\"   # an agent needs a person's go-ahead on the plan step
+# min_level = \"T3\"              # Done needs at least Double-checked
+# person_check = true           # a person must take part in the proof
+";
+
+fn io(path: &Path) -> impl FnOnce(std::io::Error) -> CliError + '_ {
+    move |source| CliError::Io {
+        path: path.to_owned(),
+        source,
+    }
+}
+
+/// The root of the git repository that contains `start`.
+pub fn find_root(start: &Path) -> Result<PathBuf, CliError> {
+    start
+        .ancestors()
+        // `.git` is a directory in a normal clone and a file in a worktree.
+        .find(|dir| dir.join(".git").exists())
+        .map(Path::to_owned)
+        .ok_or_else(|| CliError::NotInGitRepository {
+            start: start.to_owned(),
+        })
+}
+
+/// What `trame init` did.
+#[derive(Debug, PartialEq, Eq)]
+pub struct InitReport {
+    /// The repository root.
+    pub root: PathBuf,
+    /// The database did not exist and was created.
+    pub created_database: bool,
+    /// `trame.toml` did not exist and was created.
+    pub created_config: bool,
+    /// `.trame/` was added to `.gitignore`.
+    pub updated_gitignore: bool,
+}
+
+impl InitReport {
+    fn changed_something(&self) -> bool {
+        self.created_database || self.created_config || self.updated_gitignore
+    }
+}
+
+impl fmt::Display for InitReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if !self.changed_something() {
+            return writeln!(
+                f,
+                "Trame is already set up in {}. Nothing changed.",
+                self.root.display()
+            );
+        }
+        writeln!(f, "Trame is set up in {}.", self.root.display())?;
+        if self.created_database {
+            writeln!(f, "  created  {STATE_DIR}/{DATABASE}")?;
+        }
+        if self.created_config {
+            writeln!(f, "  created  {CONFIG}")?;
+        }
+        if self.updated_gitignore {
+            writeln!(f, "  updated  .gitignore (added {IGNORE_LINE})")?;
+        }
+        if self.created_config || self.updated_gitignore {
+            writeln!(f, "Commit {CONFIG} and .gitignore.")?;
+        }
+        Ok(())
+    }
+}
+
+/// Sets up Trame in the repository that contains `start`. Safe to run again:
+/// it only adds what is missing and never overwrites.
+pub fn init(start: &Path) -> Result<InitReport, CliError> {
+    let root = find_root(start)?;
+
+    let state_dir = root.join(STATE_DIR);
+    fs::create_dir_all(&state_dir).map_err(io(&state_dir))?;
+    let database = state_dir.join(DATABASE);
+    let created_database = !database.exists();
+    // Opening creates the file and brings its schema up to date.
+    SqliteStore::open(&database)?;
+
+    let config = root.join(CONFIG);
+    let created_config = !config.exists();
+    if created_config {
+        fs::write(&config, CONFIG_TEMPLATE).map_err(io(&config))?;
+    }
+
+    let updated_gitignore = ignore_state_dir(&root)?;
+
+    Ok(InitReport {
+        root,
+        created_database,
+        created_config,
+        updated_gitignore,
+    })
+}
+
+/// Makes sure `.gitignore` ignores the state directory. Returns whether the
+/// file was changed.
+fn ignore_state_dir(root: &Path) -> Result<bool, CliError> {
+    let path = root.join(".gitignore");
+    let existing = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(io(&path)(e)),
+    };
+    let already = existing.lines().any(|line| {
+        let line = line.trim();
+        let line = line.strip_prefix('/').unwrap_or(line);
+        line.strip_suffix('/').unwrap_or(line) == STATE_DIR
+    });
+    if already {
+        return Ok(false);
+    }
+    let mut text = existing;
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(IGNORE_LINE);
+    text.push('\n');
+    fs::write(&path, text).map_err(io(&path))?;
+    Ok(true)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use trame_core::{Actor, Store};
+
+    use super::*;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    /// A temporary directory, removed on drop.
+    pub(crate) struct TempDir(PathBuf);
+
+    impl TempDir {
+        pub(crate) fn new() -> std::io::Result<Self> {
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let n = NEXT.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!("trame-cli-{}-{n}", std::process::id()));
+            fs::create_dir_all(&dir)?;
+            // Resolve symlinks (macOS temp dirs) so paths compare equal.
+            Ok(Self(dir.canonicalize()?))
+        }
+
+        /// A temporary directory that looks like a git repository.
+        pub(crate) fn repo() -> std::io::Result<Self> {
+            let dir = Self::new()?;
+            fs::create_dir(dir.path().join(".git"))?;
+            Ok(dir)
+        }
+
+        pub(crate) fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn init_creates_the_database_the_config_and_the_ignore_rule() -> TestResult {
+        let repo = TempDir::repo()?;
+        let report = init(repo.path())?;
+        assert_eq!(
+            report,
+            InitReport {
+                root: repo.path().to_owned(),
+                created_database: true,
+                created_config: true,
+                updated_gitignore: true,
+            }
+        );
+        assert!(repo.path().join(".trame/trame.db").is_file());
+        assert_eq!(
+            fs::read_to_string(repo.path().join("trame.toml"))?,
+            CONFIG_TEMPLATE
+        );
+        assert_eq!(
+            fs::read_to_string(repo.path().join(".gitignore"))?,
+            ".trame/\n"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_database_created_by_init_is_usable() -> TestResult {
+        let repo = TempDir::repo()?;
+        init(repo.path())?;
+        let mut store = SqliteStore::open(repo.path().join(".trame/trame.db"))?;
+        store.file_signal("it works", &Actor::person("Ada")?)?;
+        assert_eq!(store.signals()?.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn running_init_again_changes_nothing_and_keeps_the_data() -> TestResult {
+        let repo = TempDir::repo()?;
+        init(repo.path())?;
+        let database = repo.path().join(".trame/trame.db");
+        SqliteStore::open(&database)?.file_signal("keep me", &Actor::person("Ada")?)?;
+        fs::write(repo.path().join("trame.toml"), "# mine\n")?;
+
+        let again = init(repo.path())?;
+        assert!(!again.changed_something());
+        assert_eq!(
+            fs::read_to_string(repo.path().join("trame.toml"))?,
+            "# mine\n"
+        );
+        assert_eq!(
+            fs::read_to_string(repo.path().join(".gitignore"))?,
+            ".trame/\n"
+        );
+        assert_eq!(SqliteStore::open(&database)?.signals()?.len(), 1);
+        assert!(again.to_string().contains("already set up"));
+        Ok(())
+    }
+
+    #[test]
+    fn init_from_a_subdirectory_sets_up_the_repository_root() -> TestResult {
+        let repo = TempDir::repo()?;
+        let deep = repo.path().join("crates/core/src");
+        fs::create_dir_all(&deep)?;
+        let report = init(&deep)?;
+        assert_eq!(report.root, repo.path());
+        assert!(repo.path().join("trame.toml").is_file());
+        assert!(!deep.join("trame.toml").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn a_worktree_where_dot_git_is_a_file_counts_as_a_repository() -> TestResult {
+        let dir = TempDir::new()?;
+        fs::write(dir.path().join(".git"), "gitdir: /elsewhere\n")?;
+        assert_eq!(find_root(dir.path())?, dir.path());
+        Ok(())
+    }
+
+    #[test]
+    fn init_outside_a_git_repository_is_refused_and_creates_nothing() -> TestResult {
+        let dir = TempDir::new()?;
+        let refused = init(dir.path());
+        assert!(matches!(refused, Err(CliError::NotInGitRepository { .. })));
+        assert_eq!(fs::read_dir(dir.path())?.count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn an_existing_gitignore_is_kept_and_extended() -> TestResult {
+        let repo = TempDir::repo()?;
+        fs::write(repo.path().join(".gitignore"), "/target")?;
+        assert!(init(repo.path())?.updated_gitignore);
+        assert_eq!(
+            fs::read_to_string(repo.path().join(".gitignore"))?,
+            "/target\n.trame/\n"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_existing_ignore_rule_in_any_spelling_is_not_duplicated() -> TestResult {
+        for rule in [".trame", ".trame/", "/.trame", "/.trame/", "  /.trame/  "] {
+            let repo = TempDir::repo()?;
+            let before = format!("/target\n{rule}\n");
+            fs::write(repo.path().join(".gitignore"), &before)?;
+            assert!(!init(repo.path())?.updated_gitignore, "{rule:?}");
+            assert_eq!(fs::read_to_string(repo.path().join(".gitignore"))?, before);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_similar_looking_rule_does_not_count() -> TestResult {
+        let repo = TempDir::repo()?;
+        fs::write(repo.path().join(".gitignore"), ".trame-cache/\n# .trame/\n")?;
+        assert!(init(repo.path())?.updated_gitignore);
+        Ok(())
+    }
+
+    #[test]
+    fn the_report_lists_what_was_created() -> TestResult {
+        let repo = TempDir::repo()?;
+        let text = init(repo.path())?.to_string();
+        for expected in [
+            "Trame is set up in",
+            "created  .trame/trame.db",
+            "created  trame.toml",
+            "updated  .gitignore (added .trame/)",
+            "Commit trame.toml and .gitignore.",
+        ] {
+            assert!(text.contains(expected), "missing {expected:?} in:\n{text}");
+        }
+        Ok(())
+    }
+}
