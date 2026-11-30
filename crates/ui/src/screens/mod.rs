@@ -4,3 +4,4 @@
 pub mod intent;
 pub mod overview;
 pub mod runs;
+pub mod triage;
