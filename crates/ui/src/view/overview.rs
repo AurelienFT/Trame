@@ -3,8 +3,8 @@
 use trame_core::IntentId;
 
 use super::{
-    Item, Target, Tone, count, distinct_names, duration, kind_label, ready_to_validate, run_title,
-    step_position, tally,
+    Item, Target, Tone, count, distinct_names, duration, kind_label, lower_first,
+    ready_to_validate, run_title, step_position, tally,
 };
 use crate::data::{Channel, IntentEntry, Origin, RunEntry, RunState, Snapshot};
 
@@ -192,14 +192,6 @@ fn channels(snapshot: &Snapshot) -> Vec<&'static str> {
     .filter(|(channel, _)| grouped.contains(channel))
     .map(|(_, word)| word)
     .collect()
-}
-
-fn lower_first(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => first.to_lowercase().chain(chars).collect(),
-        None => String::new(),
-    }
 }
 
 fn origin(entry: &IntentEntry) -> String {

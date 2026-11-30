@@ -4,7 +4,9 @@
 //! be tested without rendering. User-facing words for verdicts and levels
 //! always come from `Verdict::label` and `Level::label`.
 
+pub mod intent;
 pub mod overview;
+pub mod runs;
 
 use trame_core::{Actor, IntentId, IntentKind, Level, Verdict};
 
@@ -75,6 +77,17 @@ pub fn verdict_tone(verdict: Verdict) -> Tone {
     }
 }
 
+/// The CSS class of a verdict's marker. Each verdict has its own shape, so
+/// it is never told apart by colour alone.
+pub fn verdict_class(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Established => "v-done",
+        Verdict::Owed => "v-todo",
+        Verdict::Invalid => "v-gap",
+        Verdict::Broken => "v-broken",
+    }
+}
+
 /// "Feature" or "Fix".
 pub fn kind_label(kind: IntentKind) -> &'static str {
     match kind {
@@ -98,6 +111,24 @@ pub fn count(n: usize, one: &str, many: &str) -> String {
         format!("1 {one}")
     } else {
         format!("{n} {many}")
+    }
+}
+
+/// The text with its first letter in lower case.
+pub fn lower_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_lowercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// The text with its first letter in upper case.
+pub fn upper_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
     }
 }
 
@@ -296,6 +327,21 @@ mod tests {
         assert_eq!(count(1, "criterion", "criteria"), "1 criterion");
         assert_eq!(count(0, "criterion", "criteria"), "0 criteria");
         assert_eq!(count(3, "agent", "agents"), "3 agents");
+    }
+
+    #[test]
+    fn every_verdict_has_its_own_marker() {
+        let mut classes: Vec<&str> = Verdict::ALL.into_iter().map(verdict_class).collect();
+        classes.dedup();
+        assert_eq!(classes, ["v-done", "v-todo", "v-gap", "v-broken"]);
+    }
+
+    #[test]
+    fn first_letters_change_case() {
+        assert_eq!(lower_first("Should it?"), "should it?");
+        assert_eq!(upper_first("needs a test"), "Needs a test");
+        assert_eq!(lower_first(""), "");
+        assert_eq!(upper_first(""), "");
     }
 
     #[test]

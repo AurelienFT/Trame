@@ -2,7 +2,9 @@
 
 use dioxus::prelude::*;
 
-use crate::view::{Item, Segment, segments};
+use trame_core::Verdict;
+
+use crate::view::{Item, Segment, segments, verdict_class};
 
 /// Text in which backticks mark code, set in the monospace face.
 #[component]
@@ -91,6 +93,28 @@ pub fn Handoff(title: String, prompt: String, note: String, on_close: EventHandl
                     Rich { text: note }
                 }
             }
+        }
+    }
+}
+
+/// A verdict: its marker and its plain word, or a sentence that starts with
+/// it.
+#[component]
+pub fn VerdictTag(
+    verdict: Verdict,
+    #[props(default)] text: String,
+    #[props(default)] small: bool,
+) -> Element {
+    let text = if text.is_empty() {
+        verdict.label().to_owned()
+    } else {
+        text
+    };
+    let size = if small { " small" } else { "" };
+    rsx! {
+        span { class: "verdict {verdict_class(verdict)}{size}",
+            span { class: "marker", aria_hidden: "true" }
+            "{text}"
         }
     }
 }
