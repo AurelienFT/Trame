@@ -26,6 +26,9 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const URL_VARIABLE: &str = "TRAME_TEST_POSTGRES_URL";
 
+/// How many schema scripts this build applies to an empty database.
+const SCHEMA_VERSIONS: i64 = 2;
+
 /// A database of its own, dropped at the end of the test.
 struct TestDb {
     admin_url: String,
@@ -312,11 +315,13 @@ fn facts_cannot_be_updated_deleted_or_truncated() -> TestResult {
         ("proof_evidence", "detail"),
         ("proof_paths", "path"),
     ];
-    // Every table that holds project data is in the list.
+    // Every table that holds project data is in the list. Accounts and
+    // credentials are not facts: a session ends, a token is revoked.
     let in_schema: i64 = raw
         .query_one(
             "SELECT COUNT(*) FROM information_schema.tables
-             WHERE table_schema = 'public' AND table_name <> 'schema_migrations'",
+             WHERE table_schema = 'public' AND table_name NOT IN
+                 ('schema_migrations', 'users', 'sign_in_codes', 'credentials')",
             &[],
         )?
         .try_get(0)?;
@@ -523,7 +528,7 @@ fn migrating_again_changes_nothing_and_keeps_the_data() -> TestResult {
         .raw()?
         .query_one("SELECT COUNT(*) FROM schema_migrations", &[])?
         .try_get(0)?;
-    assert_eq!(applied, 1);
+    assert_eq!(applied, SCHEMA_VERSIONS);
     assert_eq!(project.store()?.signals()?, [signal]);
     Ok(())
 }
@@ -548,7 +553,7 @@ fn several_servers_can_migrate_a_fresh_database_at_once() -> TestResult {
         .raw()?
         .query_one("SELECT COUNT(*) FROM schema_migrations", &[])?
         .try_get(0)?;
-    assert_eq!(applied, 1);
+    assert_eq!(applied, SCHEMA_VERSIONS);
     db.new_project()?.store()?.file_signal("works", &ada()?)?;
     Ok(())
 }
@@ -571,6 +576,47 @@ fn a_database_from_a_newer_trame_is_refused_untouched() -> TestResult {
         .raw()?
         .query_one("SELECT COUNT(*) FROM schema_migrations", &[])?
         .try_get(0)?;
-    assert_eq!(applied, 2);
+    assert_eq!(applied, SCHEMA_VERSIONS + 1);
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+fn a_database_at_the_first_version_is_brought_up_with_its_data() -> TestResult {
+    // The database as the first version of the server left it.
+    let db = TestDb::empty()?;
+    db.raw()?.batch_execute(&format!(
+        "{}
+         CREATE TABLE schema_migrations (
+             version    INTEGER PRIMARY KEY,
+             applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+         );
+         INSERT INTO schema_migrations (version) VALUES (1);
+         INSERT INTO projects DEFAULT VALUES;
+         INSERT INTO actors (kind, name) VALUES ('person', 'Ada');
+         INSERT INTO signals (project, id, summary, source) VALUES (1, 1, 'kept', 1);",
+        include_str!("../src/postgres/schema/0001_init.sql")
+    ))?;
+    let database = db.database()?;
+    let Err(refused) = database.open(ProjectId::new(1)) else {
+        return Err("an older schema was opened without migrating".into());
+    };
+    assert!(
+        refused.to_string().contains("migrate it first"),
+        "{refused}"
+    );
+
+    database.migrate()?;
+
+    let kept = database.open(ProjectId::new(1))?.signals()?;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].summary(), "kept");
+    let applied: i64 = db
+        .raw()?
+        .query_one("SELECT COUNT(*) FROM schema_migrations", &[])?
+        .try_get(0)?;
+    assert_eq!(applied, SCHEMA_VERSIONS);
+    db.raw()?
+        .batch_execute("SELECT 1 FROM users, sign_in_codes, credentials")?;
     Ok(())
 }

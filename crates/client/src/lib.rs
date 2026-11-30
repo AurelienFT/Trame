@@ -11,8 +11,9 @@
 //! refuse, whatever answered. A refusal comes back as the same
 //! [`StoreError`] the local store would have given.
 //!
-//! No TLS yet: the server only listens on the machine it runs on until it
-//! has sign-in. Both arrive together.
+//! The server decides who acts from the credential given to
+//! [`HttpStore::signed_in`]. No TLS yet: the server only listens on the
+//! machine it runs on until it has it.
 
 use std::time::Duration;
 
@@ -32,6 +33,8 @@ pub struct HttpStore {
     agent: ureq::Agent,
     /// `http://host:port/v1/projects/{project}`.
     base: String,
+    /// What is sent as `Authorization`, once signed in.
+    authorization: Option<String>,
 }
 
 impl HttpStore {
@@ -46,36 +49,64 @@ impl HttpStore {
         Self {
             agent: agent(timeout),
             base: format!("{}/v1/projects/{project}", server.trim_end_matches('/')),
+            authorization: None,
         }
     }
 
+    /// Sends `secret` with every request: a token, or a session. The server
+    /// decides from it who acts; the actor given to a write only says
+    /// whether the work is an agent's, and which, or done by hand.
+    pub fn signed_in(mut self, secret: &str) -> Self {
+        self.authorization = Some(bearer(secret));
+        self
+    }
+
     /// Asks the server at `server` for a new, empty project and returns its
-    /// number.
-    pub fn create_project(server: &str) -> Result<u64, StoreError> {
+    /// number. `secret` is the caller's token or session.
+    pub fn create_project(server: &str, secret: &str) -> Result<u64, StoreError> {
         #[derive(serde::Deserialize)]
         struct Created {
             id: u64,
         }
         let url = format!("{}/v1/projects", server.trim_end_matches('/'));
-        let response = agent(DEFAULT_TIMEOUT).post(&url).send_empty();
+        let response = agent(DEFAULT_TIMEOUT)
+            .post(&url)
+            .header("authorization", bearer(secret))
+            .send_empty();
         Ok(answer::<Created>(response)?.id)
     }
 
     fn get<W: DeserializeOwned>(&self, path: &str) -> Result<W, StoreError> {
-        answer(self.agent.get(format!("{}{path}", self.base)).call())
+        answer(self.getting(path).call())
     }
 
     fn post<W: DeserializeOwned>(&self, path: &str, body: impl Serialize) -> Result<W, StoreError> {
-        answer(
-            self.agent
-                .post(format!("{}{path}", self.base))
-                .send_json(body),
-        )
+        answer(self.posting(path).send_json(body))
     }
 
     fn post_empty<W: DeserializeOwned>(&self, path: &str) -> Result<W, StoreError> {
-        answer(self.agent.post(format!("{}{path}", self.base)).send_empty())
+        answer(self.posting(path).send_empty())
     }
+
+    fn getting(&self, path: &str) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
+        let request = self.agent.get(format!("{}{path}", self.base));
+        match &self.authorization {
+            Some(authorization) => request.header("authorization", authorization),
+            None => request,
+        }
+    }
+
+    fn posting(&self, path: &str) -> ureq::RequestBuilder<ureq::typestate::WithBody> {
+        let request = self.agent.post(format!("{}{path}", self.base));
+        match &self.authorization {
+            Some(authorization) => request.header("authorization", authorization),
+            None => request,
+        }
+    }
+}
+
+fn bearer(secret: &str) -> String {
+    format!("Bearer {secret}")
 }
 
 fn agent(timeout: Duration) -> ureq::Agent {
@@ -271,8 +302,7 @@ impl Store for HttpStore {
 
     fn run_for_session(&self, session: &str) -> Result<Option<Run>, StoreError> {
         let response = self
-            .agent
-            .get(format!("{}/session-run", self.base))
+            .getting("/session-run")
             .query("session", session)
             .call();
         answer::<Option<trame_api::Run>>(response)?

@@ -188,6 +188,50 @@ Checked on 2026-11-30 with two web searches, not with a prototype.
 So it is not built. Sign-in is written so that a provider can be added, and
 this is checked again before pull request 6.
 
+Checked again on 2026-11-30, before pull request 6, by reading two pages of
+Anthropic's documentation ("OAuth apps": overview, endpoints and
+parameters). "Claude Platform OAuth" exists, in beta. It is how a customer
+lets a product bill API usage to their Claude organization. It has no scope
+that identifies a person, no identity token and no user-info endpoint, and
+the one who approves must be an admin or billing member of an organization
+that pays Anthropic directly. It is not a way to sign a person in, and it
+is about API billing, which Trame never uses. Still not built.
+
+## Pull request 6, as built
+
+Pull request 6 is split, because GitHub sign-in and real email each need
+something outside the repository (an OAuth application, a mail provider)
+that Aurélien has to choose and create.
+
+- **6a, done first:** accounts, sessions and tokens; sign-in with a code
+  sent by email, where "sent" is behind a trait and the only implementation
+  writes the code to the server's log, for development; the actor comes
+  from the credential; approval needs a session.
+- **6b:** GitHub sign-in.
+- **6c:** real email. Can wait for deployment (pull request 11).
+
+How the server decides who acts:
+
+| Credential | Declares a person | Declares an agent or a tool |
+| --- | --- | --- |
+| Session | Recorded as the account's person, whatever name was declared | Refused |
+| Token | Work done by hand: recorded as the account's person, whatever name was declared | Recorded as declared |
+
+Approving an intent and creating a token need a session. A token is
+refused whatever it declares.
+
+The server keeps the SHA-256 digest of each secret, never the secret. A
+sign-in code lasts 15 minutes and works once; a session lasts 30 days; a
+token lasts until it is revoked.
+
+Left open by 6a, to settle in pull request 7 with organisations:
+
+- A person is recorded in facts by a name, which starts as what stands
+  before the `@` of their address. Two accounts can have the same name, and
+  the facts do not say which account wrote them. Proposed: tie the actor to
+  the account, inside an organisation.
+- Any signed-in caller can reach any project.
+
 ## Questions, answered
 
 Answered by Aurélien on 2026-11-30.

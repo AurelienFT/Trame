@@ -16,6 +16,7 @@
 //! Identifiers travel as plain numbers. Verdicts and levels travel as their
 //! internal codes; the wire is not user-facing text.
 
+pub mod account;
 mod actor;
 mod decision;
 mod error;

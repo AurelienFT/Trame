@@ -1,100 +1,32 @@
 //! The API, reached the way the `trame` binary reaches it.
 //!
+//! These tests are about the store's rules and the shape of the answers,
+//! so the server believes what a caller declares (`common::Trusting`). Who
+//! a caller really is, is tested in `tests/accounts.rs`.
+//!
 //! Most tests serve projects kept in SQLite files, so they run everywhere.
 //! The same suite also runs with Postgres behind the server; that test is
 //! ignored without one (see `tests/postgres.rs`).
 
-use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
+mod common;
+
+use std::net::Ipv4Addr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use trame_client::HttpStore;
 use trame_core::store::suite;
-use trame_core::{Actor, Error, IntentKind, SqliteStore, Store, StoreError};
-use trame_server::http::Projects;
+use trame_core::{Actor, Error, IntentKind, Store, StoreError};
 use trame_server::postgres::Database;
 
-type TestResult = Result<(), Box<dyn std::error::Error>>;
+use common::{ANY_CREDENTIAL, Down, SqliteProjects, TestResult, trusting};
 
-/// Projects kept as SQLite files in a temporary directory.
-struct SqliteProjects {
-    dir: PathBuf,
-    last: AtomicU64,
-}
-
-impl SqliteProjects {
-    fn new() -> std::io::Result<Self> {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("trame-http-{}-{n}", std::process::id()));
-        std::fs::create_dir_all(&dir)?;
-        Ok(Self {
-            dir,
-            last: AtomicU64::new(0),
-        })
-    }
-
-    fn path(&self, project: u64) -> PathBuf {
-        self.dir.join(format!("{project}.db"))
-    }
-}
-
-impl Drop for SqliteProjects {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-impl Projects for SqliteProjects {
-    fn create(&self) -> Result<u64, StoreError> {
-        let project = self.last.fetch_add(1, Ordering::Relaxed) + 1;
-        SqliteStore::open(self.path(project))?;
-        Ok(project)
-    }
-
-    fn open(&self, project: u64) -> Result<Box<dyn Store + Send>, StoreError> {
-        if !self.path(project).is_file() {
-            return Err(StoreError::NotFound {
-                what: "project",
-                id: project,
-            });
-        }
-        Ok(Box::new(SqliteStore::open(self.path(project))?))
-    }
-}
-
-/// Projects whose storage is down, with a detail nobody outside should see.
-struct Down;
-
-impl Projects for Down {
-    fn create(&self) -> Result<u64, StoreError> {
-        Err(StoreError::Backend("password=hunter2 rejected".into()))
-    }
-
-    fn open(&self, _: u64) -> Result<Box<dyn Store + Send>, StoreError> {
-        Err(StoreError::Backend("password=hunter2 rejected".into()))
-    }
-}
-
-/// Starts the server on a free port of this machine and returns its address.
-/// It runs until the test process ends.
-fn serve(projects: Arc<dyn Projects>) -> Result<String, Box<dyn std::error::Error>> {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_io()
-        .build()?;
-    let listener = runtime.block_on(tokio::net::TcpListener::bind(SocketAddr::from((
-        Ipv4Addr::LOCALHOST,
-        0,
-    ))))?;
-    let address = listener.local_addr()?;
-    std::thread::spawn(move || {
-        let _ = runtime.block_on(trame_server::http::serve(listener, projects));
-    });
-    Ok(format!("http://{address}"))
+/// Starts a server that believes its callers.
+fn serve(
+    projects: Arc<dyn trame_server::http::Projects>,
+) -> Result<String, Box<dyn std::error::Error>> {
+    common::serve(trusting(projects))
 }
 
 /// One project on a running server, opened afresh by each reader.
@@ -107,12 +39,12 @@ impl OverHttp {
     fn new(server: &str) -> Result<Self, StoreError> {
         Ok(Self {
             server: server.to_owned(),
-            project: HttpStore::create_project(server)?,
+            project: HttpStore::create_project(server, ANY_CREDENTIAL)?,
         })
     }
 
     fn store(&self) -> HttpStore {
-        HttpStore::new(&self.server, self.project)
+        HttpStore::new(&self.server, self.project).signed_in(ANY_CREDENTIAL)
     }
 }
 
@@ -129,20 +61,7 @@ fn raw(
     url: &str,
     body: Option<&str>,
 ) -> Result<(u16, Value), Box<dyn std::error::Error>> {
-    let config = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .build();
-    let agent = ureq::Agent::new_with_config(config);
-    let mut response = match (method, body) {
-        ("GET", _) => agent.get(url).call()?,
-        (_, Some(body)) => agent
-            .post(url)
-            .header("content-type", "application/json")
-            .send(body)?,
-        (_, None) => agent.post(url).send_empty()?,
-    };
-    let status = response.status().as_u16();
-    Ok((status, response.body_mut().read_json()?))
+    common::raw(Some(ANY_CREDENTIAL), method, url, body)
 }
 
 // --- The contract every store keeps ----------------------------------------
@@ -204,7 +123,9 @@ fn a_refusal_comes_back_as_the_error_the_local_store_gives() -> TestResult {
 #[test]
 fn an_unknown_project_is_not_found() -> TestResult {
     let server = serve(Arc::new(SqliteProjects::new()?))?;
-    let missing = HttpStore::new(&server, 41).signals();
+    let missing = HttpStore::new(&server, 41)
+        .signed_in(ANY_CREDENTIAL)
+        .signals();
     assert!(matches!(
         missing,
         Err(StoreError::NotFound {
@@ -363,7 +284,10 @@ fn what_went_wrong_inside_the_server_is_not_told_to_the_caller() -> TestResult {
         assert_eq!(body["error"]["code"], "internal");
         assert!(!body.to_string().contains("hunter2"), "{body}");
     }
-    let Err(StoreError::Backend(detail)) = HttpStore::new(&server, 1).signals() else {
+    let Err(StoreError::Backend(detail)) = HttpStore::new(&server, 1)
+        .signed_in(ANY_CREDENTIAL)
+        .signals()
+    else {
         return Err("a failing server did not give a backend error".into());
     };
     assert!(!detail.to_string().contains("hunter2"));

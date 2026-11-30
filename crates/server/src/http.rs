@@ -1,30 +1,40 @@
 //! The HTTP API.
 //!
 //! One route per operation of the [`Store`] trait, under
-//! `/v1/projects/{project}`. Bodies are JSON, in the types of `trame-api`.
-//! Every write goes through the store, which goes through the domain types:
-//! the server refuses what the local store refuses, with the same error.
+//! `/v1/projects/{project}`, and the routes to sign in. Bodies are JSON, in
+//! the types of `trame-api`. Every write goes through the store, which goes
+//! through the domain types: the server refuses what the local store
+//! refuses, with the same error.
 //!
-//! **There is no sign-in yet.** A request says who acts and the server
-//! believes it, exactly as the local store believes its caller. Until
-//! accounts exist (the next step of decision 0006) this API must only
-//! listen on the machine it runs on; the `trame-server` binary does.
+//! **Every route but the two that sign a person in needs a credential**,
+//! sent as `Authorization: Bearer <secret>`. The server decides who acts
+//! from it ([`crate::accounts`]): a request still says who it acts as, and
+//! that is read as a declaration, not believed.
 //!
-//! Store calls are synchronous. Each request opens the project and runs its
-//! operation on a blocking thread, so a slow query does not stall the others.
+//! **Any signed-in caller can reach any project.** Organisations and
+//! membership are the next step of decision 0006; until then, and until
+//! there is TLS, the `trame-server` binary only listens on the machine it
+//! runs on.
+//!
+//! Store calls are synchronous. Each request runs on a blocking thread, so
+//! a slow query does not stall the others.
 
 use std::sync::Arc;
 
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::header::AUTHORIZATION;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use trame_api::{InvalidData, Problem, Refusal, request};
+use trame_api::{InvalidData, Problem, Refusal, account, request};
 use trame_core::{CriterionId, IntentId, PlanId, ProofId, RunId, StepId, Store, StoreError};
 
+use crate::accounts::{
+    Accounts, Caller, Digest, Mailer, Purpose, acting, email_address, in_session, new_secret,
+};
 use crate::postgres::{Database, ProjectId};
 
 /// Where the server finds its projects.
@@ -46,10 +56,45 @@ impl Projects for Database {
     }
 }
 
-type Shared = Arc<dyn Projects>;
+/// What the API is served from.
+#[derive(Clone)]
+pub struct App {
+    /// The projects.
+    pub projects: Arc<dyn Projects>,
+    /// The accounts and their credentials.
+    pub accounts: Arc<dyn Accounts>,
+    /// How a sign-in code reaches a person.
+    pub mailer: Arc<dyn Mailer>,
+}
 
-/// The API, serving the projects of `projects`.
-pub fn router(projects: Arc<dyn Projects>) -> Router {
+impl App {
+    /// Who sent the request, from its credential. Refused without one, or
+    /// with one that is unknown, expired or revoked: the three are not told
+    /// apart, so that a guess learns nothing.
+    fn caller(&self, credential: Option<String>) -> Result<Caller, Failure> {
+        let known = match credential {
+            Some(secret) => self.accounts.caller(&Digest::of(&secret))?,
+            None => None,
+        };
+        known.ok_or_else(|| {
+            Failure::Refused(Refusal::new(
+                Problem::NotSignedIn,
+                "sign in first: this request has no valid credential",
+            ))
+        })
+    }
+}
+
+/// The secret a request came with, if it has one.
+fn bearer(headers: &HeaderMap) -> Option<String> {
+    let value = headers.get(AUTHORIZATION)?.to_str().ok()?;
+    let (scheme, secret) = value.split_once(' ')?;
+    (scheme.eq_ignore_ascii_case("bearer") && !secret.trim().is_empty())
+        .then(|| secret.trim().to_owned())
+}
+
+/// The API.
+pub fn router(app: App) -> Router {
     let project = Router::new()
         .route("/signals", get(signals).post(file_signal))
         .route("/decisions", get(decisions).post(record_decision))
@@ -70,18 +115,20 @@ pub fn router(projects: Arc<dyn Projects>) -> Router {
         .route("/proofs/{proof}/evidence", post(raise_proof))
         .route("/criteria/{criterion}/proofs", get(proofs_for));
     Router::new()
+        .route("/v1/sign-in", post(start_sign_in))
+        .route("/v1/sign-in/confirm", post(finish_sign_in))
+        .route("/v1/sign-out", post(sign_out))
+        .route("/v1/me", get(me))
+        .route("/v1/tokens", post(issue_token))
         .route("/v1/projects", post(create_project))
         .nest("/v1/projects/{project}", project)
         .fallback(unknown_route)
-        .with_state(projects)
+        .with_state(app)
 }
 
 /// Serves the API on `listener` until the process stops.
-pub async fn serve(
-    listener: tokio::net::TcpListener,
-    projects: Arc<dyn Projects>,
-) -> std::io::Result<()> {
-    axum::serve(listener, router(projects)).await
+pub async fn serve(listener: tokio::net::TcpListener, app: App) -> std::io::Result<()> {
+    axum::serve(listener, router(app)).await
 }
 
 // --- Answers ---------------------------------------------------------------
@@ -92,11 +139,19 @@ enum Failure {
     Store(StoreError),
     /// The request could not be read.
     Unreadable(String),
+    /// The caller may not do this, or is not known.
+    Refused(Refusal),
 }
 
 impl From<StoreError> for Failure {
     fn from(error: StoreError) -> Self {
         Self::Store(error)
+    }
+}
+
+impl From<Refusal> for Failure {
+    fn from(refusal: Refusal) -> Self {
+        Self::Refused(refusal)
     }
 }
 
@@ -133,8 +188,11 @@ impl IntoResponse for Failure {
         let refusal = match &self {
             Self::Store(error) => Refusal::from(error),
             Self::Unreadable(reason) => Refusal::bad_request(reason.as_str()),
+            Self::Refused(refusal) => refusal.clone(),
         };
         let status = match refusal.error {
+            Problem::NotSignedIn => StatusCode::UNAUTHORIZED,
+            Problem::NeedsSession { .. } | Problem::NotAllowed => StatusCode::FORBIDDEN,
             Problem::NotFound { .. } => StatusCode::NOT_FOUND,
             Problem::BadRequest => StatusCode::BAD_REQUEST,
             Problem::Internal => StatusCode::INTERNAL_SERVER_ERROR,
@@ -156,28 +214,40 @@ async fn unknown_route() -> Response {
         .into_response()
 }
 
-/// Opens the project and runs `operation` on a blocking thread. Answers with
-/// what it returns, as JSON, or with the refusal.
-async fn on_project<W>(
-    projects: Shared,
-    project: u64,
-    operation: impl FnOnce(&mut dyn Store) -> Result<W, Failure> + Send + 'static,
-) -> Response
+/// Runs `operation` on a blocking thread. Answers with what it returns, as
+/// JSON, or with the refusal.
+async fn blocking<W>(operation: impl FnOnce() -> Result<W, Failure> + Send + 'static) -> Response
 where
     W: Serialize + Send + 'static,
 {
-    let outcome = tokio::task::spawn_blocking(move || {
-        let mut store = projects.open(project)?;
-        operation(store.as_mut())
-    })
-    .await;
-    match outcome {
+    match tokio::task::spawn_blocking(operation).await {
         Ok(Ok(answer)) => Json(answer).into_response(),
         Ok(Err(failure)) => failure.into_response(),
         Err(_) => {
             Failure::Store(StoreError::Backend("the operation panicked".into())).into_response()
         }
     }
+}
+
+/// Finds who is calling, opens the project and runs `operation`. The caller
+/// is checked first: without a credential, nothing is learnt about a
+/// project, not even whether it exists.
+async fn on_project<W>(
+    app: App,
+    headers: &HeaderMap,
+    project: u64,
+    operation: impl FnOnce(&mut dyn Store, &Caller) -> Result<W, Failure> + Send + 'static,
+) -> Response
+where
+    W: Serialize + Send + 'static,
+{
+    let credential = bearer(headers);
+    blocking(move || {
+        let caller = app.caller(credential)?;
+        let mut store = app.projects.open(project)?;
+        operation(store.as_mut(), &caller)
+    })
+    .await
 }
 
 /// Turns each domain object of a list into its wire type.
@@ -208,6 +278,123 @@ macro_rules! body {
     };
 }
 
+// --- Signing in --------------------------------------------------------------
+
+/// An answer with nothing to say.
+#[derive(Debug, Serialize)]
+struct Nothing {}
+
+/// Sends a sign-in code. The answer is the same whether or not the address
+/// has an account: asking does not tell who uses Trame.
+async fn start_sign_in(State(app): State<App>, body: Body<account::StartSignIn>) -> Response {
+    let body = body!(body);
+    blocking(move || {
+        let Some(email) = email_address(&body.email) else {
+            return Err(Failure::Unreadable(
+                "this is not an email address".to_owned(),
+            ));
+        };
+        let code = new_secret(Purpose::SignInCode)?;
+        app.accounts.keep_sign_in_code(&email, &Digest::of(&code))?;
+        app.mailer.send_sign_in_code(&email, &code)?;
+        Ok(Nothing {})
+    })
+    .await
+}
+
+/// Exchanges a sign-in code for a session.
+async fn finish_sign_in(State(app): State<App>, body: Body<account::FinishSignIn>) -> Response {
+    let body = body!(body);
+    blocking(move || {
+        let secret = new_secret(Purpose::Session)?;
+        let person = app
+            .accounts
+            .redeem_sign_in_code(&Digest::of(body.code.trim()), &Digest::of(&secret))?
+            .ok_or_else(|| {
+                Refusal::new(
+                    Problem::SignInCodeRefused,
+                    "this sign-in code is not valid: it may have been used already, or be too \
+                     old. Ask for a new one",
+                )
+            })?;
+        Ok(account::SignedIn {
+            secret,
+            person: (&person).into(),
+        })
+    })
+    .await
+}
+
+/// Makes the credential the request came with useless.
+async fn sign_out(State(app): State<App>, headers: HeaderMap) -> Response {
+    let credential = bearer(&headers);
+    blocking(move || {
+        app.caller(credential.clone())?;
+        if let Some(secret) = credential {
+            app.accounts.revoke(&Digest::of(&secret))?;
+        }
+        Ok(Nothing {})
+    })
+    .await
+}
+
+/// Tells the caller who the server takes it for.
+async fn me(State(app): State<App>, headers: HeaderMap) -> Response {
+    let credential = bearer(&headers);
+    blocking(move || {
+        let caller = app.caller(credential)?;
+        let Some((person, kind)) = caller.person() else {
+            return Err(no_account());
+        };
+        Ok(account::Me {
+            person: person.into(),
+            signed_in_with: kind,
+        })
+    })
+    .await
+}
+
+/// Creates a token for the `trame` binary. Only a person signed in
+/// themselves can: a token cannot make more tokens.
+async fn issue_token(
+    State(app): State<App>,
+    headers: HeaderMap,
+    body: Body<account::NewToken>,
+) -> Response {
+    let credential = bearer(&headers);
+    let body = body!(body);
+    blocking(move || {
+        let person = match app.caller(credential)? {
+            Caller::Session(person) => person,
+            Caller::Token(_) => {
+                return Err(Refusal::new(
+                    Problem::NeedsSession {
+                        action: "create a token".to_owned(),
+                    },
+                    "only a person signed in themselves can create a token; a token cannot",
+                )
+                .into());
+            }
+            Caller::Trusted => return Err(no_account()),
+        };
+        let label = body.label.trim();
+        if label.is_empty() {
+            return Err(Failure::Unreadable(
+                "say what the token is for, in `label`".to_owned(),
+            ));
+        }
+        let secret = new_secret(Purpose::Token)?;
+        app.accounts
+            .add_token(person.id, label, &Digest::of(&secret))?;
+        Ok(account::IssuedToken { secret })
+    })
+    .await
+}
+
+fn no_account() -> Failure {
+    Refusal::new(Problem::NotAllowed, "this caller has no account").into()
+}
+
 // --- Projects ----------------------------------------------------------------
 
 /// A new project.
@@ -217,57 +404,60 @@ pub struct Created {
     pub id: u64,
 }
 
-async fn create_project(State(projects): State<Shared>) -> Response {
-    match tokio::task::spawn_blocking(move || projects.create()).await {
-        Ok(Ok(id)) => Json(Created { id }).into_response(),
-        Ok(Err(error)) => Failure::Store(error).into_response(),
-        Err(_) => {
-            Failure::Store(StoreError::Backend("the operation panicked".into())).into_response()
-        }
-    }
+async fn create_project(State(app): State<App>, headers: HeaderMap) -> Response {
+    let credential = bearer(&headers);
+    blocking(move || {
+        app.caller(credential)?;
+        Ok(Created {
+            id: app.projects.create()?,
+        })
+    })
+    .await
 }
 
 // --- Signals and decisions ---------------------------------------------------
 
-async fn signals(State(projects): State<Shared>, project: InPath<u64>) -> Response {
-    on_project(projects, path!(project), |store| {
+async fn signals(State(app): State<App>, headers: HeaderMap, project: InPath<u64>) -> Response {
+    on_project(app, &headers, path!(project), |store, _| {
         Ok(each::<_, trame_api::Signal>(&store.signals()?))
     })
     .await
 }
 
 async fn file_signal(
-    State(projects): State<Shared>,
+    State(app): State<App>,
+    headers: HeaderMap,
     project: InPath<u64>,
     body: Body<request::FileSignal>,
 ) -> Response {
     let (project, body) = (path!(project), body!(body));
-    on_project(projects, project, move |store| {
-        let signal = store.file_signal(&body.summary, &body.source.try_into()?)?;
+    on_project(app, &headers, project, move |store, caller| {
+        let signal = store.file_signal(&body.summary, &acting(caller, body.source.try_into()?)?)?;
         Ok(trame_api::Signal::from(&signal))
     })
     .await
 }
 
-async fn decisions(State(projects): State<Shared>, project: InPath<u64>) -> Response {
-    on_project(projects, path!(project), |store| {
+async fn decisions(State(app): State<App>, headers: HeaderMap, project: InPath<u64>) -> Response {
+    on_project(app, &headers, path!(project), |store, _| {
         Ok(each::<_, trame_api::Decision>(&store.decisions()?))
     })
     .await
 }
 
 async fn record_decision(
-    State(projects): State<Shared>,
+    State(app): State<App>,
+    headers: HeaderMap,
     project: InPath<u64>,
     body: Body<request::RecordDecision>,
 ) -> Response {
     let (project, body) = (path!(project), body!(body));
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, caller| {
         let decision = store.record_decision(
             &body.title,
             &body.choice,
             &body.reason,
-            &body.by.try_into()?,
+            &acting(caller, body.by.try_into()?)?,
         )?;
         Ok(trame_api::Decision::from(&decision))
     })
@@ -276,34 +466,35 @@ async fn record_decision(
 
 // --- Intents -----------------------------------------------------------------
 
-async fn intents(State(projects): State<Shared>, project: InPath<u64>) -> Response {
-    on_project(projects, path!(project), |store| {
+async fn intents(State(app): State<App>, headers: HeaderMap, project: InPath<u64>) -> Response {
+    on_project(app, &headers, path!(project), |store, _| {
         Ok(each::<_, trame_api::Intent>(&store.intents()?))
     })
     .await
 }
 
 async fn propose_intent(
-    State(projects): State<Shared>,
+    State(app): State<App>,
+    headers: HeaderMap,
     project: InPath<u64>,
     body: Body<request::ProposeIntent>,
 ) -> Response {
     let (project, body) = (path!(project), body!(body));
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, caller| {
         let intent = store.propose_intent(
             body.kind.into(),
             &body.title,
             &body.reason,
-            &body.by.try_into()?,
+            &acting(caller, body.by.try_into()?)?,
         )?;
         Ok(trame_api::Intent::from(&intent))
     })
     .await
 }
 
-async fn intent(State(projects): State<Shared>, path: InPath<(u64, u64)>) -> Response {
+async fn intent(State(app): State<App>, headers: HeaderMap, path: InPath<(u64, u64)>) -> Response {
     let (project, intent) = path!(path);
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, _| {
         Ok(trame_api::Intent::from(
             &store.intent(IntentId::new(intent))?,
         ))
@@ -312,16 +503,17 @@ async fn intent(State(projects): State<Shared>, path: InPath<(u64, u64)>) -> Res
 }
 
 async fn propose_criterion(
-    State(projects): State<Shared>,
+    State(app): State<App>,
+    headers: HeaderMap,
     path: InPath<(u64, u64)>,
     body: Body<request::ProposeCriterion>,
 ) -> Response {
     let ((project, intent), body) = (path!(path), body!(body));
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, caller| {
         let intent = store.propose_criterion(
             IntentId::new(intent),
             &body.statement,
-            &body.by.try_into()?,
+            &acting(caller, body.by.try_into()?)?,
         )?;
         Ok(trame_api::Intent::from(&intent))
     })
@@ -329,13 +521,17 @@ async fn propose_criterion(
 }
 
 async fn approve_intent(
-    State(projects): State<Shared>,
+    State(app): State<App>,
+    headers: HeaderMap,
     path: InPath<(u64, u64)>,
     body: Body<request::ApproveIntent>,
 ) -> Response {
     let ((project, intent), body) = (path!(path), body!(body));
-    on_project(projects, project, move |store| {
-        let intent = store.approve_intent(IntentId::new(intent), &body.by.try_into()?)?;
+    on_project(app, &headers, project, move |store, caller| {
+        let intent = store.approve_intent(
+            IntentId::new(intent),
+            &in_session(caller, body.by.try_into()?, "approve an intent")?,
+        )?;
         Ok(trame_api::Intent::from(&intent))
     })
     .await
@@ -343,9 +539,13 @@ async fn approve_intent(
 
 // --- Plans -------------------------------------------------------------------
 
-async fn plans_for(State(projects): State<Shared>, path: InPath<(u64, u64)>) -> Response {
+async fn plans_for(
+    State(app): State<App>,
+    headers: HeaderMap,
+    path: InPath<(u64, u64)>,
+) -> Response {
     let (project, intent) = path!(path);
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, _| {
         Ok(each::<_, trame_api::Plan>(
             &store.plans_for(IntentId::new(intent))?,
         ))
@@ -354,22 +554,27 @@ async fn plans_for(State(projects): State<Shared>, path: InPath<(u64, u64)>) -> 
 }
 
 async fn write_plan(
-    State(projects): State<Shared>,
+    State(app): State<App>,
+    headers: HeaderMap,
     path: InPath<(u64, u64)>,
     body: Body<request::WritePlan>,
 ) -> Response {
     let ((project, intent), body) = (path!(path), body!(body));
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, caller| {
         let steps: Vec<trame_core::StepDraft> = body.steps.into_iter().map(Into::into).collect();
-        let plan = store.write_plan(IntentId::new(intent), &body.author.try_into()?, &steps)?;
+        let plan = store.write_plan(
+            IntentId::new(intent),
+            &acting(caller, body.author.try_into()?)?,
+            &steps,
+        )?;
         Ok(trame_api::Plan::from(&plan))
     })
     .await
 }
 
-async fn plan(State(projects): State<Shared>, path: InPath<(u64, u64)>) -> Response {
+async fn plan(State(app): State<App>, headers: HeaderMap, path: InPath<(u64, u64)>) -> Response {
     let (project, plan) = path!(path);
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, _| {
         Ok(trame_api::Plan::from(&store.plan(PlanId::new(plan))?))
     })
     .await
@@ -377,22 +582,23 @@ async fn plan(State(projects): State<Shared>, path: InPath<(u64, u64)>) -> Respo
 
 // --- Runs --------------------------------------------------------------------
 
-async fn runs(State(projects): State<Shared>, project: InPath<u64>) -> Response {
-    on_project(projects, path!(project), |store| {
+async fn runs(State(app): State<App>, headers: HeaderMap, project: InPath<u64>) -> Response {
+    on_project(app, &headers, path!(project), |store, _| {
         Ok(each::<_, trame_api::Run>(&store.runs()?))
     })
     .await
 }
 
 async fn start_run(
-    State(projects): State<Shared>,
+    State(app): State<App>,
+    headers: HeaderMap,
     project: InPath<u64>,
     body: Body<request::StartRun>,
 ) -> Response {
     let (project, body) = (path!(project), body!(body));
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, caller| {
         let run = store.start_run(
-            &body.author.try_into()?,
+            &acting(caller, body.author.try_into()?)?,
             body.branch.as_deref(),
             body.session.as_deref(),
         )?;
@@ -401,21 +607,22 @@ async fn start_run(
     .await
 }
 
-async fn run(State(projects): State<Shared>, path: InPath<(u64, u64)>) -> Response {
+async fn run(State(app): State<App>, headers: HeaderMap, path: InPath<(u64, u64)>) -> Response {
     let (project, run) = path!(path);
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, _| {
         Ok(trame_api::Run::from(&store.run(RunId::new(run))?))
     })
     .await
 }
 
 async fn assign_run(
-    State(projects): State<Shared>,
+    State(app): State<App>,
+    headers: HeaderMap,
     path: InPath<(u64, u64)>,
     body: Body<request::AssignRun>,
 ) -> Response {
     let ((project, run), body) = (path!(path), body!(body));
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, _| {
         let run = store.assign_run(
             RunId::new(run),
             IntentId::new(body.intent),
@@ -427,12 +634,13 @@ async fn assign_run(
 }
 
 async fn end_run(
-    State(projects): State<Shared>,
+    State(app): State<App>,
+    headers: HeaderMap,
     path: InPath<(u64, u64)>,
     body: Body<request::EndRun>,
 ) -> Response {
     let ((project, run), body) = (path!(path), body!(body));
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, _| {
         Ok(trame_api::Run::from(
             &store.end_run(RunId::new(run), &body.reason)?,
         ))
@@ -440,9 +648,13 @@ async fn end_run(
     .await
 }
 
-async fn resume_run(State(projects): State<Shared>, path: InPath<(u64, u64)>) -> Response {
+async fn resume_run(
+    State(app): State<App>,
+    headers: HeaderMap,
+    path: InPath<(u64, u64)>,
+) -> Response {
     let (project, run) = path!(path);
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, _| {
         Ok(trame_api::Run::from(&store.resume_run(RunId::new(run))?))
     })
     .await
@@ -456,7 +668,8 @@ struct OfSession {
 
 /// Answers with the latest run of the session, or `null` when it has none.
 async fn run_for_session(
-    State(projects): State<Shared>,
+    State(app): State<App>,
+    headers: HeaderMap,
     project: InPath<u64>,
     query: Result<Query<OfSession>, QueryRejection>,
 ) -> Response {
@@ -465,7 +678,7 @@ async fn run_for_session(
         Ok(query) => query,
         Err(rejection) => return Failure::from(rejection).into_response(),
     };
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, _| {
         Ok(store
             .run_for_session(&session)?
             .as_ref()
@@ -477,12 +690,14 @@ async fn run_for_session(
 // --- Proofs ------------------------------------------------------------------
 
 async fn attach_proof(
-    State(projects): State<Shared>,
+    State(app): State<App>,
+    headers: HeaderMap,
     project: InPath<u64>,
     body: Body<trame_api::ProofProposal>,
 ) -> Response {
-    let (project, body) = (path!(project), body!(body));
-    on_project(projects, project, move |store| {
+    let (project, mut body) = (path!(project), body!(body));
+    on_project(app, &headers, project, move |store, caller| {
+        body.author = (&acting(caller, body.author.try_into()?)?).into();
         Ok(trame_api::Proof::from(
             &store.attach_proof(body.try_into()?)?,
         ))
@@ -490,34 +705,39 @@ async fn attach_proof(
     .await
 }
 
-async fn proof(State(projects): State<Shared>, path: InPath<(u64, u64)>) -> Response {
+async fn proof(State(app): State<App>, headers: HeaderMap, path: InPath<(u64, u64)>) -> Response {
     let (project, proof) = path!(path);
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, _| {
         Ok(trame_api::Proof::from(&store.proof(ProofId::new(proof))?))
     })
     .await
 }
 
 async fn raise_proof(
-    State(projects): State<Shared>,
+    State(app): State<App>,
+    headers: HeaderMap,
     path: InPath<(u64, u64)>,
     body: Body<request::RaiseProof>,
 ) -> Response {
     let ((project, proof), body) = (path!(path), body!(body));
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, caller| {
         let proof = store.raise_proof(
             ProofId::new(proof),
             body.evidence.into(),
-            &body.by.try_into()?,
+            &acting(caller, body.by.try_into()?)?,
         )?;
         Ok(trame_api::Proof::from(&proof))
     })
     .await
 }
 
-async fn proofs_for(State(projects): State<Shared>, path: InPath<(u64, u64)>) -> Response {
+async fn proofs_for(
+    State(app): State<App>,
+    headers: HeaderMap,
+    path: InPath<(u64, u64)>,
+) -> Response {
     let (project, criterion) = path!(path);
-    on_project(projects, project, move |store| {
+    on_project(app, &headers, project, move |store, _| {
         Ok(each::<_, trame_api::Proof>(
             &store.proofs_for(CriterionId::new(criterion))?,
         ))

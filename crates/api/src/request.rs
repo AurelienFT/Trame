@@ -1,9 +1,10 @@
 //! What a client sends to change a project.
 //!
-//! For now each request says who acts, as the local store's callers do. Once
-//! the server has sign-in, it takes the actor from the credential and these
-//! fields are no longer trusted (decision 0006): a client will not be able
-//! to declare itself a person.
+//! Each write says who acts, as the local store's callers do. The server
+//! reads that as a declaration and decides from the credential (decision
+//! 0006): a token may say which agent wrote, or that the work was done by
+//! hand, but never which person it is. A person's name in these fields is
+//! replaced by the name of the account behind the credential.
 
 use serde::{Deserialize, Serialize};
 
@@ -43,7 +44,8 @@ pub struct ProposeCriterion {
 /// Approves an intent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApproveIntent {
-    /// Who approves. The domain refuses anyone but a person.
+    /// Who approves. The domain refuses anyone but a person, and the server
+    /// anyone not signed in themselves.
     pub by: Actor,
 }
 

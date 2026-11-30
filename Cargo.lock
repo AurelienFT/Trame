@@ -5864,9 +5864,11 @@ name = "trame-server"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "getrandom 0.4.3",
  "postgres",
  "serde",
  "serde_json",
+ "sha2 0.11.2",
  "tokio",
  "trame-api",
  "trame-client",
