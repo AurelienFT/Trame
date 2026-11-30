@@ -5607,6 +5607,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "trame-api"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "trame-core",
+]
+
+[[package]]
 name = "trame-cli"
 version = "0.0.0"
 dependencies = [
