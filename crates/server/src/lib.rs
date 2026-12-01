@@ -1,6 +1,7 @@
 //! Trame's hosted server (decision 0006).
 //!
 //! - [`accounts`]: who is calling, and who they may act as.
+//! - [`organisations`]: who may reach which project.
 //! - [`http`]: the API the `trame` binary and the web app call.
 //! - [`postgres`]: the store the server keeps every project in.
 //!
@@ -8,4 +9,5 @@
 
 pub mod accounts;
 pub mod http;
+pub mod organisations;
 pub mod postgres;

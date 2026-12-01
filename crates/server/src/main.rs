@@ -11,8 +11,7 @@
 //!   whoever reads the log can sign in as anyone.
 //!
 //! It listens on this machine only (`127.0.0.1`), and that is not
-//! configurable yet: there is no TLS, no real email, and any signed-in
-//! caller can reach any project.
+//! configurable yet: there is no TLS and no real email.
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::process::ExitCode;
@@ -59,7 +58,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     database.migrate()?;
     let app = App {
         projects: database.clone(),
-        accounts: database,
+        accounts: database.clone(),
+        organisations: database,
         mailer,
     };
 

@@ -56,9 +56,8 @@ and listens on http://127.0.0.1:4002 (`TRAME_PORT` changes the port).
 The server cannot send email yet. `TRAME_SIGN_IN_CODES=log` makes it write
 each sign-in code to its log instead, and it refuses to start without it.
 That is for development only: whoever reads the log can sign in as anyone.
-For the same reason, and because there is no TLS and any signed-in caller
-can reach any project, it listens on this machine only and that cannot be
-changed.
+For the same reason, and because there is no TLS, it listens on this
+machine only and that cannot be changed.
 
 Sign in, then send the secret with every request:
 
@@ -73,8 +72,15 @@ curl -X POST $api/v1/sign-in/confirm -H "$json" -d '{"code":"trame_code_…"}'
 
 session='authorization: Bearer trame_session_…'
 curl $api/v1/me -H "$session"
-curl -X POST $api/v1/projects -H "$session"                  # {"id":1}
+
+# A project lives in an organisation; only its members reach it.
+curl -X POST $api/v1/organisations -H "$session" -H "$json" -d '{"name":"Mine"}'
+# {"id":1,"name":"Mine"}
+curl -X POST $api/v1/organisations/1/projects -H "$session" -H "$json" \
+    -d '{"name":"first"}'                                    # {"id":1,…}
 curl $api/v1/projects/1/signals -H "$session"                # []
+curl -X POST $api/v1/organisations/1/members -H "$session" -H "$json" \
+    -d '{"email":"teammate@example.org"}'
 
 # A token, for what the `trame` binary will hold. It cannot approve an intent.
 curl -X POST $api/v1/tokens -H "$session" -H "$json" -d '{"label":"this laptop"}'

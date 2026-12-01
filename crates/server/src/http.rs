@@ -11,10 +11,11 @@
 //! from it ([`crate::accounts`]): a request still says who it acts as, and
 //! that is read as a declaration, not believed.
 //!
-//! **Any signed-in caller can reach any project.** Organisations and
-//! membership are the next step of decision 0006; until then, and until
-//! there is TLS, the `trame-server` binary only listens on the machine it
-//! runs on.
+//! A project belongs to an organisation and only its members reach it
+//! ([`crate::organisations`]). To anyone else it does not exist.
+//!
+//! There is no TLS yet, so the `trame-server` binary only listens on the
+//! machine it runs on.
 //!
 //! Store calls are synchronous. Each request runs on a blocking thread, so
 //! a slow query does not stall the others.
@@ -29,26 +30,41 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use trame_api::{InvalidData, Problem, Refusal, account, request};
+use trame_api::{InvalidData, Problem, Refusal, account, organisation, request};
 use trame_core::{CriterionId, IntentId, PlanId, ProofId, RunId, StepId, Store, StoreError};
 
 use crate::accounts::{
     Accounts, Caller, Digest, Mailer, Purpose, acting, email_address, in_session, new_secret,
 };
+use crate::organisations::{Organisations, ProjectInfo, Removal, Role};
 use crate::postgres::{Database, ProjectId};
 
 /// Where the server finds its projects.
 pub trait Projects: Send + Sync + 'static {
-    /// Adds an empty project and returns its number.
-    fn create(&self) -> Result<u64, StoreError>;
+    /// Adds an empty project to an organisation.
+    fn create(&self, organisation: u64, name: &str) -> Result<ProjectInfo, StoreError>;
+
+    /// The projects of an organisation, oldest first.
+    fn in_organisation(&self, organisation: u64) -> Result<Vec<ProjectInfo>, StoreError>;
+
+    /// The project, if it exists and belongs to an organisation.
+    fn find(&self, project: u64) -> Result<Option<ProjectInfo>, StoreError>;
 
     /// Opens one project.
     fn open(&self, project: u64) -> Result<Box<dyn Store + Send>, StoreError>;
 }
 
 impl Projects for Database {
-    fn create(&self) -> Result<u64, StoreError> {
-        Ok(self.create_project()?.get())
+    fn create(&self, organisation: u64, name: &str) -> Result<ProjectInfo, StoreError> {
+        self.create_project_in(organisation, name)
+    }
+
+    fn in_organisation(&self, organisation: u64) -> Result<Vec<ProjectInfo>, StoreError> {
+        self.projects_in(organisation)
+    }
+
+    fn find(&self, project: u64) -> Result<Option<ProjectInfo>, StoreError> {
+        self.find_project(project)
     }
 
     fn open(&self, project: u64) -> Result<Box<dyn Store + Send>, StoreError> {
@@ -63,6 +79,8 @@ pub struct App {
     pub projects: Arc<dyn Projects>,
     /// The accounts and their credentials.
     pub accounts: Arc<dyn Accounts>,
+    /// The organisations and their members.
+    pub organisations: Arc<dyn Organisations>,
     /// How a sign-in code reaches a person.
     pub mailer: Arc<dyn Mailer>,
 }
@@ -83,6 +101,74 @@ impl App {
             ))
         })
     }
+}
+
+impl App {
+    /// What the caller may do in the organisation. Someone who is not a
+    /// member is answered as if it did not exist.
+    fn role(&self, caller: &Caller, organisation: u64) -> Result<Role, Failure> {
+        let role = match caller.person() {
+            Some((person, _)) => self.organisations.role(organisation, &person.email)?,
+            None => Some(Role::Owner),
+        };
+        role.ok_or_else(|| {
+            Failure::Store(StoreError::NotFound {
+                what: "organisation",
+                id: organisation,
+            })
+        })
+    }
+
+    /// Checks that the caller is an owner of the organisation and signed in
+    /// themselves, which `action` needs.
+    fn managing(&self, caller: &Caller, organisation: u64, action: &str) -> Result<(), Failure> {
+        let role = self.role(caller, organisation)?;
+        if matches!(caller, Caller::Token(_)) {
+            return Err(needs_session(action).into());
+        }
+        if role != Role::Owner {
+            return Err(Refusal::new(
+                Problem::NotAllowed,
+                format!("only an owner of the organisation can {action}"),
+            )
+            .into());
+        }
+        Ok(())
+    }
+
+    /// Checks that the caller may reach the project: it belongs to an
+    /// organisation they are a member of. Otherwise the answer is the one
+    /// for a project that does not exist, so that a stranger cannot tell
+    /// which projects there are.
+    fn reach(&self, caller: &Caller, project: u64) -> Result<(), Failure> {
+        let Some((person, _)) = caller.person() else {
+            return Ok(());
+        };
+        let member = match self.projects.find(project)? {
+            Some(found) => self
+                .organisations
+                .role(found.organisation, &person.email)?
+                .is_some(),
+            None => false,
+        };
+        if member {
+            Ok(())
+        } else {
+            Err(Failure::Store(StoreError::NotFound {
+                what: "project",
+                id: project,
+            }))
+        }
+    }
+}
+
+fn needs_session(action: &str) -> Refusal {
+    Refusal::new(
+        Problem::NeedsSession {
+            action: action.to_owned(),
+        },
+        format!("only a person signed in themselves can {action}; a token cannot"),
+    )
 }
 
 /// The secret a request came with, if it has one.
@@ -120,7 +206,22 @@ pub fn router(app: App) -> Router {
         .route("/v1/sign-out", post(sign_out))
         .route("/v1/me", get(me))
         .route("/v1/tokens", post(issue_token))
-        .route("/v1/projects", post(create_project))
+        .route(
+            "/v1/organisations",
+            get(organisations).post(create_organisation),
+        )
+        .route(
+            "/v1/organisations/{organisation}/members",
+            get(members).post(invite),
+        )
+        .route(
+            "/v1/organisations/{organisation}/members/removal",
+            post(remove_member),
+        )
+        .route(
+            "/v1/organisations/{organisation}/projects",
+            get(projects).post(create_project),
+        )
         .nest("/v1/projects/{project}", project)
         .fallback(unknown_route)
         .with_state(app)
@@ -229,9 +330,10 @@ where
     }
 }
 
-/// Finds who is calling, opens the project and runs `operation`. The caller
-/// is checked first: without a credential, nothing is learnt about a
-/// project, not even whether it exists.
+/// Finds who is calling, checks they may reach the project, opens it and
+/// runs `operation`. The caller is checked first: without a credential, or
+/// without being a member, nothing is learnt about a project, not even
+/// whether it exists.
 async fn on_project<W>(
     app: App,
     headers: &HeaderMap,
@@ -244,6 +346,7 @@ where
     let credential = bearer(headers);
     blocking(move || {
         let caller = app.caller(credential)?;
+        app.reach(&caller, project)?;
         let mut store = app.projects.open(project)?;
         operation(store.as_mut(), &caller)
     })
@@ -395,24 +498,159 @@ fn no_account() -> Failure {
     Refusal::new(Problem::NotAllowed, "this caller has no account").into()
 }
 
-// --- Projects ----------------------------------------------------------------
+// --- Organisations and projects ----------------------------------------------
 
-/// A new project.
-#[derive(Debug, Serialize, Deserialize)]
-pub struct Created {
-    /// The project's number.
-    pub id: u64,
-}
-
-async fn create_project(State(app): State<App>, headers: HeaderMap) -> Response {
+/// The organisations the caller belongs to.
+async fn organisations(State(app): State<App>, headers: HeaderMap) -> Response {
     let credential = bearer(&headers);
     blocking(move || {
-        app.caller(credential)?;
-        Ok(Created {
-            id: app.projects.create()?,
-        })
+        let caller = app.caller(credential)?;
+        let Some((person, _)) = caller.person() else {
+            return Err(no_account());
+        };
+        let memberships: Vec<organisation::Membership> = app
+            .organisations
+            .of(&person.email)?
+            .iter()
+            .map(|(found, role)| organisation::Membership {
+                organisation: found.into(),
+                role: (*role).into(),
+            })
+            .collect();
+        Ok(memberships)
     })
     .await
+}
+
+/// Creates an organisation. Whoever creates it is its first owner.
+async fn create_organisation(
+    State(app): State<App>,
+    headers: HeaderMap,
+    body: Body<organisation::NewOrganisation>,
+) -> Response {
+    let credential = bearer(&headers);
+    let body = body!(body);
+    blocking(move || {
+        let person = match app.caller(credential)? {
+            Caller::Session(person) => person,
+            Caller::Token(_) => return Err(needs_session("create an organisation").into()),
+            Caller::Trusted => return Err(no_account()),
+        };
+        let name = named(&body.name, "the organisation")?;
+        let created = app.organisations.create(name, &person.email)?;
+        Ok(organisation::Organisation::from(&created))
+    })
+    .await
+}
+
+/// The members of an organisation, for its members.
+async fn members(State(app): State<App>, headers: HeaderMap, path: InPath<u64>) -> Response {
+    let (credential, id) = (bearer(&headers), path!(path));
+    blocking(move || {
+        let caller = app.caller(credential)?;
+        app.role(&caller, id)?;
+        Ok(each::<_, organisation::Member>(
+            &app.organisations.members(id)?,
+        ))
+    })
+    .await
+}
+
+/// Makes someone a member, by their email address. They need no account
+/// yet: they are a member once they sign in with that address. Answers
+/// with the members.
+async fn invite(
+    State(app): State<App>,
+    headers: HeaderMap,
+    path: InPath<u64>,
+    body: Body<organisation::ByEmail>,
+) -> Response {
+    let (credential, id, body) = (bearer(&headers), path!(path), body!(body));
+    blocking(move || {
+        let caller = app.caller(credential)?;
+        app.managing(&caller, id, "invite someone")?;
+        let email = email_address(&body.email).ok_or_else(not_an_address)?;
+        app.organisations.invite(id, &email)?;
+        Ok(each::<_, organisation::Member>(
+            &app.organisations.members(id)?,
+        ))
+    })
+    .await
+}
+
+/// Removes a member, or an invitation. The only owner cannot be removed.
+/// Answers with the members.
+async fn remove_member(
+    State(app): State<App>,
+    headers: HeaderMap,
+    path: InPath<u64>,
+    body: Body<organisation::ByEmail>,
+) -> Response {
+    let (credential, id, body) = (bearer(&headers), path!(path), body!(body));
+    blocking(move || {
+        let caller = app.caller(credential)?;
+        app.managing(&caller, id, "remove someone")?;
+        let email = email_address(&body.email).ok_or_else(not_an_address)?;
+        match app.organisations.remove(id, &email)? {
+            // Asking twice is not an error: they are not a member, as wanted.
+            Removal::Removed | Removal::NotAMember => {}
+            Removal::LastOwner => {
+                return Err(Refusal::new(
+                    Problem::LastOwner,
+                    "an organisation keeps at least one owner; this is the only one",
+                )
+                .into());
+            }
+        }
+        Ok(each::<_, organisation::Member>(
+            &app.organisations.members(id)?,
+        ))
+    })
+    .await
+}
+
+/// The projects of an organisation, for its members.
+async fn projects(State(app): State<App>, headers: HeaderMap, path: InPath<u64>) -> Response {
+    let (credential, id) = (bearer(&headers), path!(path));
+    blocking(move || {
+        let caller = app.caller(credential)?;
+        app.role(&caller, id)?;
+        Ok(each::<_, organisation::Project>(
+            &app.projects.in_organisation(id)?,
+        ))
+    })
+    .await
+}
+
+/// Creates a project in an organisation. Any member can, with a session or
+/// a token.
+async fn create_project(
+    State(app): State<App>,
+    headers: HeaderMap,
+    path: InPath<u64>,
+    body: Body<organisation::NewProject>,
+) -> Response {
+    let (credential, id, body) = (bearer(&headers), path!(path), body!(body));
+    blocking(move || {
+        let caller = app.caller(credential)?;
+        app.role(&caller, id)?;
+        let name = named(&body.name, "the project")?;
+        Ok(organisation::Project::from(&app.projects.create(id, name)?))
+    })
+    .await
+}
+
+/// A name, trimmed. Refused when nothing is left.
+fn named<'a>(given: &'a str, what: &str) -> Result<&'a str, Failure> {
+    let name = given.trim();
+    if name.is_empty() {
+        return Err(Failure::Unreadable(format!("give {what} a name")));
+    }
+    Ok(name)
+}
+
+fn not_an_address() -> Failure {
+    Failure::Unreadable("this is not an email address".to_owned())
 }
 
 // --- Signals and decisions ---------------------------------------------------

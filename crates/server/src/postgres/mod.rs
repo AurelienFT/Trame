@@ -16,6 +16,7 @@
 
 mod accounts;
 mod intents;
+mod organisations;
 mod proofs;
 mod work;
 
@@ -33,6 +34,7 @@ use trame_core::{
 const MIGRATIONS: &[&str] = &[
     include_str!("schema/0001_init.sql"),
     include_str!("schema/0002_accounts.sql"),
+    include_str!("schema/0003_organisations.sql"),
 ];
 
 /// Taken while migrating, so two servers starting together do not both
@@ -106,7 +108,9 @@ impl Database {
         tx.commit().map_err(backend)
     }
 
-    /// Adds an empty project and returns its identifier.
+    /// Adds an empty project that belongs to no organisation, and returns
+    /// its identifier. Nobody reaches such a project through the API: this
+    /// is for code that holds the database itself.
     pub fn create_project(&self) -> Result<ProjectId, StoreError> {
         let mut client = self.connect()?;
         let row = client

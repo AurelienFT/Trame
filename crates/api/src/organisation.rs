@@ -1,0 +1,80 @@
+//! Organisations, their members and their projects.
+//!
+//! A project belongs to one organisation. Whoever is a member of the
+//! organisation can read and change its projects; nobody else can tell
+//! that they exist.
+
+use serde::{Deserialize, Serialize};
+
+/// What a member may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// Everything a member can, and inviting and removing people.
+    Owner,
+    /// Everything in the organisation's projects.
+    Member,
+}
+
+/// Creates an organisation. Whoever creates it is its first owner.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewOrganisation {
+    /// Its name.
+    pub name: String,
+}
+
+/// An organisation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Organisation {
+    /// Its number.
+    pub id: u64,
+    /// Its name.
+    pub name: String,
+}
+
+/// An organisation the caller belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Membership {
+    /// The organisation.
+    pub organisation: Organisation,
+    /// What the caller may do in it.
+    pub role: Role,
+}
+
+/// Someone in an organisation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Member {
+    /// Their email address.
+    pub email: String,
+    /// What they may do.
+    pub role: Role,
+    /// The name of their account. Absent while they have never signed in:
+    /// they were invited and have not come yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// Names a person by their email address, to invite or remove them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ByEmail {
+    /// The address.
+    pub email: String,
+}
+
+/// Creates a project in an organisation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewProject {
+    /// Its name.
+    pub name: String,
+}
+
+/// A project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Project {
+    /// Its number.
+    pub id: u64,
+    /// Its name.
+    pub name: String,
+    /// The organisation it belongs to.
+    pub organisation: u64,
+}
