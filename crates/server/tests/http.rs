@@ -39,7 +39,8 @@ impl OverHttp {
     fn new(server: &str) -> Result<Self, StoreError> {
         Ok(Self {
             server: server.to_owned(),
-            project: HttpStore::create_project(server, ANY_CREDENTIAL)?,
+            // A caller that is believed needs no organisation of its own.
+            project: HttpStore::create_project(server, ANY_CREDENTIAL, 1, "suite")?,
         })
     }
 
@@ -89,6 +90,13 @@ fn the_store_suite_passes_over_http_with_postgres_behind() -> TestResult {
     let outcome = (|| -> Result<usize, Box<dyn std::error::Error>> {
         let database = Database::at(&format!("{base}/{name}"))?;
         database.migrate()?;
+        // The suite's projects go in organisation 1, which Postgres wants
+        // to exist.
+        trame_server::organisations::Organisations::create(
+            &database,
+            "suite",
+            "suite@example.org",
+        )?;
         let server = serve(Arc::new(database))?;
         Ok(suite::run(|| OverHttp::new(&server))?)
     })();
@@ -276,7 +284,7 @@ fn a_refused_write_gets_the_rule_and_its_sentence() -> TestResult {
 fn what_went_wrong_inside_the_server_is_not_told_to_the_caller() -> TestResult {
     let server = serve(Arc::new(Down))?;
     for (method, url) in [
-        ("POST", format!("{server}/v1/projects")),
+        ("GET", format!("{server}/v1/organisations/1/projects")),
         ("GET", format!("{server}/v1/projects/1/signals")),
     ] {
         let (status, body) = raw(method, &url, None)?;

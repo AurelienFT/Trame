@@ -96,6 +96,7 @@ fn every_kind_of_missing_object_comes_back_as_not_found() -> TestResult {
     for what in [
         "criterion",
         "intent",
+        "organisation",
         "plan",
         "project",
         "proof",

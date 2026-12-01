@@ -224,13 +224,32 @@ The server keeps the SHA-256 digest of each secret, never the secret. A
 sign-in code lasts 15 minutes and works once; a session lasts 30 days; a
 token lasts until it is revoked.
 
-Left open by 6a, to settle in pull request 7 with organisations:
+Left open by 6a:
 
 - A person is recorded in facts by a name, which starts as what stands
   before the `@` of their address. Two accounts can have the same name, and
   the facts do not say which account wrote them. Proposed: tie the actor to
-  the account, inside an organisation.
-- Any signed-in caller can reach any project.
+  the account. It changes what a fact stores, so it gets a pull request of
+  its own.
+
+## Pull request 7, as built
+
+- A project belongs to one organisation. Its members reach the project;
+  to anyone else it answers exactly as a project that does not exist.
+- **A member is an email address.** Signing in with an address is what
+  proves it is yours, so inviting someone is adding their address. They
+  are a member from then on, with or without an account, and nothing has
+  to happen when they first sign in. No invitation email is sent yet.
+- Two roles. A member does everything in the projects, including creating
+  one. An owner also invites and removes. Whoever creates an organisation
+  is its first owner; the only owner cannot be removed.
+- Creating an organisation, inviting and removing need a session. A token
+  is refused: an agent does not decide who gets in.
+- Nothing is created for a person when they first sign in. They create an
+  organisation, or are invited into one.
+
+Not built: sending the invitation, making a second owner, renaming or
+deleting an organisation or a project, moving a project.
 
 ## Questions, answered
 

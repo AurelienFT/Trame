@@ -1,0 +1,219 @@
+//! Organisations, members and the projects of an organisation in Postgres.
+
+use postgres::Row;
+use trame_core::StoreError;
+
+use super::{Database, backend, from_db, get, to_db};
+use crate::organisations::{Member, Organisation, Organisations, ProjectInfo, Removal, Role};
+
+fn role_code(role: Role) -> &'static str {
+    match role {
+        Role::Owner => "owner",
+        Role::Member => "member",
+    }
+}
+
+fn role_at(row: &Row, index: usize) -> Result<Role, StoreError> {
+    match get::<String>(row, index)?.as_str() {
+        "owner" => Ok(Role::Owner),
+        "member" => Ok(Role::Member),
+        other => Err(StoreError::Corrupt(format!("unknown role `{other}`"))),
+    }
+}
+
+fn project_at(row: &Row) -> Result<ProjectInfo, StoreError> {
+    Ok(ProjectInfo {
+        id: from_db(get(row, 0)?)?,
+        name: get(row, 1)?,
+        organisation: from_db(get(row, 2)?)?,
+    })
+}
+
+impl Organisations for Database {
+    fn create(&self, name: &str, owner: &str) -> Result<Organisation, StoreError> {
+        let mut client = self.connect()?;
+        let mut tx = client.transaction().map_err(backend)?;
+        let row = tx
+            .query_one(
+                "INSERT INTO organisations (name) VALUES ($1) RETURNING id, name",
+                &[&name],
+            )
+            .map_err(backend)?;
+        let id: i64 = get(&row, 0)?;
+        tx.execute(
+            "INSERT INTO memberships (organisation, email, role) VALUES ($1, $2, 'owner')",
+            &[&id, &owner],
+        )
+        .map_err(backend)?;
+        tx.commit().map_err(backend)?;
+        Ok(Organisation {
+            id: from_db(id)?,
+            name: get(&row, 1)?,
+        })
+    }
+
+    fn of(&self, email: &str) -> Result<Vec<(Organisation, Role)>, StoreError> {
+        self.connect()?
+            .query(
+                "SELECT o.id, o.name, m.role
+                 FROM memberships m JOIN organisations o ON o.id = m.organisation
+                 WHERE m.email = $1 ORDER BY o.id",
+                &[&email],
+            )
+            .map_err(backend)?
+            .iter()
+            .map(|row| {
+                let organisation = Organisation {
+                    id: from_db(get(row, 0)?)?,
+                    name: get(row, 1)?,
+                };
+                Ok((organisation, role_at(row, 2)?))
+            })
+            .collect()
+    }
+
+    fn role(&self, organisation: u64, email: &str) -> Result<Option<Role>, StoreError> {
+        self.connect()?
+            .query_opt(
+                "SELECT role FROM memberships WHERE organisation = $1 AND email = $2",
+                &[&to_db(organisation)?, &email],
+            )
+            .map_err(backend)?
+            .map(|row| role_at(&row, 0))
+            .transpose()
+    }
+
+    fn members(&self, organisation: u64) -> Result<Vec<Member>, StoreError> {
+        self.connect()?
+            .query(
+                "SELECT m.email, m.role, u.name
+                 FROM memberships m LEFT JOIN users u ON u.email = m.email
+                 WHERE m.organisation = $1
+                 ORDER BY (m.role = 'owner') DESC, m.email",
+                &[&to_db(organisation)?],
+            )
+            .map_err(backend)?
+            .iter()
+            .map(|row| {
+                Ok(Member {
+                    email: get(row, 0)?,
+                    role: role_at(row, 1)?,
+                    name: get(row, 2)?,
+                })
+            })
+            .collect()
+    }
+
+    fn invite(&self, organisation: u64, email: &str) -> Result<(), StoreError> {
+        self.connect()?
+            .execute(
+                "INSERT INTO memberships (organisation, email, role) VALUES ($1, $2, $3)
+                 ON CONFLICT (organisation, email) DO NOTHING",
+                &[&to_db(organisation)?, &email, &role_code(Role::Member)],
+            )
+            .map(drop)
+            .map_err(backend)
+    }
+
+    fn remove(&self, organisation: u64, email: &str) -> Result<Removal, StoreError> {
+        let organisation = to_db(organisation)?;
+        let mut client = self.connect()?;
+        let mut tx = client.transaction().map_err(backend)?;
+        // Two owners removing each other at the same moment take turns
+        // here, so one of them finds they are the last.
+        tx.execute(
+            "SELECT 1 FROM organisations WHERE id = $1 FOR UPDATE",
+            &[&organisation],
+        )
+        .map_err(backend)?;
+        let found = tx
+            .query_opt(
+                "SELECT role FROM memberships WHERE organisation = $1 AND email = $2",
+                &[&organisation, &email],
+            )
+            .map_err(backend)?;
+        let Some(found) = found else {
+            return Ok(Removal::NotAMember);
+        };
+        if role_at(&found, 0)? == Role::Owner {
+            let owners: i64 = get(
+                &tx.query_one(
+                    "SELECT COUNT(*) FROM memberships
+                     WHERE organisation = $1 AND role = 'owner'",
+                    &[&organisation],
+                )
+                .map_err(backend)?,
+                0,
+            )?;
+            if owners <= 1 {
+                return Ok(Removal::LastOwner);
+            }
+        }
+        tx.execute(
+            "DELETE FROM memberships WHERE organisation = $1 AND email = $2",
+            &[&organisation, &email],
+        )
+        .map_err(backend)?;
+        tx.commit().map_err(backend)?;
+        Ok(Removal::Removed)
+    }
+}
+
+impl Database {
+    /// Adds an empty project to an organisation.
+    pub fn create_project_in(
+        &self,
+        organisation: u64,
+        name: &str,
+    ) -> Result<ProjectInfo, StoreError> {
+        let organisation = to_db(organisation)?;
+        let mut client = self.connect()?;
+        let known = client
+            .query_opt(
+                "SELECT 1 FROM organisations WHERE id = $1",
+                &[&organisation],
+            )
+            .map_err(backend)?;
+        if known.is_none() {
+            return Err(StoreError::NotFound {
+                what: "organisation",
+                id: from_db(organisation)?,
+            });
+        }
+        let row = client
+            .query_one(
+                "INSERT INTO projects (organisation, name) VALUES ($1, $2)
+                 RETURNING id, name, organisation",
+                &[&organisation, &name],
+            )
+            .map_err(backend)?;
+        project_at(&row)
+    }
+
+    /// The projects of an organisation, oldest first.
+    pub fn projects_in(&self, organisation: u64) -> Result<Vec<ProjectInfo>, StoreError> {
+        self.connect()?
+            .query(
+                "SELECT id, name, organisation FROM projects
+                 WHERE organisation = $1 ORDER BY id",
+                &[&to_db(organisation)?],
+            )
+            .map_err(backend)?
+            .iter()
+            .map(project_at)
+            .collect()
+    }
+
+    /// The project, if it exists and belongs to an organisation.
+    pub fn find_project(&self, project: u64) -> Result<Option<ProjectInfo>, StoreError> {
+        self.connect()?
+            .query_opt(
+                "SELECT id, name, organisation FROM projects
+                 WHERE id = $1 AND organisation IS NOT NULL",
+                &[&to_db(project)?],
+            )
+            .map_err(backend)?
+            .map(|row| project_at(&row))
+            .transpose()
+    }
+}

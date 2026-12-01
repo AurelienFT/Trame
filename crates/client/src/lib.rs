@@ -61,19 +61,26 @@ impl HttpStore {
         self
     }
 
-    /// Asks the server at `server` for a new, empty project and returns its
-    /// number. `secret` is the caller's token or session.
-    pub fn create_project(server: &str, secret: &str) -> Result<u64, StoreError> {
-        #[derive(serde::Deserialize)]
-        struct Created {
-            id: u64,
-        }
-        let url = format!("{}/v1/projects", server.trim_end_matches('/'));
+    /// Asks the server at `server` for a new, empty project named `name`
+    /// in an organisation the caller is a member of, and returns the
+    /// project's number. `secret` is the caller's token or session.
+    pub fn create_project(
+        server: &str,
+        secret: &str,
+        organisation: u64,
+        name: &str,
+    ) -> Result<u64, StoreError> {
+        let url = format!(
+            "{}/v1/organisations/{organisation}/projects",
+            server.trim_end_matches('/')
+        );
         let response = agent(DEFAULT_TIMEOUT)
             .post(&url)
             .header("authorization", bearer(secret))
-            .send_empty();
-        Ok(answer::<Created>(response)?.id)
+            .send_json(trame_api::organisation::NewProject {
+                name: name.to_owned(),
+            });
+        Ok(answer::<trame_api::organisation::Project>(response)?.id)
     }
 
     fn get<W: DeserializeOwned>(&self, path: &str) -> Result<W, StoreError> {

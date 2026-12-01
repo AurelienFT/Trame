@@ -27,7 +27,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 const URL_VARIABLE: &str = "TRAME_TEST_POSTGRES_URL";
 
 /// How many schema scripts this build applies to an empty database.
-const SCHEMA_VERSIONS: i64 = 2;
+const SCHEMA_VERSIONS: i64 = 3;
 
 /// A database of its own, dropped at the end of the test.
 struct TestDb {
@@ -315,13 +315,15 @@ fn facts_cannot_be_updated_deleted_or_truncated() -> TestResult {
         ("proof_evidence", "detail"),
         ("proof_paths", "path"),
     ];
-    // Every table that holds project data is in the list. Accounts and
-    // credentials are not facts: a session ends, a token is revoked.
+    // Every table that holds project data is in the list. Accounts,
+    // credentials and organisations are not facts: a session ends, a
+    // member is removed.
     let in_schema: i64 = raw
         .query_one(
             "SELECT COUNT(*) FROM information_schema.tables
              WHERE table_schema = 'public' AND table_name NOT IN
-                 ('schema_migrations', 'users', 'sign_in_codes', 'credentials')",
+                 ('schema_migrations', 'users', 'sign_in_codes', 'credentials',
+                  'organisations', 'memberships')",
             &[],
         )?
         .try_get(0)?;
@@ -616,7 +618,17 @@ fn a_database_at_the_first_version_is_brought_up_with_its_data() -> TestResult {
         .query_one("SELECT COUNT(*) FROM schema_migrations", &[])?
         .try_get(0)?;
     assert_eq!(applied, SCHEMA_VERSIONS);
-    db.raw()?
-        .batch_execute("SELECT 1 FROM users, sign_in_codes, credentials")?;
+    db.raw()?.batch_execute(
+        "SELECT 1 FROM users, sign_in_codes, credentials, organisations, memberships",
+    )?;
+    // The project made before organisations existed belongs to none.
+    let orphans: i64 = db
+        .raw()?
+        .query_one(
+            "SELECT COUNT(*) FROM projects WHERE organisation IS NULL",
+            &[],
+        )?
+        .try_get(0)?;
+    assert_eq!(orphans, 1);
     Ok(())
 }

@@ -10,107 +10,15 @@ mod common;
 
 use std::sync::Arc;
 
-use serde_json::{Value, json};
+use serde_json::json;
 use trame_client::HttpStore;
 use trame_core::{
     Actor, Approval, CommitSha, Evidence, IntentKind, Level, ProofProposal, Store, StoreError,
     Verdict,
 };
 use trame_server::accounts::{Accounts, Caller, Digest};
-use trame_server::http::App;
-use trame_server::postgres::Database;
 
-use common::{InMemory, Outbox, SqliteProjects, TestResult, raw};
-
-type Failure = Box<dyn std::error::Error>;
-
-/// A running server and the codes it "sent".
-struct Server {
-    address: String,
-    outbox: Arc<Outbox>,
-}
-
-impl Server {
-    fn start() -> Result<Self, Failure> {
-        Self::with(Arc::new(InMemory::default()))
-    }
-
-    fn with(accounts: Arc<dyn Accounts>) -> Result<Self, Failure> {
-        let outbox = Arc::new(Outbox::default());
-        let address = common::serve(App {
-            projects: Arc::new(SqliteProjects::new()?),
-            accounts,
-            mailer: outbox.clone(),
-        })?;
-        Ok(Self { address, outbox })
-    }
-
-    fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.address)
-    }
-
-    /// Signs `email` in the way a person does and returns the session's
-    /// secret.
-    fn sign_in(&self, email: &str) -> Result<String, Failure> {
-        let body = json!({ "email": email }).to_string();
-        let (status, answer) = raw(None, "POST", &self.url("/v1/sign-in"), Some(&body))?;
-        if status != 200 {
-            return Err(format!("asking for a code answered {status}: {answer}").into());
-        }
-        // The code goes to the address as the server keeps it.
-        let code = self
-            .outbox
-            .last_code_for(&email.trim().to_lowercase())
-            .ok_or("no code was sent")?;
-        let (status, answer) = self.confirm(&code)?;
-        if status != 200 {
-            return Err(format!("the code was refused with {status}: {answer}").into());
-        }
-        text(&answer["secret"])
-    }
-
-    fn confirm(&self, code: &str) -> Result<(u16, Value), Failure> {
-        let body = json!({ "code": code }).to_string();
-        raw(None, "POST", &self.url("/v1/sign-in/confirm"), Some(&body))
-    }
-
-    /// Creates a token from a session and returns its secret.
-    fn token(&self, session: &str) -> Result<String, Failure> {
-        let (status, answer) = raw(
-            Some(session),
-            "POST",
-            &self.url("/v1/tokens"),
-            Some(r#"{"label":"work laptop"}"#),
-        )?;
-        if status != 200 {
-            return Err(format!("creating a token answered {status}: {answer}").into());
-        }
-        text(&answer["secret"])
-    }
-
-    fn me(&self, credential: &str) -> Result<(u16, Value), Failure> {
-        raw(Some(credential), "GET", &self.url("/v1/me"), None)
-    }
-
-    fn new_project(&self, credential: &str) -> Result<u64, StoreError> {
-        HttpStore::create_project(&self.address, credential)
-    }
-
-    fn store(&self, project: u64, credential: &str) -> HttpStore {
-        HttpStore::new(&self.address, project).signed_in(credential)
-    }
-}
-
-fn text(value: &Value) -> Result<String, Failure> {
-    Ok(value
-        .as_str()
-        .ok_or_else(|| format!("expected text, got {value}"))?
-        .to_owned())
-}
-
-fn code_of(answer: &Value) -> &Value {
-    &answer["error"]["code"]
-}
+use common::{Server, TestDb, TestResult, code_of, raw};
 
 // --- Signing in --------------------------------------------------------------
 
@@ -207,7 +115,9 @@ fn without_a_valid_credential_nothing_is_answered() -> TestResult {
         // A project that does not exist answers the same: a stranger does
         // not learn which projects there are.
         ("GET", "/v1/projects/999/signals".to_owned()),
-        ("POST", "/v1/projects".to_owned()),
+        ("GET", "/v1/organisations".to_owned()),
+        ("GET", "/v1/organisations/1/members".to_owned()),
+        ("GET", "/v1/organisations/1/projects".to_owned()),
         ("POST", format!("/v1/projects/{project}/runs/1/resume")),
         ("GET", "/v1/me".to_owned()),
         ("POST", "/v1/sign-out".to_owned()),
@@ -391,54 +301,11 @@ fn an_intent_is_approved_from_a_session_and_never_with_a_token() -> TestResult {
 
 // --- On Postgres -------------------------------------------------------------
 
-/// A database of its own, dropped at the end of the test.
-struct TestDb {
-    admin_url: String,
-    url: String,
-    name: String,
-}
-
-impl TestDb {
-    fn migrated(tag: &str) -> Result<Self, Failure> {
-        let admin_url = std::env::var("TRAME_TEST_POSTGRES_URL")
-            .map_err(|_| "set TRAME_TEST_POSTGRES_URL to run the Postgres tests")?;
-        let Some((server, _)) = admin_url.rsplit_once('/') else {
-            return Err("TRAME_TEST_POSTGRES_URL must end with a database name".into());
-        };
-        let name = format!("trame_test_accounts_{tag}_{}", std::process::id());
-        postgres::Client::connect(&admin_url, postgres::NoTls)?
-            .batch_execute(&format!("CREATE DATABASE {name}"))?;
-        let db = Self {
-            url: format!("{server}/{name}"),
-            admin_url,
-            name,
-        };
-        db.database()?.migrate()?;
-        Ok(db)
-    }
-
-    fn database(&self) -> Result<Database, StoreError> {
-        Database::at(&self.url)
-    }
-
-    fn raw(&self) -> Result<postgres::Client, postgres::Error> {
-        postgres::Client::connect(&self.url, postgres::NoTls)
-    }
-}
-
-impl Drop for TestDb {
-    fn drop(&mut self) {
-        if let Ok(mut admin) = postgres::Client::connect(&self.admin_url, postgres::NoTls) {
-            let _ = admin.batch_execute(&format!("DROP DATABASE {} WITH (FORCE)", self.name));
-        }
-    }
-}
-
 #[test]
 #[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
 fn the_same_journey_works_with_accounts_in_postgres_which_holds_no_secret() -> TestResult {
     let db = TestDb::migrated("journey")?;
-    let server = Server::with(Arc::new(db.database()?))?;
+    let server = Server::on(Arc::new(db.database()?))?;
 
     let session = server.sign_in("Ada@example.org")?;
     let code = server
@@ -462,7 +329,7 @@ fn the_same_journey_works_with_accounts_in_postgres_which_holds_no_secret() -> T
     assert_eq!(server.me(&session)?.1["signed_in_with"], "session");
     assert_eq!(server.me("trame_token_guess")?.0, 401);
 
-    let project = server.new_project(&token)?;
+    let project = server.new_project(&session)?;
     let signal = server
         .store(project, &token)
         .file_signal("s", &Actor::person("Grace")?)?;
@@ -493,7 +360,7 @@ fn the_same_journey_works_with_accounts_in_postgres_which_holds_no_secret() -> T
 #[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
 fn a_code_and_a_session_stop_working_when_they_are_too_old() -> TestResult {
     let db = TestDb::migrated("expiry")?;
-    let server = Server::with(Arc::new(db.database()?))?;
+    let server = Server::on(Arc::new(db.database()?))?;
     let mut raw_db = db.raw()?;
 
     // A code is good for a quarter of an hour, a session for thirty days.
@@ -540,7 +407,7 @@ fn a_code_and_a_session_stop_working_when_they_are_too_old() -> TestResult {
 fn no_credential_in_postgres_is_believed_on_its_word() -> TestResult {
     let db = TestDb::migrated("kinds")?;
     let database = db.database()?;
-    let server = Server::with(Arc::new(db.database()?))?;
+    let server = Server::on(Arc::new(db.database()?))?;
     let session = server.sign_in("ada@example.org")?;
     let token = server.token(&session)?;
 

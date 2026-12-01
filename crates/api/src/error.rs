@@ -131,6 +131,8 @@ pub enum Problem {
     NotAllowed,
     /// The sign-in code is unknown, already used or too old.
     SignInCodeRefused,
+    /// An organisation keeps at least one owner.
+    LastOwner,
     /// The request could not be read.
     BadRequest,
     /// The server failed. The details stay in its logs.
@@ -250,6 +252,7 @@ const ACTIONS: &[&str] = &["approve an intent"];
 const KINDS: &[&str] = &[
     "criterion",
     "intent",
+    "organisation",
     "plan",
     "project",
     "proof",
@@ -314,6 +317,7 @@ impl From<Refusal> for StoreError {
             | Problem::NeedsSession { .. }
             | Problem::NotAllowed
             | Problem::SignInCodeRefused
+            | Problem::LastOwner
             | Problem::BadRequest
             | Problem::Internal => return untyped(),
         };

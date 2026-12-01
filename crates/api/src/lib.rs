@@ -21,6 +21,7 @@ mod actor;
 mod decision;
 mod error;
 mod intent;
+pub mod organisation;
 mod plan;
 mod proof;
 pub mod request;
