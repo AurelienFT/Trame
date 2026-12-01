@@ -119,6 +119,18 @@ pub enum Problem {
         /// The number that was looked up.
         id: u64,
     },
+    /// The request came without a credential, or with one the server does
+    /// not accept: unknown, expired or revoked.
+    NotSignedIn,
+    /// Reserved to a person signed in themselves; a token is not enough.
+    NeedsSession {
+        /// What was attempted.
+        action: String,
+    },
+    /// This caller may not do this.
+    NotAllowed,
+    /// The sign-in code is unknown, already used or too old.
+    SignInCodeRefused,
     /// The request could not be read.
     BadRequest,
     /// The server failed. The details stay in its logs.
@@ -150,6 +162,14 @@ impl From<&StoreError> for Refusal {
 }
 
 impl Refusal {
+    /// A refusal that is not a rule of the domain, with its sentence.
+    pub fn new(error: Problem, message: impl Into<String>) -> Self {
+        Self {
+            error,
+            message: message.into(),
+        }
+    }
+
     /// A request that could not be read, with the reason.
     pub fn bad_request(reason: impl Into<String>) -> Self {
         Self {
@@ -290,7 +310,12 @@ impl From<Refusal> for StoreError {
                     None => untyped(),
                 };
             }
-            Problem::BadRequest | Problem::Internal => return untyped(),
+            Problem::NotSignedIn
+            | Problem::NeedsSession { .. }
+            | Problem::NotAllowed
+            | Problem::SignInCodeRefused
+            | Problem::BadRequest
+            | Problem::Internal => return untyped(),
         };
         StoreError::Rule(rule)
     }

@@ -17,6 +17,10 @@ path = "src/main.rs"
 [dependencies]
 # The HTTP framework. Already in the workspace's lock file through Dioxus.
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+# Random bytes from the operating system, for the secrets the server issues.
+getrandom = "0.4"
+# The digest under which a secret is kept, so that the database holds none.
+sha2 = "0.11"
 serde = { version = "1", features = ["derive"] }
 # The async runtime axum runs on. Store calls are synchronous and run on its
 # blocking threads.

@@ -46,16 +46,38 @@ the Postgres above:
 ```sh
 docker compose up -d postgres
 TRAME_DATABASE_URL=postgres://trame:trame@127.0.0.1:4003/postgres \
+TRAME_SIGN_IN_CODES=log \
     cargo run -p trame-server
 ```
 
-It creates its tables on first start and listens on http://127.0.0.1:4002
-(`TRAME_PORT` changes the port). It has no sign-in yet, so it listens on
-this machine only and that cannot be changed.
+It creates its tables on first start, brings an older database up to date,
+and listens on http://127.0.0.1:4002 (`TRAME_PORT` changes the port).
+
+The server cannot send email yet. `TRAME_SIGN_IN_CODES=log` makes it write
+each sign-in code to its log instead, and it refuses to start without it.
+That is for development only: whoever reads the log can sign in as anyone.
+For the same reason, and because there is no TLS and any signed-in caller
+can reach any project, it listens on this machine only and that cannot be
+changed.
+
+Sign in, then send the secret with every request:
 
 ```sh
-curl -X POST http://127.0.0.1:4002/v1/projects        # {"id":1}
-curl http://127.0.0.1:4002/v1/projects/1/signals      # []
+api=http://127.0.0.1:4002
+json='content-type: application/json'
+
+curl -X POST $api/v1/sign-in -H "$json" -d '{"email":"you@example.org"}'
+# The server's log now shows: sign-in code for you@example.org: trame_code_…
+curl -X POST $api/v1/sign-in/confirm -H "$json" -d '{"code":"trame_code_…"}'
+# {"secret":"trame_session_…","person":{"id":1,"name":"you",…}}
+
+session='authorization: Bearer trame_session_…'
+curl $api/v1/me -H "$session"
+curl -X POST $api/v1/projects -H "$session"                  # {"id":1}
+curl $api/v1/projects/1/signals -H "$session"                # []
+
+# A token, for what the `trame` binary will hold. It cannot approve an intent.
+curl -X POST $api/v1/tokens -H "$session" -H "$json" -d '{"label":"this laptop"}'
 ```
 
 ## After a change

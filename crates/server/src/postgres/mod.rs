@@ -14,6 +14,7 @@
 //! the domain types, so it has passed the same rules as a new one, and the
 //! schema refuses to change or remove a fact (decision 0003).
 
+mod accounts;
 mod intents;
 mod proofs;
 mod work;
@@ -29,7 +30,10 @@ use trame_core::{
 };
 
 /// The schema, one script per version. Version `n` is `MIGRATIONS[n - 1]`.
-const MIGRATIONS: &[&str] = &[include_str!("schema/0001_init.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("schema/0001_init.sql"),
+    include_str!("schema/0002_accounts.sql"),
+];
 
 /// Taken while migrating, so two servers starting together do not both
 /// apply the same script. Any number works, as long as it stays the same.

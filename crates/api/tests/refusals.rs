@@ -161,3 +161,33 @@ fn a_refusal_has_this_json_shape() -> TestResult {
     assert_eq!(serde_json::to_value(&refusal)?, expected);
     Ok(())
 }
+
+#[test]
+fn a_refusal_about_the_caller_keeps_its_sentence_and_its_code() -> TestResult {
+    let refusal = Refusal::new(
+        Problem::NeedsSession {
+            action: "approve an intent".into(),
+        },
+        "only a person signed in themselves can approve an intent",
+    );
+    let sent = serde_json::to_value(&refusal)?;
+    assert_eq!(
+        sent["error"],
+        serde_json::json!({ "code": "needs_session", "action": "approve an intent" })
+    );
+    assert_eq!(serde_json::from_value::<Refusal>(sent)?, refusal);
+
+    // The store's errors have no word for it: the client gets the sentence.
+    for problem in [
+        Problem::NotSignedIn,
+        Problem::NotAllowed,
+        Problem::SignInCodeRefused,
+    ] {
+        let error = StoreError::from(Refusal::new(problem, "sign in first"));
+        let StoreError::Backend(detail) = error else {
+            return Err("a refusal about the caller became a rule of the domain".into());
+        };
+        assert!(detail.to_string().contains("sign in first"));
+    }
+    Ok(())
+}
