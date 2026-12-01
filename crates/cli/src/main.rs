@@ -1,6 +1,9 @@
 //! The `trame` binary.
 
+mod account;
 mod claude_code;
+mod config;
+mod credentials;
 mod error;
 mod git;
 mod hook;
@@ -16,6 +19,7 @@ use trame_core::{IntentId, IntentKind};
 use error::CliError;
 use git::Git;
 use intent::Viewer;
+use project::Patience;
 
 /// Ship what you meant.
 #[derive(Debug, Parser)]
@@ -27,8 +31,47 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Set up Trame in the current git repository.
-    Init,
+    /// Set up Trame in the current git repository. With `--server`,
+    /// connect the repository to a project kept on that server.
+    Init {
+        /// The server's address. Without it the project is kept on this
+        /// machine only, which is how Trame itself is developed.
+        #[arg(long)]
+        server: Option<String>,
+        /// Connect to this existing project.
+        #[arg(long, requires = "server", conflicts_with = "new")]
+        project: Option<u64>,
+        /// Start a new project with this name and connect to it.
+        #[arg(long, requires = "server")]
+        new: Option<String>,
+        /// The organisation the new project goes in, if you are in several.
+        #[arg(long, requires = "new")]
+        organisation: Option<u64>,
+    },
+    /// Sign in to a server, once per machine.
+    Login {
+        /// The server's address. Defaults to the one this repository is
+        /// connected to.
+        #[arg(long)]
+        server: Option<String>,
+        /// Your email address. Asked for if not given.
+        #[arg(long)]
+        email: Option<String>,
+    },
+    /// End the sign-in kept on this machine.
+    Logout {
+        /// The server's address. Defaults to the one this repository is
+        /// connected to.
+        #[arg(long)]
+        server: Option<String>,
+    },
+    /// Say who you are signed in as.
+    Whoami {
+        /// The server's address. Defaults to the one this repository is
+        /// connected to.
+        #[arg(long)]
+        server: Option<String>,
+    },
     /// Run the MCP server on standard input and output, for an agent.
     Mcp,
     /// Connect this repository to Claude Code.
@@ -119,7 +162,7 @@ fn ask(summary: &str) -> bool {
 
 fn run_intent(command: IntentCommand) -> Result<ExitCode, CliError> {
     let cwd = current_dir()?;
-    let (root, mut store) = project::open(&cwd)?;
+    let (root, mut store) = project::open(&cwd, Patience::Command)?;
     let git = Git::new(&root);
     let out = match command {
         IntentCommand::Propose {
@@ -171,15 +214,16 @@ fn run_intent(command: IntentCommand) -> Result<ExitCode, CliError> {
 }
 
 /// Runs a hook. A hook must never get in the way of the session it is
-/// attached to: outside a Trame project it does nothing, and any failure is
-/// reported on standard error without failing.
+/// attached to: outside a Trame project it does nothing, it waits for the
+/// server a few seconds at most, and any failure is said without failing.
+/// Nothing is kept to be sent later (decision 0005).
 fn run_hook(command: HookCommand) {
     let outcome = (|| -> Result<Option<String>, CliError> {
         let start = match std::env::var_os("CLAUDE_PROJECT_DIR") {
             Some(dir) => std::path::PathBuf::from(dir),
             None => current_dir()?,
         };
-        let (root, mut store) = match project::open(&start) {
+        let (root, mut store) = match project::open(&start, Patience::Hook) {
             Ok(opened) => opened,
             Err(CliError::NotInitialised { .. } | CliError::NotInGitRepository { .. }) => {
                 return Ok(None);
@@ -201,8 +245,30 @@ fn run_hook(command: HookCommand) {
     match outcome {
         Ok(Some(context)) => println!("{context}"),
         Ok(None) => {}
-        Err(e) => eprintln!("trame: this session was not recorded: {e}"),
+        Err(e) => {
+            let notice = format!("Trame: this session is not recorded: {e}");
+            eprintln!("{notice}");
+            // What a starting session prints is added to its context: the
+            // agent is told too, so it does not count on Trame's tools.
+            if matches!(command, HookCommand::SessionStart) {
+                println!("{notice}");
+            }
+        }
     }
+}
+
+/// The server a command is about: the one named, or the one the current
+/// repository is connected to.
+fn server_named(given: Option<String>) -> Result<String, CliError> {
+    if let Some(server) = given {
+        return Ok(server);
+    }
+    let linked = project::find_root(&current_dir()?)
+        .ok()
+        .map(|root| config::link(&root))
+        .transpose()?
+        .flatten();
+    linked.map(|link| link.url).ok_or(CliError::NoServer)
 }
 
 fn current_dir() -> Result<std::path::PathBuf, CliError> {
@@ -214,12 +280,45 @@ fn current_dir() -> Result<std::path::PathBuf, CliError> {
 
 fn run(cli: Cli) -> Result<ExitCode, CliError> {
     match cli.command {
-        Command::Init => {
+        Command::Init { server: None, .. } => {
             print!("{}", project::init(&current_dir()?)?);
             Ok(ExitCode::SUCCESS)
         }
+        Command::Init {
+            server: Some(server),
+            project,
+            new,
+            organisation,
+        } => {
+            let choice = project::Choice {
+                project,
+                new,
+                organisation,
+            };
+            let (text, connected) = project::connect(&current_dir()?, &server, &choice)?;
+            print!("{text}");
+            Ok(if connected {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
+        }
+        Command::Login { server, email } => {
+            let server = server_named(server)?;
+            let stdin = std::io::stdin();
+            account::login(&server, email, &mut stdin.lock(), &mut std::io::stdout())?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Logout { server } => {
+            print!("{}", account::logout(&server_named(server)?)?);
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Whoami { server } => {
+            print!("{}", account::whoami(&server_named(server)?)?);
+            Ok(ExitCode::SUCCESS)
+        }
         Command::Mcp => {
-            let (root, mut store) = project::open(&current_dir()?)?;
+            let (root, mut store) = project::open(&current_dir()?, Patience::Command)?;
             let git = Git::new(&root);
             let stdin = std::io::stdin().lock();
             let stdout = std::io::stdout().lock();

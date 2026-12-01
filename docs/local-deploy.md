@@ -82,9 +82,27 @@ curl $api/v1/projects/1/signals -H "$session"                # []
 curl -X POST $api/v1/organisations/1/members -H "$session" -H "$json" \
     -d '{"email":"teammate@example.org"}'
 
-# A token, for what the `trame` binary will hold. It cannot approve an intent.
+# A token, as the `trame` binary holds one. It cannot approve an intent.
 curl -X POST $api/v1/tokens -H "$session" -H "$json" -d '{"label":"this laptop"}'
 ```
+
+### A repository connected to it
+
+With an organisation created as above:
+
+```sh
+cargo install --path crates/cli        # or use `cargo run -p trame-cli --`
+trame login --server http://127.0.0.1:4002   # type the code from the server's log
+cd some-repository
+trame init --server http://127.0.0.1:4002 --new "my project"
+trame claude-code install
+```
+
+`trame.toml` now names the server and the project; commit it. The token is
+in `~/.config/trame/credentials.toml`, never in the repository. From then
+on `trame intent …`, the MCP server and the session hooks write to the
+server. A repository without a `[server]` section keeps using its local
+database.
 
 ## After a change
 

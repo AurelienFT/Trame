@@ -14,6 +14,11 @@ workspace = true
 name = "trame-server"
 path = "src/main.rs"
 
+[features]
+# A server that keeps everything on this machine, for tests: see
+# `src/testing.rs`. Brings the SQLite backend in.
+testing = ["trame-core/sqlite"]
+
 [dependencies]
 # The HTTP framework. Already in the workspace's lock file through Dioxus.
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
@@ -33,6 +38,8 @@ postgres = "0.19"
 trame-core.workspace = true
 
 [dev-dependencies]
+# The in-memory server its own tests run against.
+trame-server = { path = ".", features = ["testing"] }
 # The tests reach the server the way the binary does.
 trame-client = { path = "../client" }
 # To send requests a well-behaved client never would.
