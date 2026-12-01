@@ -1,16 +1,20 @@
 //! Where a project's Trame files live, and `trame init`.
 //!
-//! This is the only place that knows the local layout. Commands get a
-//! `Store` from here and never touch SQLite or paths themselves, so the same
-//! commands can run against a hosted store (decision 0004).
+//! This is the only place that knows where a project is kept. Commands get
+//! a `Store` from here and never touch SQLite, paths or the network
+//! themselves, so the same commands run on the local database and on a
+//! project kept on a server (decisions 0004 and 0006).
 
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use trame_client::{HttpStore, Server};
 use trame_core::{SqliteStore, Store};
 
 use crate::error::CliError;
+use crate::{config, credentials};
 
 /// Directory for local state, at the repository root. Not committed.
 const STATE_DIR: &str = ".trame";
@@ -128,16 +132,184 @@ pub fn init(start: &Path) -> Result<InitReport, CliError> {
     })
 }
 
+/// How long a command waits for the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Patience {
+    /// A person is waiting for the answer.
+    Command,
+    /// A hook of an agent session: it must never hold the session up.
+    Hook,
+}
+
+impl Patience {
+    fn timeout(self) -> Duration {
+        match self {
+            Self::Command => Duration::from_secs(10),
+            Self::Hook => Duration::from_secs(3),
+        }
+    }
+}
+
 /// Opens the project that contains `start`. Returns the repository root and
 /// the store. Commands use the store through the `Store` trait only.
-pub fn open(start: &Path) -> Result<(PathBuf, Box<dyn Store>), CliError> {
+///
+/// This is where the backend is chosen. A repository connected to a server
+/// (`[server]` in `trame.toml`) uses the project kept there. Otherwise it
+/// uses the local database, which is how Trame itself is developed.
+pub fn open(start: &Path, patience: Patience) -> Result<(PathBuf, Box<dyn Store>), CliError> {
     let root = find_root(start)?;
+    if let Some(link) = config::link(&root)? {
+        let token = credentials::token_for(&link.url)?.ok_or_else(|| CliError::NotSignedIn {
+            server: credentials::address(&link.url),
+        })?;
+        let store =
+            HttpStore::with_timeout(&link.url, link.project, patience.timeout()).signed_in(&token);
+        return Ok((root, Box::new(store)));
+    }
     let database = root.join(STATE_DIR).join(DATABASE);
     if !database.is_file() {
         return Err(CliError::NotInitialised { root });
     }
     let store = SqliteStore::open(&database)?;
     Ok((root, Box::new(store)))
+}
+
+/// Which online project to connect a repository to.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Choice {
+    /// An existing project, by its number.
+    pub project: Option<u64>,
+    /// A new project, by its name.
+    pub new: Option<String>,
+    /// The organisation the new project goes in, when the person belongs
+    /// to several.
+    pub organisation: Option<u64>,
+}
+
+/// Connects the repository that contains `start` to a project on `server`.
+/// Returns what to tell the person, and whether the repository is now
+/// connected.
+pub fn connect(start: &Path, server: &str, choice: &Choice) -> Result<(String, bool), CliError> {
+    let root = find_root(start)?;
+    let address = credentials::address(server);
+    if let Some(link) = config::link(&root)? {
+        let same = credentials::address(&link.url) == address
+            && choice.new.is_none()
+            && choice.project.is_none_or(|wanted| wanted == link.project);
+        if same {
+            return Ok((
+                format!(
+                    "This repository is already connected to project {} of {address}. \
+                     Nothing changed.\n",
+                    link.project
+                ),
+                true,
+            ));
+        }
+        return Err(CliError::Connect(format!(
+            "this repository is already connected to project {} of {}. To connect it \
+             elsewhere, remove the [server] section of {} first.",
+            link.project,
+            link.url,
+            config::FILE
+        )));
+    }
+    let token = credentials::token_for(&address)?.ok_or_else(|| CliError::NotSignedIn {
+        server: address.clone(),
+    })?;
+    let remote = Server::at(&address);
+    let memberships = remote.organisations(&token)?;
+    if memberships.is_empty() {
+        return Err(CliError::Connect(format!(
+            "you are not in any organisation on {address} yet. Create one in the web app, \
+             or ask someone to invite you, then run this again."
+        )));
+    }
+
+    let project = if let Some(name) = &choice.new {
+        let organisation = match (choice.organisation, memberships.as_slice()) {
+            (Some(wanted), _) => wanted,
+            (None, [only]) => only.organisation.id,
+            (None, several) => {
+                let mut listed = String::new();
+                for membership in several {
+                    listed.push_str(&format!(
+                        "\n  {}  {}",
+                        membership.organisation.id, membership.organisation.name
+                    ));
+                }
+                return Err(CliError::Connect(format!(
+                    "you are in several organisations. Say which one the project goes in \
+                     with `--organisation <number>`:{listed}"
+                )));
+            }
+        };
+        remote.create_project(&token, organisation, name)?
+    } else {
+        let mut reachable = Vec::new();
+        for membership in &memberships {
+            for project in remote.projects(&token, membership.organisation.id)? {
+                reachable.push((membership.organisation.name.clone(), project));
+            }
+        }
+        match choice.project {
+            Some(wanted) => reachable
+                .into_iter()
+                .map(|(_, project)| project)
+                .find(|project| project.id == wanted)
+                .ok_or_else(|| {
+                    CliError::Connect(format!(
+                        "there is no project {wanted} that you can reach on {address}."
+                    ))
+                })?,
+            None => {
+                let mut text = String::new();
+                if reachable.is_empty() {
+                    text.push_str("There is no project yet in your organisations.\n");
+                } else {
+                    text.push_str("Projects you can reach:\n");
+                    for (organisation, project) in &reachable {
+                        text.push_str(&format!(
+                            "  {}  {} ({organisation})\n",
+                            project.id, project.name
+                        ));
+                    }
+                    text.push_str(&format!(
+                        "Connect to one with `trame init --server {address} --project <number>`.\n"
+                    ));
+                }
+                text.push_str(&format!(
+                    "Start a new one with `trame init --server {address} --new <name>`.\n"
+                ));
+                return Ok((text, false));
+            }
+        }
+    };
+
+    config::write_link(
+        &root,
+        CONFIG_TEMPLATE,
+        &config::Link {
+            url: address.clone(),
+            project: project.id,
+        },
+    )?;
+    let mut text = format!(
+        "This repository is connected to project {} \"{}\" of {address}.\n  \
+         updated  {}\nCommit {}: whoever clones the repository works on the same project, \
+         after their own `trame login`.\n",
+        project.id,
+        project.name,
+        config::FILE,
+        config::FILE
+    );
+    if root.join(STATE_DIR).join(DATABASE).is_file() {
+        text.push_str(&format!(
+            "What was recorded in {STATE_DIR}/ on this machine is not moved to the server, \
+             and is no longer used.\n"
+        ));
+    }
+    Ok((text, true))
 }
 
 /// Makes sure `.gitignore` ignores the state directory. Returns whether the
@@ -331,11 +503,11 @@ pub(crate) mod tests {
     fn open_gives_the_store_after_init_and_asks_for_init_before() -> TestResult {
         let repo = TempDir::repo()?;
         assert!(matches!(
-            open(repo.path()),
+            open(repo.path(), Patience::Command),
             Err(CliError::NotInitialised { .. })
         ));
         init(repo.path())?;
-        let (root, mut store) = open(&repo.path().join(".trame"))?;
+        let (root, mut store) = open(&repo.path().join(".trame"), Patience::Command)?;
         assert_eq!(root, repo.path());
         store.file_signal("s", &Actor::person("Ada")?)?;
         assert_eq!(store.signals()?.len(), 1);

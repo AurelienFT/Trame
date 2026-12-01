@@ -1,7 +1,8 @@
 //! The [`Store`] trait over HTTP.
 //!
 //! [`HttpStore`] is how the `trame` binary reaches a project kept on the
-//! server (decision 0006). It implements the same trait as the local SQLite
+//! server (decision 0006), and [`Server`] how it signs in and finds the
+//! projects a person can reach. It implements the same trait as the local SQLite
 //! store, so the CLI, the MCP server and the hooks work against it without
 //! change.
 //!
@@ -15,11 +16,12 @@
 //! [`HttpStore::signed_in`]. No TLS yet: the server only listens on the
 //! machine it runs on until it has it.
 
+use std::fmt;
 use std::time::Duration;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use trame_api::{InvalidData, Refusal, request};
+use trame_api::{InvalidData, Problem, Refusal, account, organisation, request};
 use trame_core::{
     Actor, CriterionId, Decision, Evidence, Intent, IntentId, IntentKind, Plan, PlanId, Proof,
     ProofId, ProofProposal, Run, RunId, Signal, StepDraft, StepId, Store, StoreError,
@@ -70,17 +72,9 @@ impl HttpStore {
         organisation: u64,
         name: &str,
     ) -> Result<u64, StoreError> {
-        let url = format!(
-            "{}/v1/organisations/{organisation}/projects",
-            server.trim_end_matches('/')
-        );
-        let response = agent(DEFAULT_TIMEOUT)
-            .post(&url)
-            .header("authorization", bearer(secret))
-            .send_json(trame_api::organisation::NewProject {
-                name: name.to_owned(),
-            });
-        Ok(answer::<trame_api::organisation::Project>(response)?.id)
+        Ok(Server::at(server)
+            .create_project(secret, organisation, name)?
+            .id)
     }
 
     fn get<W: DeserializeOwned>(&self, path: &str) -> Result<W, StoreError> {
@@ -125,29 +119,227 @@ fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::new_with_config(config)
 }
 
-/// Reads the server's answer: the expected data, or its refusal.
+/// Reads the server's answer for the store: the expected data, or the
+/// error the local store would have given.
 fn answer<W: DeserializeOwned>(
     response: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
 ) -> Result<W, StoreError> {
+    read(response).map_err(StoreError::from)
+}
+
+/// Reads the server's answer: the expected data, or why there is none.
+fn read<W: DeserializeOwned>(
+    response: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+) -> Result<W, Failure> {
     let mut response = response
-        .map_err(|e| unreachable_server(format!("the server could not be reached: {e}")))?;
+        .map_err(|e| Failure::Unreachable(format!("the server could not be reached: {e}")))?;
     let status = response.status();
     if status.is_success() {
         return response.body_mut().read_json::<W>().map_err(|e| {
-            StoreError::Corrupt(format!("the server's answer could not be read: {e}"))
+            Failure::Unreadable(format!("the server's answer could not be read: {e}"))
         });
     }
     match response.body_mut().read_json::<Refusal>() {
-        Ok(refusal) => Err(refusal.into()),
-        Err(_) => Err(unreachable_server(format!(
+        Ok(refusal) => Err(Failure::Refused(refusal)),
+        Err(_) => Err(Failure::Unreachable(format!(
             "the server answered {status} without saying why"
         ))),
     }
 }
 
-fn unreachable_server(detail: String) -> StoreError {
-    StoreError::Backend(detail.into())
+/// Why the server gave no answer to use.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    /// Nothing answered, or what answered is not a Trame server.
+    Unreachable(String),
+    /// The server refused, and said why.
+    Refused(Refusal),
+    /// The server answered something this version cannot read.
+    Unreadable(String),
 }
+
+impl Failure {
+    /// The failure behind a store error, when it came from the server and
+    /// is not a rule of the domain: the server could not be reached, or it
+    /// did not accept who is calling.
+    pub fn behind(error: &StoreError) -> Option<&Self> {
+        match error {
+            StoreError::Backend(source) => source.downcast_ref(),
+            _ => None,
+        }
+    }
+
+    /// Whether the server did not accept the credential, or got none.
+    pub fn is_not_signed_in(&self) -> bool {
+        matches!(self, Self::Refused(refusal) if refusal.error == Problem::NotSignedIn)
+    }
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unreachable(detail) | Self::Unreadable(detail) => write!(f, "{detail}"),
+            Self::Refused(refusal) => write!(f, "the server refused: {}", refusal.message),
+        }
+    }
+}
+
+impl std::error::Error for Failure {}
+
+impl From<Failure> for StoreError {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::Unreadable(detail) => Self::Corrupt(detail),
+            Failure::Refused(refusal) => match refusal.error {
+                // About the caller, not about the data: the store's errors
+                // have no word for it, so the failure travels as it is.
+                Problem::NotSignedIn
+                | Problem::NeedsSession { .. }
+                | Problem::NotAllowed
+                | Problem::SignInCodeRefused
+                | Problem::LastOwner => Self::Backend(Box::new(Failure::Refused(refusal))),
+                _ => refusal.into(),
+            },
+            unreachable @ Failure::Unreachable(_) => Self::Backend(Box::new(unreachable)),
+        }
+    }
+}
+
+/// A Trame server, for what is not about one project: signing in, and
+/// finding the projects a person can reach.
+pub struct Server {
+    agent: ureq::Agent,
+    /// `http://host:port`.
+    base: String,
+}
+
+impl Server {
+    /// Names the server at `address`, for example `http://127.0.0.1:4002`.
+    /// Nothing is contacted yet.
+    pub fn at(address: &str) -> Self {
+        Self {
+            agent: agent(DEFAULT_TIMEOUT),
+            base: address.trim_end_matches('/').to_owned(),
+        }
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base)
+    }
+
+    fn get<W: DeserializeOwned>(&self, secret: &str, path: &str) -> Result<W, Failure> {
+        read(
+            self.agent
+                .get(self.url(path))
+                .header("authorization", bearer(secret))
+                .call(),
+        )
+    }
+
+    fn post<W: DeserializeOwned>(
+        &self,
+        secret: Option<&str>,
+        path: &str,
+        body: impl Serialize,
+    ) -> Result<W, Failure> {
+        let mut request = self.agent.post(self.url(path));
+        if let Some(secret) = secret {
+            request = request.header("authorization", bearer(secret));
+        }
+        read(request.send_json(body))
+    }
+
+    /// Asks for a sign-in code to be sent to `email`.
+    pub fn start_sign_in(&self, email: &str) -> Result<(), Failure> {
+        let body = account::StartSignIn {
+            email: email.to_owned(),
+        };
+        self.post::<Nothing>(None, "/v1/sign-in", body).map(drop)
+    }
+
+    /// Exchanges the code that was sent for a session.
+    pub fn finish_sign_in(&self, code: &str) -> Result<account::SignedIn, Failure> {
+        let body = account::FinishSignIn {
+            code: code.to_owned(),
+        };
+        self.post(None, "/v1/sign-in/confirm", body)
+    }
+
+    /// Creates a token from a session. Returns the token's secret.
+    pub fn issue_token(&self, session: &str, label: &str) -> Result<String, Failure> {
+        let body = account::NewToken {
+            label: label.to_owned(),
+        };
+        let issued: account::IssuedToken = self.post(Some(session), "/v1/tokens", body)?;
+        Ok(issued.secret)
+    }
+
+    /// Makes `secret` useless from now on.
+    pub fn sign_out(&self, secret: &str) -> Result<(), Failure> {
+        read::<Nothing>(
+            self.agent
+                .post(self.url("/v1/sign-out"))
+                .header("authorization", bearer(secret))
+                .send_empty(),
+        )
+        .map(drop)
+    }
+
+    /// Who the server takes the holder of `secret` for.
+    pub fn me(&self, secret: &str) -> Result<account::Me, Failure> {
+        self.get(secret, "/v1/me")
+    }
+
+    /// The organisations the holder of `secret` belongs to.
+    pub fn organisations(&self, secret: &str) -> Result<Vec<organisation::Membership>, Failure> {
+        self.get(secret, "/v1/organisations")
+    }
+
+    /// Creates an organisation owned by the person of `session`.
+    pub fn create_organisation(
+        &self,
+        session: &str,
+        name: &str,
+    ) -> Result<organisation::Organisation, Failure> {
+        let body = organisation::NewOrganisation {
+            name: name.to_owned(),
+        };
+        self.post(Some(session), "/v1/organisations", body)
+    }
+
+    /// The projects of an organisation.
+    pub fn projects(
+        &self,
+        secret: &str,
+        organisation: u64,
+    ) -> Result<Vec<organisation::Project>, Failure> {
+        self.get(
+            secret,
+            &format!("/v1/organisations/{organisation}/projects"),
+        )
+    }
+
+    /// Adds an empty project to an organisation.
+    pub fn create_project(
+        &self,
+        secret: &str,
+        organisation: u64,
+        name: &str,
+    ) -> Result<organisation::Project, Failure> {
+        let body = organisation::NewProject {
+            name: name.to_owned(),
+        };
+        self.post(
+            Some(secret),
+            &format!("/v1/organisations/{organisation}/projects"),
+            body,
+        )
+    }
+}
+
+/// An answer with nothing in it.
+#[derive(serde::Deserialize)]
+struct Nothing {}
 
 /// Makes the domain object from what the server sent.
 fn received<W, D>(wire: W) -> Result<D, StoreError>

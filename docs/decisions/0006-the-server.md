@@ -251,6 +251,37 @@ Left open by 6a:
 Not built: sending the invitation, making a second owner, renaming or
 deleting an organisation or a project, moving a project.
 
+## Pull request 8, as built
+
+- **The backend is chosen in one place**, `project::open` in the CLI. A
+  repository whose `trame.toml` has a `[server]` section (address and
+  project number) uses that project; any other uses the local database, as
+  before. The commands, the MCP server and the hooks did not change.
+- **`trame login`** signs in in the terminal: the person types the code
+  they received by email. The binary exchanges it for a session, creates a
+  token with it, ends the session and keeps the token. This replaces
+  "`trame login` opens the browser" until the app has a page to confirm
+  on (pull request 9 or 10).
+- **The token is kept in a file of the person's**, readable by them only:
+  `~/.config/trame/credentials.toml`. **Not in the machine's keychain**, as
+  this record first said: that needs a dependency per operating system and
+  does not exist on a server without a desktop. To decide; the file is what
+  `gh`, `glab` and `cargo` fall back to. `TRAME_TOKEN` is read first, for
+  machines where nobody can sign in by hand.
+- **`trame init --server <address>`** connects the repository: it lists
+  the projects the person can reach, connects to one (`--project`) or
+  starts one (`--new`). Without `--server`, `trame init` still sets up the
+  local database: there is no hosted address to default to before pull
+  request 11.
+- **A hook waits three seconds at most** for each answer, never fails, and
+  says "this session is not recorded" with the reason, to the person and,
+  when a session starts, to the agent. Nothing is queued.
+
+Not built: creating an organisation from the terminal (a token cannot, and
+the app does not exist yet, so for now it is done with `curl`); approving
+from the terminal opening the approval page; moving what a local database
+holds to the server (pull request 12).
+
 ## Questions, answered
 
 Answered by Aurélien on 2026-11-30.

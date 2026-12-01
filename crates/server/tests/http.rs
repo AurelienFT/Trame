@@ -26,7 +26,7 @@ use common::{ANY_CREDENTIAL, Down, SqliteProjects, TestResult, trusting};
 fn serve(
     projects: Arc<dyn trame_server::http::Projects>,
 ) -> Result<String, Box<dyn std::error::Error>> {
-    common::serve(trusting(projects))
+    Ok(common::serve(trusting(projects))?)
 }
 
 /// One project on a running server, opened afresh by each reader.

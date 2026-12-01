@@ -11,3 +11,5 @@ pub mod accounts;
 pub mod http;
 pub mod organisations;
 pub mod postgres;
+#[cfg(feature = "testing")]
+pub mod testing;

@@ -37,6 +37,21 @@ pub enum CliError {
     },
     /// A git command failed.
     Git(String),
+    /// The repository is connected to a server the person has not signed
+    /// in to on this machine.
+    NotSignedIn {
+        /// The server's address.
+        server: String,
+    },
+    /// The command needs a server and none was named.
+    NoServer,
+    /// No place to keep a token: the machine does not say where the
+    /// person's files are.
+    NoHome,
+    /// The server gave no answer to use, outside a project.
+    Server(trame_client::Failure),
+    /// The repository could not be connected to an online project.
+    Connect(String),
     /// A configuration file exists but cannot be used as it is.
     InvalidConfig {
         /// The file.
@@ -56,7 +71,27 @@ impl fmt::Display for CliError {
                 start.display()
             ),
             Self::Io { path, source } => write!(f, "{}: {source}", path.display()),
-            Self::Store(e) => write!(f, "{e}"),
+            Self::Store(e) => match trame_client::Failure::behind(e) {
+                Some(failure) => write!(f, "{}", in_words(failure)),
+                None => write!(f, "{e}"),
+            },
+            Self::NotSignedIn { server } => write!(
+                f,
+                "this repository is connected to {server} and you are not signed in to it \
+                 on this machine. Run `trame login`."
+            ),
+            Self::NoServer => write!(
+                f,
+                "say which server with `--server <address>`: this repository is not \
+                 connected to one."
+            ),
+            Self::NoHome => write!(
+                f,
+                "there is nowhere to keep your sign-in on this machine. Set \
+                 TRAME_CONFIG_DIR to a directory of yours."
+            ),
+            Self::Server(failure) => write!(f, "{}", in_words(failure)),
+            Self::Connect(reason) => write!(f, "{reason}"),
             Self::NotInitialised { root } => write!(
                 f,
                 "Trame is not set up in {}. Run `trame init` first.",
@@ -81,6 +116,31 @@ impl fmt::Display for CliError {
     }
 }
 
+/// What the server said, with what the person can do about it.
+fn in_words(failure: &trame_client::Failure) -> String {
+    use trame_api::Problem;
+    use trame_client::Failure;
+    match failure {
+        Failure::Refused(refusal) => match &refusal.error {
+            Problem::NotSignedIn => "the server does not accept your sign-in: it was ended, or \
+                                     never made. Run `trame login`."
+                .to_owned(),
+            Problem::NeedsSession { action } => format!(
+                "only a person signed in themselves in the web app can {action}. It cannot \
+                 be done from a terminal."
+            ),
+            _ => refusal.message.clone(),
+        },
+        other => other.to_string(),
+    }
+}
+
+impl From<trame_client::Failure> for CliError {
+    fn from(failure: trame_client::Failure) -> Self {
+        Self::Server(failure)
+    }
+}
+
 impl std::error::Error for CliError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
@@ -89,7 +149,12 @@ impl std::error::Error for CliError {
             | Self::NoIdentity
             | Self::NeedsTerminal { .. }
             | Self::Git(_)
+            | Self::NotSignedIn { .. }
+            | Self::NoServer
+            | Self::NoHome
+            | Self::Connect(_)
             | Self::InvalidConfig { .. } => None,
+            Self::Server(failure) => Some(failure),
             Self::Io { source, .. } => Some(source),
             Self::Store(e) => Some(e),
         }
@@ -99,5 +164,48 @@ impl std::error::Error for CliError {
 impl From<StoreError> for CliError {
     fn from(e: StoreError) -> Self {
         Self::Store(e)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use trame_api::{Problem, Refusal};
+    use trame_client::Failure;
+
+    use super::*;
+
+    fn refused(problem: Problem) -> StoreError {
+        Failure::Refused(Refusal::new(problem, "the server's own sentence")).into()
+    }
+
+    #[test]
+    fn a_refused_sign_in_says_to_run_trame_login() {
+        let text = CliError::Store(refused(Problem::NotSignedIn)).to_string();
+        assert!(text.contains("Run `trame login`"), "{text}");
+    }
+
+    #[test]
+    fn what_needs_a_person_in_the_web_app_says_so() {
+        let problem = Problem::NeedsSession {
+            action: "approve an intent".into(),
+        };
+        let text = CliError::Store(refused(problem)).to_string();
+        assert!(
+            text.contains("in the web app can approve an intent"),
+            "{text}"
+        );
+        assert!(text.contains("cannot be done from a terminal"), "{text}");
+    }
+
+    #[test]
+    fn other_refusals_and_a_silent_server_keep_their_own_words() {
+        let text = CliError::Store(refused(Problem::NotAllowed)).to_string();
+        assert_eq!(text, "the server's own sentence");
+        let silent: StoreError =
+            Failure::Unreachable("the server could not be reached".into()).into();
+        assert_eq!(
+            CliError::Store(silent).to_string(),
+            "the server could not be reached"
+        );
     }
 }

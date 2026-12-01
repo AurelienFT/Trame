@@ -155,7 +155,9 @@ fn two_people_share_a_project_and_a_stranger_cannot_tell_it_exists(server: &Serv
     Ok(())
 }
 
-/// A removed member is out at once, with every credential they hold.
+/// A removed member is out from their next request on, with every
+/// credential they hold. A request already being served when they are
+/// removed still completes.
 fn a_removed_member_no_longer_reaches_the_projects(server: &Server) -> TestResult {
     let ada = server.sign_in("ada@example.org")?;
     let organisation = server.new_organisation(&ada, "Engines")?;
