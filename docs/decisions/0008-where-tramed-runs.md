@@ -26,8 +26,19 @@ them where people can reach them, without losing what they record.
 Changed on 2026-12-03: Aurélien took the domain `tramed.app`, and the
 project was renamed to match (decision 0009). Answer 3 no longer holds, and
 with a domain of its own the doubt below about a certificate for a
-provider's machine name goes away. Which name under `tramed.app` serves the
-app, and which the landing page, is not said yet.
+provider's machine name goes away.
+
+Said the same day: **one name for everything, as Linear does.** The landing
+page is at `tramed.app`, and a project is at
+`tramed.app/<organisation>/<project>`, by name. Not built yet. Today the
+app is the whole site and a project's address holds its number
+(`/projects/7`). It needs, in a pull request of its own:
+
+- a name for addresses on each organisation and each project, unique where
+  it must be, and what happens when one is renamed;
+- the landing page and the app served under one name, and what `/` shows
+  to someone signed in;
+- the words an address cannot use (`v1`, `assets`, the app's own pages).
 
 ## What follows from them
 

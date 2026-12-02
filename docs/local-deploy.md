@@ -150,6 +150,17 @@ tramed init --server http://127.0.0.1:4002 --new "my project"
 tramed claude-code install
 ```
 
+To start the project with what the repository already recorded on this
+machine (`.tramed/`), add `--import`:
+
+```sh
+tramed init --server http://127.0.0.1:4002 --new "my project" --import
+```
+
+Intents, criteria, plans, runs, proofs, decisions and signals keep their
+numbers, authors and dates. Approvals are not moved: approve again in the
+app.
+
 `tramed.toml` now names the server and the project; commit it. The token is
 in `~/.config/tramed/credentials.toml`, never in the repository. From then
 on `tramed intent …`, the MCP server and the session hooks write to the

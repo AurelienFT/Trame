@@ -208,7 +208,7 @@ fn Projects(person: Person, on_signed_out: EventHandler<()>) -> Element {
                 p { class: "home-trouble", role: "alert", "{found}" }
             },
             Some(Ok(found)) => {
-                let listed = groups(&found);
+                let listed = groups(&found, server::now());
                 rsx! {
                     if let Some(why) = nothing_to_open(&listed) {
                         p { class: "page-lead", "{why}" }
@@ -239,6 +239,9 @@ fn Projects(person: Person, on_signed_out: EventHandler<()>) -> Element {
                                             },
                                             class: "card home-project",
                                             span { class: "item-title", "{project.name}" }
+                                            if let Some(moved) = project.moved {
+                                                span { class: "tone-muted home-moved", "{moved}" }
+                                            }
                                         }
                                     }
                                 }

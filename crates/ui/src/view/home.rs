@@ -1,6 +1,7 @@
 //! The first page: which project to open.
 
 use tramed_api::organisation::{Member, Role};
+use tramed_core::Moment;
 
 use crate::data::server::Workspace;
 
@@ -11,6 +12,10 @@ pub struct Choice {
     pub id: u64,
     /// Its name.
     pub name: String,
+    /// Said under the name when the project was moved to the server from a
+    /// local database: its facts carry the authors and dates they had
+    /// there.
+    pub moved: Option<String>,
 }
 
 /// An organisation and the projects to choose from.
@@ -29,7 +34,7 @@ pub struct Group {
 /// The organisations the person belongs to, by name, each with its
 /// projects by name. An organisation without a project is kept: it is
 /// where a first project will go.
-pub fn groups(workspaces: &[Workspace]) -> Vec<Group> {
+pub fn groups(workspaces: &[Workspace], now: Moment) -> Vec<Group> {
     let mut groups: Vec<Group> = workspaces
         .iter()
         .map(|workspace| {
@@ -39,6 +44,13 @@ pub fn groups(workspaces: &[Workspace]) -> Vec<Group> {
                 .map(|project| Choice {
                     id: project.id,
                     name: project.name.clone(),
+                    moved: project.imported.as_ref().map(|import| {
+                        format!(
+                            "Moved from a local database by {}, {}",
+                            import.by,
+                            Moment::from_unix_seconds(import.at).ago(now)
+                        )
+                    }),
                 })
                 .collect();
             projects.sort_by_key(|project| (project.name.to_lowercase(), project.id));
@@ -147,10 +159,13 @@ mod tests {
 
     #[test]
     fn organisations_and_projects_are_listed_by_name() {
-        let listed = groups(&[
-            workspace(2, "zeta", Role::Member, &[(7, "web"), (3, "API")]),
-            workspace(1, "Alpha", Role::Owner, &[]),
-        ]);
+        let listed = groups(
+            &[
+                workspace(2, "zeta", Role::Member, &[(7, "web"), (3, "API")]),
+                workspace(1, "Alpha", Role::Owner, &[]),
+            ],
+            Moment::from_unix_seconds(0),
+        );
         let names: Vec<&str> = listed.iter().map(|g| g.organisation.as_str()).collect();
         assert_eq!(names, ["Alpha", "zeta"]);
         assert_eq!(listed[0].role, "You own it");
@@ -165,11 +180,30 @@ mod tests {
     }
 
     #[test]
+    fn a_project_moved_from_a_local_database_says_so() {
+        let mut moved = workspace(1, "Alpha", Role::Owner, &[(1, "engine"), (2, "web")]);
+        let day = 24 * 60 * 60;
+        moved.projects[0].imported = Some(tramed_api::organisation::Import {
+            by: "ada".to_owned(),
+            at: 10 * day,
+        });
+        let listed = groups(&[moved], Moment::from_unix_seconds(13 * day));
+        assert_eq!(
+            listed[0].projects[0].moved.as_deref(),
+            Some("Moved from a local database by ada, 3 days ago")
+        );
+        assert_eq!(listed[0].projects[1].moved, None);
+    }
+
+    #[test]
     fn an_empty_list_says_why_and_what_to_do() {
         let none = nothing_to_open(&[]).unwrap_or_default();
         assert!(none.contains("not in any organisation"), "{none}");
         assert!(none.contains("Create one below"), "{none}");
-        let empty = groups(&[workspace(1, "Alpha", Role::Owner, &[])]);
+        let empty = groups(
+            &[workspace(1, "Alpha", Role::Owner, &[])],
+            Moment::from_unix_seconds(0),
+        );
         let no_project = nothing_to_open(&empty).unwrap_or_default();
         assert!(no_project.contains("no project yet"), "{no_project}");
     }

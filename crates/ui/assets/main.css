@@ -1820,6 +1820,13 @@ a.home-project {
   text-decoration: none;
 }
 
+/* Under a project's name: where it comes from. */
+.home-moved {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+}
+
 a.home-project:hover {
   background: var(--surface-raised);
 }

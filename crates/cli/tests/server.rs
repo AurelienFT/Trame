@@ -720,3 +720,117 @@ fn a_hook_never_fails_a_session_when_nobody_signed_in_or_the_token_was_ended() -
     assert!(said.contains("Run `tramed login`"), "{said}");
     Ok(())
 }
+
+// --- Moving a local project to the server ------------------------------------
+
+#[test]
+fn a_project_started_on_this_machine_moves_to_the_server_with_its_history() -> TestResult {
+    let online = Online::start()?;
+    let (ada, session, organisation) = ada_signed_in(&online)?;
+    let server = online.address.as_str();
+
+    // Work recorded on this machine only, as Tramed itself was built.
+    assert!(ada.tramed(&["init"])?.status.success());
+    ada.tramed(&[
+        "intent",
+        "propose",
+        "--title",
+        "Local work",
+        "--reason",
+        "r",
+    ])?;
+    ada.tramed(&["intent", "criterion", "1", "It works"])?;
+    ada.tramed(&["intent", "propose", "--title", "Second", "--reason", "r"])?;
+    let database = ada.repo.path().join(".tramed/tramed.db");
+    let (local_intent, local_author) = {
+        let mut local = tramed_core::SqliteStore::open(&database)?;
+        // A person approved it here, at a terminal.
+        let approved = local.approve_intent(
+            tramed_core::IntentId::new(1),
+            &Actor::person("Ada Lovelace")?,
+        )?;
+        assert!(approved.is_approved());
+        (approved.clone(), approved.proposed_by().clone())
+    };
+
+    let out = ada.tramed(&["init", "--server", server, "--new", "engine", "--import"])?;
+    assert!(out.status.success(), "{}", stderr(&out));
+    let said = stdout(&out);
+    assert!(said.contains("connected to project 1 \"engine\""), "{said}");
+    assert!(said.contains("2 intents with 1 criteria"), "{said}");
+    assert!(
+        said.contains("Approvals are not moved. Approve again in the web app: intent 1."),
+        "{said}"
+    );
+    assert!(said.contains(".tramed/ is kept"), "{said}");
+    assert!(database.is_file());
+
+    // On the server: the same intents, by the authors they had here, and
+    // waiting for a person.
+    let mut moved = HttpStore::new(server, 1).signed_in(&session);
+    let intents = moved.intents()?;
+    assert_eq!(intents.len(), 2);
+    assert_eq!(intents[0].title(), "Local work");
+    assert_eq!(intents[0].criteria(), local_intent.criteria());
+    assert_eq!(intents[0].proposed_by(), &local_author);
+    assert!(!intents[0].is_approved());
+    assert!(
+        moved
+            .approve_intent(intents[0].id(), &Actor::person("ada")?)?
+            .is_approved()
+    );
+
+    // The project says where it comes from.
+    let listed = online.remote().projects(&session, organisation)?;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        listed[0].imported.as_ref().map(|import| import.by.as_str()),
+        Some("ada")
+    );
+
+    // From now on the binary works on the server's project.
+    let shown = stdout(&ada.tramed(&["intent", "list"])?);
+    assert!(shown.contains("Local work"), "{shown}");
+    ada.tramed(&["intent", "propose", "--title", "Third", "--reason", "r"])?;
+    assert_eq!(moved.intents()?.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn importing_needs_something_to_import_and_a_new_project() -> TestResult {
+    let online = Online::start()?;
+    let (ada, session, organisation) = ada_signed_in(&online)?;
+    let server = online.address.as_str();
+
+    // No local database: nothing is created on the server.
+    let out = ada.tramed(&["init", "--server", server, "--new", "engine", "--import"])?;
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).contains("there is nothing to import"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(online.remote().projects(&session, organisation)?.is_empty());
+    assert!(!ada.repo.path().join("tramed.toml").exists());
+
+    // Into an existing project: not offered.
+    let out = ada.tramed(&["init", "--server", server, "--project", "1", "--import"])?;
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+
+    // Without `--import`, a local database stays where it is, and the
+    // person is told how to move it instead.
+    assert!(ada.tramed(&["init"])?.status.success());
+    let out = ada.tramed(&["init", "--server", server, "--new", "engine"])?;
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stdout(&out).contains("--new <name> --import"),
+        "{}",
+        stdout(&out)
+    );
+    assert!(
+        online.remote().projects(&session, organisation)?[0]
+            .imported
+            .is_none()
+    );
+    Ok(())
+}
