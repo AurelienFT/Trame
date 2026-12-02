@@ -1,8 +1,8 @@
 //! A refusal crosses the network and comes back as the error the local
 //! store would have given.
 
-use trame_api::{Problem, Refusal};
-use trame_core::{CriterionId, Error, IntentId, Level, RunId, StepId, StoreError};
+use tramed_api::{Problem, Refusal};
+use tramed_core::{CriterionId, Error, IntentId, Level, RunId, StepId, StoreError};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -115,7 +115,7 @@ fn every_kind_of_missing_object_comes_back_as_not_found() -> TestResult {
 #[test]
 fn what_went_wrong_inside_the_server_is_not_sent() -> TestResult {
     let secrets = [
-        StoreError::Backend("password authentication failed for user trame".into()),
+        StoreError::Backend("password authentication failed for user tramed".into()),
         StoreError::Corrupt("row 12 of proofs".to_owned()),
         StoreError::SchemaTooNew {
             found: 9,

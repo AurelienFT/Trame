@@ -6,7 +6,7 @@
 
 ## Context
 
-State in Trame is derived from what exists; nobody moves a status by hand
+State in Tramed is derived from what exists; nobody moves a status by hand
 (CLAUDE.md). Decision 0001 chose SQLite and said facts would be append-only
 where state is derived. The store had to settle two concrete points.
 

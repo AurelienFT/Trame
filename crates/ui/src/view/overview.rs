@@ -1,6 +1,6 @@
 //! What the Overview screen shows.
 
-use trame_core::IntentId;
+use tramed_core::IntentId;
 
 use super::{
     Item, Target, Tone, count, distinct_names, duration, kind_label, lower_first,
@@ -404,7 +404,7 @@ pub fn draft_prompt(description: &str) -> Option<String> {
     let description = description.trim();
     (!description.is_empty()).then(|| {
         format!(
-            "Propose a Trame intent for this, with checkable criteria, and stop there. \
+            "Propose a Tramed intent for this, with checkable criteria, and stop there. \
              A person approves the intent before any work starts.\n\n{description}"
         )
     })
@@ -445,7 +445,7 @@ pub fn decisions(snapshot: &Snapshot, limit: usize) -> Vec<Item> {
 mod tests {
     use super::*;
     use crate::data::{Delivery, sample};
-    use trame_core::Error;
+    use tramed_core::Error;
 
     #[test]
     fn the_summary_counts_what_exists() -> Result<(), Error> {

@@ -40,8 +40,8 @@ pub struct StepDraft {
     pub depends_on: Vec<usize>,
 }
 
-impl From<&trame_core::Plan> for Plan {
-    fn from(plan: &trame_core::Plan) -> Self {
+impl From<&tramed_core::Plan> for Plan {
+    fn from(plan: &tramed_core::Plan) -> Self {
         Self {
             id: plan.id().get(),
             intent: plan.intent().get(),
@@ -59,7 +59,7 @@ impl From<&trame_core::Plan> for Plan {
     }
 }
 
-impl TryFrom<Plan> for trame_core::Plan {
+impl TryFrom<Plan> for tramed_core::Plan {
     type Error = InvalidData;
 
     /// A plan with a repeated step, a dependency on a step it does not have,
@@ -67,23 +67,23 @@ impl TryFrom<Plan> for trame_core::Plan {
     fn try_from(plan: Plan) -> Result<Self, InvalidData> {
         let mut steps = Vec::with_capacity(plan.steps.len());
         for step in plan.steps {
-            steps.push(trame_core::Step::new(
-                trame_core::StepId::new(step.id),
+            steps.push(tramed_core::Step::new(
+                tramed_core::StepId::new(step.id),
                 step.title,
-                step.depends_on.into_iter().map(trame_core::StepId::new),
+                step.depends_on.into_iter().map(tramed_core::StepId::new),
             )?);
         }
         Ok(Self::new(
-            trame_core::PlanId::new(plan.id),
-            trame_core::IntentId::new(plan.intent),
+            tramed_core::PlanId::new(plan.id),
+            tramed_core::IntentId::new(plan.intent),
             plan.author.try_into()?,
             steps,
         )?)
     }
 }
 
-impl From<&trame_core::StepDraft> for StepDraft {
-    fn from(draft: &trame_core::StepDraft) -> Self {
+impl From<&tramed_core::StepDraft> for StepDraft {
+    fn from(draft: &tramed_core::StepDraft) -> Self {
         Self {
             title: draft.title.clone(),
             depends_on: draft.depends_on.clone(),
@@ -91,7 +91,7 @@ impl From<&trame_core::StepDraft> for StepDraft {
     }
 }
 
-impl From<StepDraft> for trame_core::StepDraft {
+impl From<StepDraft> for tramed_core::StepDraft {
     /// A draft is checked when the plan is written, not before.
     fn from(draft: StepDraft) -> Self {
         Self {

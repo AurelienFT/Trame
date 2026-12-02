@@ -9,11 +9,11 @@
   how the app talks to it. Prepares pull requests 9 and 10 of decision 0006.
   Replaces one rule of `CLAUDE.md` and the part of decisions 0001 and 0002
   that relies on it.
-- Trame intent: 2
+- Tramed intent: 2
 
 ## Context
 
-The app reads one `Snapshot` (`trame_core::snapshot`). Today it is sample
+The app reads one `Snapshot` (`tramed_core::snapshot`). Today it is sample
 data. Pull request 9 of decision 0006 makes it real. Three things stand in
 the way.
 
@@ -76,13 +76,13 @@ at ("the files this proof depends on changed since").
 
 - A "Tested" proof names its test in a form CI can match, not in free
   text as today.
-- A step in the project's own CI runs `trame` with a token and reports,
+- A step in the project's own CI runs `tramed` with a token and reports,
   for the commit it ran on, which of those tests passed and failed. The
   server records a proof for each criterion they back: "Done · Tested" at
   that commit, or "Broken" with the failing test.
 - CI runs for every commit, whoever wrote it and with whatever tool. A
   developer without the binary is covered.
-- Trame does not run the tests. The project's CI does, as it already did.
+- Tramed does not run the tests. The project's CI does, as it already did.
 
 **A proof CI cannot play is the exception.** "Claimed", "Explained" and
 "Double-checked" need a person or an agent. So "Tested" is where a
@@ -148,7 +148,7 @@ every client shows the same state. The app refreshes it by polling
   sign-in route sets it. A script injected in the page cannot take the
   session away with it.
 - The bearer form stays for tokens, and for sessions outside a browser
-  (the `trame login` exchange, later the desktop and mobile builds).
+  (the `tramed login` exchange, later the desktop and mobile builds).
 - A write from a browser must carry a JSON body or a custom header, so
   that another site cannot make the browser send it.
 
@@ -191,16 +191,16 @@ brings them in, after the app works on a real project.
 
 - A browser asks for it: `"cookie": true` when it confirms its sign-in
   code. The answer then holds who signed in and no secret. Without it the
-  answer is unchanged, which is what `trame login` uses.
-- `trame_session`, `HttpOnly`, `SameSite=Strict`, `Path=/v1`, 30 days like
-  the session, and `Secure` unless `TRAME_COOKIES=plain-http`.
+  answer is unchanged, which is what `tramed login` uses.
+- `tramed_session`, `HttpOnly`, `SameSite=Strict`, `Path=/v1`, 30 days like
+  the session, and `Secure` unless `TRAMED_COOKIES=plain-http`.
 - A bearer credential wins when both are sent.
-- A write that rides on the cookie must be JSON or carry `x-trame-request`.
+- A write that rides on the cookie must be JSON or carry `x-tramed-request`.
   Otherwise it is refused before anything is looked up.
 - Signing out ends the session on the server and tells the browser to
   forget the cookie.
 - One address: the app's nginx passes `/v1/` to the server. The server is a
-  service of `compose.yaml`, with `TRAME_HOST=0.0.0.0` inside its container
+  service of `compose.yaml`, with `TRAMED_HOST=0.0.0.0` inside its container
   and its port published on the machine only.
 
 ## The app on a real project, as built

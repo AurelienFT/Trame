@@ -1,6 +1,6 @@
 //! The [`Store`] trait over HTTP.
 //!
-//! [`HttpStore`] is how the `trame` binary reaches a project kept on the
+//! [`HttpStore`] is how the `tramed` binary reaches a project kept on the
 //! server (decision 0006), and [`Server`] how it signs in and finds the
 //! projects a person can reach. It implements the same trait as the local SQLite
 //! store, so the CLI, the MCP server and the hooks work against it without
@@ -8,7 +8,7 @@
 //!
 //! What comes back is checked twice. The server already enforces every
 //! rule; what it sends is then replayed through the domain types here
-//! (`trame-api`), so this process never holds an object the rules would
+//! (`tramed-api`), so this process never holds an object the rules would
 //! refuse, whatever answered. A refusal comes back as the same
 //! [`StoreError`] the local store would have given.
 //!
@@ -21,8 +21,8 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use trame_api::{InvalidData, Problem, Refusal, account, organisation, request};
-use trame_core::{
+use tramed_api::{InvalidData, Problem, Refusal, account, organisation, request};
+use tramed_core::{
     Actor, CriterionId, Decision, Evidence, Intent, IntentId, IntentKind, Plan, PlanId, Proof,
     ProofId, ProofProposal, Run, RunId, Signal, StepDraft, StepId, Store, StoreError,
 };
@@ -30,7 +30,7 @@ use trame_core::{
 /// How long a request may take before the store gives up.
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// One project on a Trame server.
+/// One project on a Tramed server.
 pub struct HttpStore {
     agent: ureq::Agent,
     /// `http://host:port/v1/projects/{project}`.
@@ -150,7 +150,7 @@ fn read<W: DeserializeOwned>(
 /// Why the server gave no answer to use.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
-    /// Nothing answered, or what answered is not a Trame server.
+    /// Nothing answered, or what answered is not a Tramed server.
     Unreachable(String),
     /// The server refused, and said why.
     Refused(Refusal),
@@ -207,7 +207,7 @@ impl From<Failure> for StoreError {
     }
 }
 
-/// A Trame server, for what is not about one project: signing in, and
+/// A Tramed server, for what is not about one project: signing in, and
 /// finding the projects a person can reach.
 pub struct Server {
     agent: ureq::Agent,
@@ -359,7 +359,7 @@ where
     wire.into_iter().map(received).collect()
 }
 
-fn actor(actor: &Actor) -> trame_api::Actor {
+fn actor(actor: &Actor) -> tramed_api::Actor {
     actor.into()
 }
 
@@ -369,11 +369,11 @@ impl Store for HttpStore {
             summary: summary.to_owned(),
             source: actor(source),
         };
-        received(self.post::<trame_api::Signal>("/signals", body)?)
+        received(self.post::<tramed_api::Signal>("/signals", body)?)
     }
 
     fn signals(&self) -> Result<Vec<Signal>, StoreError> {
-        received_all(self.get::<Vec<trame_api::Signal>>("/signals")?)
+        received_all(self.get::<Vec<tramed_api::Signal>>("/signals")?)
     }
 
     fn propose_intent(
@@ -389,7 +389,7 @@ impl Store for HttpStore {
             reason: reason.to_owned(),
             by: actor(by),
         };
-        received(self.post::<trame_api::Intent>("/intents", body)?)
+        received(self.post::<tramed_api::Intent>("/intents", body)?)
     }
 
     fn propose_criterion(
@@ -403,21 +403,21 @@ impl Store for HttpStore {
             by: actor(by),
         };
         let path = format!("/intents/{}/criteria", intent.get());
-        received(self.post::<trame_api::Intent>(&path, body)?)
+        received(self.post::<tramed_api::Intent>(&path, body)?)
     }
 
     fn approve_intent(&mut self, intent: IntentId, by: &Actor) -> Result<Intent, StoreError> {
         let body = request::ApproveIntent { by: actor(by) };
         let path = format!("/intents/{}/approval", intent.get());
-        received(self.post::<trame_api::Intent>(&path, body)?)
+        received(self.post::<tramed_api::Intent>(&path, body)?)
     }
 
     fn intent(&self, id: IntentId) -> Result<Intent, StoreError> {
-        received(self.get::<trame_api::Intent>(&format!("/intents/{}", id.get()))?)
+        received(self.get::<tramed_api::Intent>(&format!("/intents/{}", id.get()))?)
     }
 
     fn intents(&self) -> Result<Vec<Intent>, StoreError> {
-        received_all(self.get::<Vec<trame_api::Intent>>("/intents")?)
+        received_all(self.get::<Vec<tramed_api::Intent>>("/intents")?)
     }
 
     fn record_decision(
@@ -433,11 +433,11 @@ impl Store for HttpStore {
             reason: reason.to_owned(),
             by: actor(by),
         };
-        received(self.post::<trame_api::Decision>("/decisions", body)?)
+        received(self.post::<tramed_api::Decision>("/decisions", body)?)
     }
 
     fn decisions(&self) -> Result<Vec<Decision>, StoreError> {
-        received_all(self.get::<Vec<trame_api::Decision>>("/decisions")?)
+        received_all(self.get::<Vec<tramed_api::Decision>>("/decisions")?)
     }
 
     fn write_plan(
@@ -451,16 +451,16 @@ impl Store for HttpStore {
             steps: steps.iter().map(Into::into).collect(),
         };
         let path = format!("/intents/{}/plans", intent.get());
-        received(self.post::<trame_api::Plan>(&path, body)?)
+        received(self.post::<tramed_api::Plan>(&path, body)?)
     }
 
     fn plan(&self, id: PlanId) -> Result<Plan, StoreError> {
-        received(self.get::<trame_api::Plan>(&format!("/plans/{}", id.get()))?)
+        received(self.get::<tramed_api::Plan>(&format!("/plans/{}", id.get()))?)
     }
 
     fn plans_for(&self, intent: IntentId) -> Result<Vec<Plan>, StoreError> {
         let path = format!("/intents/{}/plans", intent.get());
-        received_all(self.get::<Vec<trame_api::Plan>>(&path)?)
+        received_all(self.get::<Vec<tramed_api::Plan>>(&path)?)
     }
 
     fn start_run(
@@ -474,7 +474,7 @@ impl Store for HttpStore {
             branch: branch.map(str::to_owned),
             session: session.map(str::to_owned),
         };
-        received(self.post::<trame_api::Run>("/runs", body)?)
+        received(self.post::<tramed_api::Run>("/runs", body)?)
     }
 
     fn assign_run(
@@ -488,18 +488,18 @@ impl Store for HttpStore {
             step: step.map(StepId::get),
         };
         let path = format!("/runs/{}/assignment", run.get());
-        received(self.post::<trame_api::Run>(&path, body)?)
+        received(self.post::<tramed_api::Run>(&path, body)?)
     }
 
     fn end_run(&mut self, run: RunId, reason: &str) -> Result<Run, StoreError> {
         let body = request::EndRun {
             reason: reason.to_owned(),
         };
-        received(self.post::<trame_api::Run>(&format!("/runs/{}/end", run.get()), body)?)
+        received(self.post::<tramed_api::Run>(&format!("/runs/{}/end", run.get()), body)?)
     }
 
     fn resume_run(&mut self, run: RunId) -> Result<Run, StoreError> {
-        received(self.post_empty::<trame_api::Run>(&format!("/runs/{}/resume", run.get()))?)
+        received(self.post_empty::<tramed_api::Run>(&format!("/runs/{}/resume", run.get()))?)
     }
 
     fn run_for_session(&self, session: &str) -> Result<Option<Run>, StoreError> {
@@ -507,22 +507,22 @@ impl Store for HttpStore {
             .getting("/session-run")
             .query("session", session)
             .call();
-        answer::<Option<trame_api::Run>>(response)?
+        answer::<Option<tramed_api::Run>>(response)?
             .map(received)
             .transpose()
     }
 
     fn run(&self, id: RunId) -> Result<Run, StoreError> {
-        received(self.get::<trame_api::Run>(&format!("/runs/{}", id.get()))?)
+        received(self.get::<tramed_api::Run>(&format!("/runs/{}", id.get()))?)
     }
 
     fn runs(&self) -> Result<Vec<Run>, StoreError> {
-        received_all(self.get::<Vec<trame_api::Run>>("/runs")?)
+        received_all(self.get::<Vec<tramed_api::Run>>("/runs")?)
     }
 
     fn attach_proof(&mut self, proposal: ProofProposal) -> Result<Proof, StoreError> {
-        let body = trame_api::ProofProposal::from(&proposal);
-        received(self.post::<trame_api::Proof>("/proofs", body)?)
+        let body = tramed_api::ProofProposal::from(&proposal);
+        received(self.post::<tramed_api::Proof>("/proofs", body)?)
     }
 
     fn raise_proof(
@@ -536,15 +536,15 @@ impl Store for HttpStore {
             by: actor(by),
         };
         let path = format!("/proofs/{}/evidence", proof.get());
-        received(self.post::<trame_api::Proof>(&path, body)?)
+        received(self.post::<tramed_api::Proof>(&path, body)?)
     }
 
     fn proof(&self, id: ProofId) -> Result<Proof, StoreError> {
-        received(self.get::<trame_api::Proof>(&format!("/proofs/{}", id.get()))?)
+        received(self.get::<tramed_api::Proof>(&format!("/proofs/{}", id.get()))?)
     }
 
     fn proofs_for(&self, criterion: CriterionId) -> Result<Vec<Proof>, StoreError> {
         let path = format!("/criteria/{}/proofs", criterion.get());
-        received_all(self.get::<Vec<trame_api::Proof>>(&path)?)
+        received_all(self.get::<Vec<tramed_api::Proof>>(&path)?)
     }
 }

@@ -4,7 +4,7 @@
 //! Each is shown in place of its wide layout below 780 px (see `main.css`).
 
 use dioxus::prelude::*;
-use trame_core::{CriterionId, IntentId};
+use tramed_core::{CriterionId, IntentId};
 
 use crate::app::{Go, use_loaded_at, use_notice, use_snapshot};
 use crate::components::{Rich, VerdictTag};

@@ -9,9 +9,9 @@
 //! they are a member from then on, whether or not they have an account
 //! yet. Nothing has to happen when they first sign in.
 
-use trame_api::organisation as wire;
-use trame_core::Moment;
-use trame_core::StoreError;
+use tramed_api::organisation as wire;
+use tramed_core::Moment;
+use tramed_core::StoreError;
 
 /// What a member may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,8 +1,8 @@
-//! The Trame app, one Dioxus codebase for web, desktop and mobile.
+//! The Tramed app, one Dioxus codebase for web, desktop and mobile.
 //!
-//! - [`data`] is the seam to the project's data: the Trame server for a
+//! - [`data`] is the seam to the project's data: the Tramed server for a
 //!   real project, and an in-memory sample built with the real
-//!   `trame-core` types.
+//!   `tramed-core` types.
 //! - [`view`] turns that data into what each screen shows. It is plain Rust
 //!   and holds the tests.
 //! - [`components`] and [`screens`] are layout only.

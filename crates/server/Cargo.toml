@@ -1,6 +1,6 @@
 [package]
-name = "trame-server"
-description = "Trame's hosted server: the HTTP API and the Postgres store behind it."
+name = "tramed-server"
+description = "Tramed's hosted server: the HTTP API and the Postgres store behind it."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,13 +11,13 @@ publish.workspace = true
 workspace = true
 
 [[bin]]
-name = "trame-server"
+name = "tramed-server"
 path = "src/main.rs"
 
 [features]
 # A server that keeps everything on this machine, for tests: see
 # `src/testing.rs`. Brings the SQLite backend in.
-testing = ["trame-core/sqlite"]
+testing = ["tramed-core/sqlite"]
 
 [dependencies]
 # The HTTP framework. Already in the workspace's lock file through Dioxus.
@@ -36,19 +36,19 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "macros
 # needs no system TLS library.
 lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "builder", "hostname", "rustls-tls"] }
 # What crosses the network.
-trame-api = { path = "../api" }
+tramed-api = { path = "../api" }
 # The synchronous Postgres client, which suits the synchronous `Store` trait.
 postgres = "0.19"
 # Domain types and the `Store` trait, without the SQLite backend.
-trame-core.workspace = true
+tramed-core.workspace = true
 
 [dev-dependencies]
 # The in-memory server its own tests run against.
-trame-server = { path = ".", features = ["testing"] }
+tramed-server = { path = ".", features = ["testing"] }
 # The tests reach the server the way the binary does.
-trame-client = { path = "../client" }
+tramed-client = { path = "../client" }
 # To send requests a well-behaved client never would.
 ureq = { version = "3", default-features = false, features = ["json"] }
 serde_json = "1"
 # The cases every store must pass, and SQLite to serve them without Postgres.
-trame-core = { workspace = true, features = ["sqlite", "store-suite"] }
+tramed-core = { workspace = true, features = ["sqlite", "store-suite"] }

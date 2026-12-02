@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use common::{Down, Failure, Server, TestDb, TestResult, raw, trusting};
 use serde_json::json;
-use trame_core::{Archive, Store, StoreError};
-use trame_server::http::Projects;
-use trame_server::organisations::ProjectInfo;
-use trame_server::testing::{SqliteProjects, serve};
+use tramed_core::{Archive, Store, StoreError};
+use tramed_server::http::Projects;
+use tramed_server::organisations::ProjectInfo;
+use tramed_server::testing::{SqliteProjects, serve};
 
 #[test]
 fn health_answers_without_a_credential() -> TestResult {
@@ -34,7 +34,7 @@ fn health_says_so_when_the_storage_does_not_answer_and_not_why() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs TRAMED_TEST_POSTGRES_URL"]
 fn health_asks_the_real_database() -> TestResult {
     let db = TestDb::migrated("health")?;
     let server = Server::on(Arc::new(db.database()?))?;
@@ -104,7 +104,7 @@ fn a_request_in_progress_is_answered_when_the_server_is_asked_to_stop() -> TestR
     ))))?;
     let address = format!("http://{}", listener.local_addr()?);
     let serving = std::thread::spawn(move || {
-        runtime.block_on(trame_server::http::serve(listener, app, async move {
+        runtime.block_on(tramed_server::http::serve(listener, app, async move {
             // Completes when the test sends, or drops, `stop`.
             let _ = tokio::task::spawn_blocking(move || stopped.recv()).await;
         }))

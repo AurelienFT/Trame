@@ -2,12 +2,12 @@
 //! arguments and a store, and returns text for the agent.
 //!
 //! A tool never approves an intent and never grants a proof level; those
-//! rules live in `trame-core` and hold here like anywhere else.
+//! rules live in `tramed-core` and hold here like anywhere else.
 
 use std::fmt::Write as _;
 
 use serde_json::{Value, json};
-use trame_core::{
+use tramed_core::{
     Actor, ActorKind, Approval, CriterionId, Evidence, IntentId, IntentKind, Moment, ProofProposal,
     RepoPath, RunId, StepId, Store, Verdict, criterion_status,
 };
@@ -90,7 +90,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "attach_proof",
-            "description": "Attach a proof to one criterion, tied to the current commit. Commit the work first. Trame decides the level from the evidence; you cannot set it. A proof is a dated fact: it does not expire, it gets old. When the work changes, attach a new proof at the new commit. Give `covers`, the files the proof depends on, so that a later change to them can be pointed out.",
+            "description": "Attach a proof to one criterion, tied to the current commit. Commit the work first. Tramed decides the level from the evidence; you cannot set it. A proof is a dated fact: it does not expire, it gets old. When the work changes, attach a new proof at the new commit. Give `covers`, the files the proof depends on, so that a later change to them can be pointed out.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -157,7 +157,7 @@ fn who(actor: &Actor) -> String {
 
 fn approval_note(id: IntentId) -> String {
     format!(
-        "It needs a person's approval. Ask them to review it and run `trame intent approve {}` in a terminal.",
+        "It needs a person's approval. Ask them to review it and run `tramed intent approve {}` in a terminal.",
         id.get()
     )
 }

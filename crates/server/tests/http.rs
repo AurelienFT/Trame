@@ -1,4 +1,4 @@
-//! The API, reached the way the `trame` binary reaches it.
+//! The API, reached the way the `tramed` binary reaches it.
 //!
 //! These tests are about the store's rules and the shape of the answers,
 //! so the server believes what a caller declares (`common::Trusting`). Who
@@ -15,16 +15,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use trame_client::HttpStore;
-use trame_core::store::suite;
-use trame_core::{Actor, Error, IntentKind, Store, StoreError};
-use trame_server::postgres::Database;
+use tramed_client::HttpStore;
+use tramed_core::store::suite;
+use tramed_core::{Actor, Error, IntentKind, Store, StoreError};
+use tramed_server::postgres::Database;
 
 use common::{ANY_CREDENTIAL, Down, SqliteProjects, TestResult, trusting};
 
 /// Starts a server that believes its callers.
 fn serve(
-    projects: Arc<dyn trame_server::http::Projects>,
+    projects: Arc<dyn tramed_server::http::Projects>,
 ) -> Result<String, Box<dyn std::error::Error>> {
     Ok(common::serve(trusting(projects))?)
 }
@@ -76,14 +76,14 @@ fn the_store_suite_passes_over_http() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn the_store_suite_passes_over_http_with_postgres_behind() -> TestResult {
-    let admin_url = std::env::var("TRAME_TEST_POSTGRES_URL")
-        .map_err(|_| "set TRAME_TEST_POSTGRES_URL to run the Postgres tests")?;
+    let admin_url = std::env::var("TRAMED_TEST_POSTGRES_URL")
+        .map_err(|_| "set TRAMED_TEST_POSTGRES_URL to run the Postgres tests")?;
     let Some((base, _)) = admin_url.rsplit_once('/') else {
-        return Err("TRAME_TEST_POSTGRES_URL must end with a database name".into());
+        return Err("TRAMED_TEST_POSTGRES_URL must end with a database name".into());
     };
-    let name = format!("trame_test_http_{}", std::process::id());
+    let name = format!("tramed_test_http_{}", std::process::id());
     let mut admin = postgres::Client::connect(&admin_url, postgres::NoTls)?;
     admin.batch_execute(&format!("CREATE DATABASE {name}"))?;
 
@@ -92,7 +92,7 @@ fn the_store_suite_passes_over_http_with_postgres_behind() -> TestResult {
         database.migrate()?;
         // The suite's projects go in organisation 1, which Postgres wants
         // to exist.
-        trame_server::organisations::Organisations::create(
+        tramed_server::organisations::Organisations::create(
             &database,
             "suite",
             "suite@example.org",

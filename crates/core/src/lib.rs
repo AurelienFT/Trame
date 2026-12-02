@@ -1,6 +1,6 @@
-//! Trame core: the work graph, project memory and proofs.
+//! Tramed core: the work graph, project memory and proofs.
 //!
-//! This crate must not depend on any other Trame crate, nor on UI or network
+//! This crate must not depend on any other Tramed crate, nor on UI or network
 //! code. That independence keeps the UI choice reversible.
 //!
 //! Storage sits behind the [`Store`] trait. The local SQLite backend is

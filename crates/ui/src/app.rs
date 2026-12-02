@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
-use trame_core::Moment;
+use tramed_core::Moment;
 
 use crate::data::server::{self, Trouble};
 use crate::data::{ProjectClient, Snapshot, sample::SampleClient};
@@ -170,7 +170,7 @@ pub fn use_notice() -> Notice {
 #[component]
 pub fn App() -> Element {
     rsx! {
-        document::Title { "Trame" }
+        document::Title { "Tramed" }
         Fonts {}
         document::Stylesheet { href: MAIN_CSS }
         Router::<Route> {}
@@ -320,7 +320,7 @@ fn Frame(project: String, first: Rc<Snapshot>, at: u64) -> Element {
             nav { class: "side", aria_label: "Main",
                 div { class: "brand",
                     span { class: "brand-mark", aria_hidden: "true" }
-                    span { class: "brand-name", "trame" }
+                    span { class: "brand-name", "tramed" }
                 }
                 div { class: "project",
                     span { class: "project-name", "{snapshot.project.name}" }
@@ -419,7 +419,7 @@ fn NotFound(segments: Vec<String>) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use trame_core::IntentId;
+    use tramed_core::IntentId;
 
     #[test]
     fn every_target_has_a_route_in_its_project() {

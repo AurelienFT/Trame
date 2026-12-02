@@ -1,7 +1,7 @@
 //! Connecting a repository to Claude Code: the MCP server entry in
 //! `.mcp.json` and the session hooks in `.claude/settings.json`.
 //!
-//! Both files may already exist and belong to the project. Trame adds what
+//! Both files may already exist and belong to the project. Tramed adds what
 //! is missing, keeps everything else, and refuses to touch a file it cannot
 //! read as JSON.
 
@@ -15,9 +15,9 @@ use crate::error::CliError;
 
 const MCP_FILE: &str = ".mcp.json";
 const SETTINGS_FILE: &str = ".claude/settings.json";
-const SERVER_NAME: &str = "trame";
+const SERVER_NAME: &str = "tramed";
 
-/// What `trame claude-code install` did.
+/// What `tramed claude-code install` did.
 #[derive(Debug, PartialEq, Eq)]
 pub struct InstallReport {
     /// The MCP server entry was added.
@@ -106,8 +106,8 @@ fn child<'a>(
         .ok_or_else(|| invalid(path, &format!("`{key}` is not an object")))
 }
 
-/// Adds a command hook for `event` unless one running the same Trame hook is
-/// already there, whatever the path of the `trame` command. Returns whether
+/// Adds a command hook for `event` unless one running the same Tramed hook is
+/// already there, whatever the path of the `tramed` command. Returns whether
 /// it was added.
 fn add_hook(
     hooks: &mut Map<String, Value>,
@@ -141,7 +141,7 @@ fn add_hook(
 }
 
 /// Connects the repository at `root` to Claude Code. `command` is how to
-/// run Trame, normally `trame`. Safe to run again.
+/// run Tramed, normally `tramed`. Safe to run again.
 pub fn install(root: &Path, command: &str) -> Result<InstallReport, CliError> {
     let mcp_path = root.join(MCP_FILE);
     let settings_path = root.join(SETTINGS_FILE);
@@ -195,7 +195,7 @@ mod tests {
     #[test]
     fn install_writes_the_server_entry_and_both_hooks() -> TestResult {
         let dir = TempDir::new()?;
-        let report = install(dir.path(), "trame")?;
+        let report = install(dir.path(), "tramed")?;
         assert_eq!(
             report,
             InstallReport {
@@ -206,27 +206,27 @@ mod tests {
         );
         assert_eq!(
             read(&dir.path().join(".mcp.json"))?,
-            json!({ "mcpServers": { "trame": { "command": "trame", "args": ["mcp"] } } })
+            json!({ "mcpServers": { "tramed": { "command": "tramed", "args": ["mcp"] } } })
         );
         assert_eq!(
             read(&dir.path().join(".claude/settings.json"))?,
             json!({ "hooks": {
-                "SessionStart": [{ "hooks": [{ "type": "command", "command": "trame hook session-start" }] }],
-                "SessionEnd": [{ "hooks": [{ "type": "command", "command": "trame hook session-end" }] }]
+                "SessionStart": [{ "hooks": [{ "type": "command", "command": "tramed hook session-start" }] }],
+                "SessionEnd": [{ "hooks": [{ "type": "command", "command": "tramed hook session-end" }] }]
             }})
         );
-        assert!(report.to_string().contains("approve the `trame` server"));
+        assert!(report.to_string().contains("approve the `tramed` server"));
         Ok(())
     }
 
     #[test]
     fn installing_again_changes_nothing_even_with_another_command_path() -> TestResult {
         let dir = TempDir::new()?;
-        install(dir.path(), "/opt/bin/trame")?;
+        install(dir.path(), "/opt/bin/tramed")?;
         let mcp = fs::read_to_string(dir.path().join(".mcp.json"))?;
         let settings = fs::read_to_string(dir.path().join(".claude/settings.json"))?;
 
-        let again = install(dir.path(), "trame")?;
+        let again = install(dir.path(), "tramed")?;
         assert!(!again.added_server && !again.added_start_hook && !again.added_end_hook);
         assert!(again.to_string().contains("Nothing changed"));
         assert_eq!(fs::read_to_string(dir.path().join(".mcp.json"))?, mcp);
@@ -251,11 +251,11 @@ mod tests {
                  "hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": "echo hi" }] }],
                             "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "check.sh" }] }] } }"#,
         )?;
-        install(dir.path(), "trame")?;
+        install(dir.path(), "tramed")?;
 
         let mcp = read(&dir.path().join(".mcp.json"))?;
         assert_eq!(mcp["mcpServers"]["other"]["command"], "other-server");
-        assert_eq!(mcp["mcpServers"]["trame"]["args"], json!(["mcp"]));
+        assert_eq!(mcp["mcpServers"]["tramed"]["args"], json!(["mcp"]));
 
         let settings = read(&dir.path().join(".claude/settings.json"))?;
         assert_eq!(
@@ -268,7 +268,7 @@ mod tests {
             .ok_or("no list")?;
         assert_eq!(start.len(), 2);
         assert_eq!(start[0]["hooks"][0]["command"], "echo hi");
-        assert_eq!(start[1]["hooks"][0]["command"], "trame hook session-start");
+        assert_eq!(start[1]["hooks"][0]["command"], "tramed hook session-start");
         Ok(())
     }
 
@@ -284,7 +284,7 @@ mod tests {
             fs::create_dir_all(dir.path().join(".claude"))?;
             fs::write(dir.path().join(".mcp.json"), mcp)?;
             fs::write(dir.path().join(".claude/settings.json"), settings)?;
-            let refused = install(dir.path(), "trame");
+            let refused = install(dir.path(), "tramed");
             assert!(
                 matches!(refused, Err(CliError::InvalidConfig { .. })),
                 "{mcp} / {settings}"

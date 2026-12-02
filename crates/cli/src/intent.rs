@@ -1,9 +1,9 @@
-//! The `trame intent` commands. Each one takes a `Store` and returns the
+//! The `tramed intent` commands. Each one takes a `Store` and returns the
 //! text to print, so it runs the same against any store.
 
 use std::fmt::Write as _;
 
-use trame_core::{
+use tramed_core::{
     Actor, ActorKind, Approval, CriterionStatus, Intent, IntentId, IntentKind, Moment, Store,
     Verdict, criterion_status,
 };
@@ -57,7 +57,7 @@ fn criteria_words(statuses: &[CriterionStatus]) -> String {
     }
 }
 
-/// `trame intent propose`
+/// `tramed intent propose`
 pub fn propose(
     store: &mut dyn Store,
     kind: IntentKind,
@@ -69,12 +69,12 @@ pub fn propose(
     let id = intent.id().get();
     Ok(format!(
         "Proposed intent {id}: {}\n\
-         Add criteria with `trame intent criterion {id} \"...\"`, then `trame intent approve {id}`.\n",
+         Add criteria with `tramed intent criterion {id} \"...\"`, then `tramed intent approve {id}`.\n",
         intent.title()
     ))
 }
 
-/// `trame intent criterion`
+/// `tramed intent criterion`
 pub fn add_criterion(
     store: &mut dyn Store,
     id: IntentId,
@@ -96,11 +96,11 @@ pub fn add_criterion(
     Ok(out)
 }
 
-/// `trame intent list`
+/// `tramed intent list`
 pub fn list(store: &dyn Store) -> Result<String, CliError> {
     let intents = store.intents()?;
     if intents.is_empty() {
-        return Ok("No intents yet. Propose one with `trame intent propose`.\n".to_owned());
+        return Ok("No intents yet. Propose one with `tramed intent propose`.\n".to_owned());
     }
     let mut rows = Vec::with_capacity(intents.len());
     for intent in &intents {
@@ -153,14 +153,14 @@ fn render(intent: &Intent, statuses: &[CriterionStatus], now: Moment) -> String 
     out
 }
 
-/// `trame intent show`, as seen at `now`: every proof says how old it is.
+/// `tramed intent show`, as seen at `now`: every proof says how old it is.
 pub fn show(store: &dyn Store, id: IntentId, now: Moment) -> Result<String, CliError> {
     let intent = store.intent(id)?;
     let statuses = statuses(store, &intent)?;
     Ok(render(&intent, &statuses, now))
 }
 
-/// `trame intent validate`: the text to print, and whether the intent is
+/// `tramed intent validate`: the text to print, and whether the intent is
 /// done (approved, with every criterion done).
 pub fn validate(store: &dyn Store, id: IntentId, now: Moment) -> Result<(String, bool), CliError> {
     let intent = store.intent(id)?;
@@ -186,7 +186,7 @@ pub fn validate(store: &dyn Store, id: IntentId, now: Moment) -> Result<(String,
     Ok((out, intent.is_approved() && done == total))
 }
 
-/// `trame intent approve`. `confirm` is shown what is about to be approved
+/// `tramed intent approve`. `confirm` is shown what is about to be approved
 /// and answers whether to go ahead.
 pub fn approve(
     store: &mut dyn Store,
@@ -204,7 +204,7 @@ pub fn approve(
     // Check the rules before asking, so nobody is asked to confirm something
     // that would be refused.
     let mut dry_run = intent.clone();
-    dry_run.approve(by).map_err(trame_core::StoreError::Rule)?;
+    dry_run.approve(by).map_err(tramed_core::StoreError::Rule)?;
 
     if !confirm(&summary) {
         return Ok("Not approved. Nothing changed.\n".to_owned());
@@ -215,7 +215,7 @@ pub fn approve(
 
 #[cfg(test)]
 mod tests {
-    use trame_core::{
+    use tramed_core::{
         CommitSha, Error, Evidence, Level, ProofProposal, RepoPath, SqliteStore, StoreError,
     };
 

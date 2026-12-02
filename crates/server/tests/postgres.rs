@@ -5,8 +5,8 @@
 //!
 //! ```sh
 //! docker compose up -d postgres
-//! TRAME_TEST_POSTGRES_URL=postgres://trame:trame@127.0.0.1:4003/postgres \
-//!     cargo test -p trame-server -- --include-ignored
+//! TRAMED_TEST_POSTGRES_URL=postgres://tramed:tramed@127.0.0.1:4003/postgres \
+//!     cargo test -p tramed-server -- --include-ignored
 //! ```
 //!
 //! The URL must name a role that may create databases. Each test makes its
@@ -15,16 +15,16 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use postgres::{Client, NoTls};
-use trame_core::store::suite;
-use trame_core::{
+use tramed_core::store::suite;
+use tramed_core::{
     Actor, CommitSha, Evidence, Intent, IntentKind, Level, ProofProposal, StepDraft, Store,
     StoreError, Verdict,
 };
-use trame_server::postgres::{Database, PostgresStore, ProjectId};
+use tramed_server::postgres::{Database, PostgresStore, ProjectId};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-const URL_VARIABLE: &str = "TRAME_TEST_POSTGRES_URL";
+const URL_VARIABLE: &str = "TRAMED_TEST_POSTGRES_URL";
 
 /// How many schema scripts this build applies to an empty database.
 const SCHEMA_VERSIONS: i64 = 4;
@@ -37,7 +37,7 @@ struct TestDb {
 }
 
 impl TestDb {
-    /// Creates an empty database, without the Trame schema.
+    /// Creates an empty database, without the Tramed schema.
     fn empty() -> Result<Self, Box<dyn std::error::Error>> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let admin_url = std::env::var(URL_VARIABLE)
@@ -46,7 +46,7 @@ impl TestDb {
             return Err(format!("{URL_VARIABLE} must end with a database name").into());
         };
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("trame_test_{}_{n}", std::process::id());
+        let name = format!("tramed_test_{}_{n}", std::process::id());
         Client::connect(&admin_url, NoTls)?.batch_execute(&format!("CREATE DATABASE {name}"))?;
         Ok(Self {
             url: format!("{server}/{name}"),
@@ -55,7 +55,7 @@ impl TestDb {
         })
     }
 
-    /// Creates a database with the Trame schema.
+    /// Creates a database with the Tramed schema.
     fn migrated() -> Result<Self, Box<dyn std::error::Error>> {
         let db = Self::empty()?;
         db.database()?.migrate()?;
@@ -104,11 +104,11 @@ impl suite::Project for OneProject {
     }
 }
 
-fn ada() -> Result<Actor, trame_core::Error> {
+fn ada() -> Result<Actor, tramed_core::Error> {
     Actor::person("Ada")
 }
 
-fn claude() -> Result<Actor, trame_core::Error> {
+fn claude() -> Result<Actor, tramed_core::Error> {
     Actor::agent("claude")
 }
 
@@ -144,7 +144,7 @@ fn message(error: &postgres::Error) -> String {
 // --- The contract every store keeps ----------------------------------------
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn postgres_passes_every_case_of_the_store_suite() -> TestResult {
     let db = TestDb::migrated()?;
     let passed = suite::run(|| db.new_project())?;
@@ -155,7 +155,7 @@ fn postgres_passes_every_case_of_the_store_suite() -> TestResult {
 // --- Projects ----------------------------------------------------------------
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn two_projects_share_a_database_and_nothing_else() -> TestResult {
     let db = TestDb::migrated()?;
     let (first, second) = (db.new_project()?, db.new_project()?);
@@ -186,7 +186,7 @@ fn two_projects_share_a_database_and_nothing_else() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn a_fact_cannot_point_at_another_projects_data() -> TestResult {
     let db = TestDb::migrated()?;
     let (first, second) = (db.new_project()?, db.new_project()?);
@@ -209,7 +209,7 @@ fn a_fact_cannot_point_at_another_projects_data() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn an_unknown_project_is_not_found() -> TestResult {
     let db = TestDb::migrated()?;
     let missing = db.database()?.open(ProjectId::new(41));
@@ -224,7 +224,7 @@ fn an_unknown_project_is_not_found() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn writers_to_one_project_take_turns() -> TestResult {
     let db = TestDb::migrated()?;
     let project = db.new_project()?;
@@ -264,7 +264,7 @@ fn writers_to_one_project_take_turns() -> TestResult {
 // --- The schema helps --------------------------------------------------------
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn facts_cannot_be_updated_deleted_or_truncated() -> TestResult {
     let db = TestDb::migrated()?;
     let project = db.new_project()?;
@@ -291,7 +291,7 @@ fn facts_cannot_be_updated_deleted_or_truncated() -> TestResult {
     store.assign_run(run.id(), intent.id(), Some(plan.steps()[0].id()))?;
     store.end_run(run.id(), "done")?;
     let mut proposal = test_proposal(&intent)?;
-    proposal.covers = vec![trame_core::RepoPath::parse("src")?];
+    proposal.covers = vec![tramed_core::RepoPath::parse("src")?];
     store.attach_proof(proposal)?;
     drop(store);
 
@@ -357,7 +357,7 @@ fn facts_cannot_be_updated_deleted_or_truncated() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn the_schema_refuses_what_the_rules_refuse() -> TestResult {
     let db = TestDb::migrated()?;
     let project = db.new_project()?;
@@ -508,7 +508,7 @@ fn the_schema_refuses_what_the_rules_refuse() -> TestResult {
 // --- Migrations ----------------------------------------------------------------
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn a_database_without_the_schema_is_not_opened() -> TestResult {
     let db = TestDb::empty()?;
     let Err(refused) = db.database()?.open(ProjectId::new(1)) else {
@@ -522,7 +522,7 @@ fn a_database_without_the_schema_is_not_opened() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn migrating_again_changes_nothing_and_keeps_the_data() -> TestResult {
     let db = TestDb::migrated()?;
     let project = db.new_project()?;
@@ -541,7 +541,7 @@ fn migrating_again_changes_nothing_and_keeps_the_data() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn several_servers_can_migrate_a_fresh_database_at_once() -> TestResult {
     let db = TestDb::empty()?;
     let handles: Vec<_> = (0..4)
@@ -566,8 +566,8 @@ fn several_servers_can_migrate_a_fresh_database_at_once() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
-fn a_database_from_a_newer_trame_is_refused_untouched() -> TestResult {
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
+fn a_database_from_a_newer_tramed_is_refused_untouched() -> TestResult {
     let db = TestDb::migrated()?;
     let project = db.new_project()?;
     db.raw()?
@@ -588,7 +588,7 @@ fn a_database_from_a_newer_trame_is_refused_untouched() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn a_database_at_the_first_version_is_brought_up_with_its_data() -> TestResult {
     // The database as the first version of the server left it.
     let db = TestDb::empty()?;

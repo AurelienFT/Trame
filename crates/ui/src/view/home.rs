@@ -1,6 +1,6 @@
 //! The first page: which project to open.
 
-use trame_api::organisation::{Member, Role};
+use tramed_api::organisation::{Member, Role};
 
 use crate::data::server::Workspace;
 
@@ -120,7 +120,7 @@ pub fn people(members: &[Member], my_email: &str, my_role: Role) -> Vec<PersonRo
 
 #[cfg(test)]
 mod tests {
-    use trame_api::organisation::{Membership, Organisation, Project};
+    use tramed_api::organisation::{Membership, Organisation, Project};
 
     use super::*;
 

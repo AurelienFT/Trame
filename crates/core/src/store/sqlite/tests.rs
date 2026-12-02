@@ -15,13 +15,13 @@ impl TempDb {
     fn new() -> std::io::Result<Self> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("trame-test-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tramed-test-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         Ok(Self { dir })
     }
 
     fn path(&self) -> PathBuf {
-        self.dir.join("trame.db")
+        self.dir.join("tramed.db")
     }
 }
 
@@ -362,7 +362,7 @@ fn foreign_keys_are_enforced() -> TestResult {
 fn data_that_breaks_a_rule_is_reported_as_corrupt_not_loaded() -> TestResult {
     let db = TempDb::new()?;
     drop(SqliteStore::open(db.path())?);
-    // Written by something that bypassed Trame and its schema checks.
+    // Written by something that bypassed Tramed and its schema checks.
     let raw = Connection::open(db.path())?;
     raw.execute_batch(
         "PRAGMA ignore_check_constraints = ON;
@@ -398,7 +398,7 @@ fn reopening_does_not_reapply_migrations() -> TestResult {
 }
 
 #[test]
-fn a_database_from_a_newer_trame_is_refused_untouched() -> TestResult {
+fn a_database_from_a_newer_tramed_is_refused_untouched() -> TestResult {
     let db = TempDb::new()?;
     drop(SqliteStore::open(db.path())?);
     let newer = u32::try_from(MIGRATIONS.len())? + 1;

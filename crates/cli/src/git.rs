@@ -1,10 +1,10 @@
-//! What Trame needs from git, by running the `git` command: the current
+//! What Tramed needs from git, by running the `git` command: the current
 //! commit, who the person is, and which files have changes not committed.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use trame_core::{Actor, CommitSha, RepoPath};
+use tramed_core::{Actor, CommitSha, RepoPath};
 
 use crate::error::CliError;
 
@@ -69,7 +69,7 @@ impl Git {
     }
 }
 
-impl trame_mcp::Repository for Git {
+impl tramed_mcp::Repository for Git {
     fn head(&self) -> Result<Option<CommitSha>, String> {
         Git::head(self).map_err(|e| e.to_string())
     }
@@ -155,7 +155,7 @@ pub(crate) mod tests {
     }
 
     fn uncommitted(repo: &TestRepo) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-        use trame_mcp::Repository as _;
+        use tramed_mcp::Repository as _;
         let mut files: Vec<String> = repo
             .git
             .uncommitted()?

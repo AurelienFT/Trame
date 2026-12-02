@@ -1,11 +1,11 @@
 //! An in-memory sample project, the one the mockups show.
 //!
-//! Every object goes through its `trame-core` constructor, so the rules of
+//! Every object goes through its `tramed-core` constructor, so the rules of
 //! the domain hold here as they would on a server: only a person approves an
 //! intent, the host grants proof levels, a reproduction comes from someone
 //! other than the author.
 
-use trame_core::{
+use tramed_core::{
     Actor, CommitSha, CriterionId, Decision, DecisionId, Error, Evidence, Intent, IntentId,
     IntentKind, Level, Moment, Plan, PlanId, Proof, ProofId, ProofProposal, RepoPath, Run, RunId,
     Signal, SignalId, Step, StepId, Verdict,
@@ -935,7 +935,7 @@ fn signals_and_proposals(b: &mut Builder, cast: &Cast) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use trame_core::Approval;
+    use tramed_core::Approval;
 
     #[test]
     fn the_sample_respects_the_domain_rules() -> Result<(), Error> {

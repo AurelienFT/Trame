@@ -1,7 +1,7 @@
 //! What the phone shows first: only what needs a person today. A phone is
 //! for deciding, not for producing.
 
-use trame_core::IntentId;
+use tramed_core::IntentId;
 
 use super::triage::grouped_signals;
 use super::{
@@ -140,7 +140,7 @@ pub fn today(snapshot: &Snapshot) -> Today {
 mod tests {
     use super::*;
     use crate::data::sample;
-    use trame_core::Error;
+    use tramed_core::Error;
 
     #[test]
     fn today_matches_the_sample() -> Result<(), Error> {

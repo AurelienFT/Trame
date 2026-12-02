@@ -28,18 +28,18 @@ What the storage has to do:
 4. **History we can derive state from**: nothing is moved by hand, so we need
    the facts (events) rather than only the current status.
 5. **Readable by people**: decisions in particular should be reviewable in a
-   pull request, without Trame installed.
+   pull request, without Tramed installed.
 6. **No lock-in for later**: team sync (`server`) and the UI come later. The
    choice must not block them.
 7. **`core` stays free of UI and network dependencies.**
 
 ## Proposal
 
-**SQLite database in a local `.trame/` directory at the repository root, plus
+**SQLite database in a local `.tramed/` directory at the repository root, plus
 a readable Markdown export of decisions committed to the repository.**
 
-- `.trame/trame.db` is the source of truth for local state. It is not
-  committed (`.trame/` goes in `.gitignore`).
+- `.tramed/tramed.db` is the source of truth for local state. It is not
+  committed (`.tramed/` goes in `.gitignore`).
 - The database runs in WAL mode with a busy timeout, so the MCP server, the
   hooks and the CLI can write at the same time without a daemon.
 - The schema uses foreign keys and constraints for integrity, and versioned
@@ -48,7 +48,7 @@ a readable Markdown export of decisions committed to the repository.**
   changes). Current state is computed by queries and never set by hand.
 - Decisions are also written as Markdown files under `docs/decisions/` (one
   file per decision, same format as this record), so they are reviewed in pull
-  requests and survive without Trame. The export goes one way, from the
+  requests and survive without Tramed. The export goes one way, from the
   database to Markdown, in the first slice. Re-importing (for a fresh clone) is
   an open question below.
 - Storage sits behind a `Store` trait in `core`. The domain logic does not see
@@ -65,7 +65,7 @@ storage, not in this one.
 
 ### A. Plain files committed to the repository (JSON, TOML or Markdown)
 
-Each object is one file under `.trame/`, versioned with the code.
+Each object is one file under `.tramed/`, versioned with the code.
 
 - For: readable, reviewable in PRs, state follows branches for free, sharing
   is just `git push`.
@@ -100,7 +100,7 @@ State lives in git objects under a custom ref, outside the working tree.
 ### D. Client-server database (PostgreSQL) from day one
 
 - For: same engine as a future team server, strong concurrency.
-- Against: `npx trame init` would need a running database. Heavy for one
+- Against: `npx tramed init` would need a running database. Heavy for one
   person on one repository. Brings network concerns too early.
 - Verdict: rejected for local use. It remains a candidate for `server` (v1),
   which is another reason to keep the `Store` trait.
@@ -118,14 +118,14 @@ State lives in git objects under a custom ref, outside the working tree.
 ## Consequences
 
 - One binary-format file per repository that people do not read directly.
-  The CLI (`trame show`, `trame validate`) and the Markdown export of
+  The CLI (`tramed show`, `tramed validate`) and the Markdown export of
   decisions are how people read it.
 - Local state does not follow git branches. A proof is tied to a commit SHA,
   which is what matters. Which criteria a commit reopens is computed from
   commits, not from where the database lives.
-- Losing `.trame/` loses local runs and proofs, except decisions, which are
+- Losing `.tramed/` loses local runs and proofs, except decisions, which are
   in the repository. Acceptable for the first slice, because the goal is to
-  use Trame on Trame. Team sync (v1) is the durable answer.
+  use Tramed on Tramed. Team sync (v1) is the durable answer.
 - A C dependency (SQLite, compiled through `bundled`) enters the build.
 
 ## Follow-up questions
@@ -137,11 +137,11 @@ work it concerns comes up.
    criteria also be exported to Markdown and committed, like decisions? It
    would make them reviewable and keep them on a fresh clone, at the price of
    export noise. Proposed answer: not in the first slice, revisit with sync.
-2. **Re-import on clone.** Should `trame init` on a fresh clone rebuild
+2. **Re-import on clone.** Should `tramed init` on a fresh clone rebuild
    decisions in the database from `docs/decisions/`? Proposed answer: yes,
    read-only import, in a later PR.
-3. **Location of the export.** Should Trame's decisions about *the user's*
+3. **Location of the export.** Should Tramed's decisions about *the user's*
    project go in `docs/decisions/` (shared with hand-written records like this
-   one) or in a separate directory such as `.trame/decisions/` committed
+   one) or in a separate directory such as `.tramed/decisions/` committed
    explicitly? Proposed answer: a configurable path that defaults to
    `docs/decisions/`.

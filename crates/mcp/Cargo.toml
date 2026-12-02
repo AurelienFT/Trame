@@ -1,6 +1,6 @@
 [package]
-name = "trame-mcp"
-description = "MCP server that agents use to talk to Trame."
+name = "tramed-mcp"
+description = "MCP server that agents use to talk to Tramed."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,11 +9,11 @@ publish.workspace = true
 
 [dependencies]
 serde_json = "1"
-trame-core.workspace = true
+tramed-core.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
 # The tests run the server against a real store.
-trame-core = { workspace = true, features = ["sqlite"] }
+tramed-core = { workspace = true, features = ["sqlite"] }

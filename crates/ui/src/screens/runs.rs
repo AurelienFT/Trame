@@ -1,7 +1,7 @@
 //! Runs: every open attempt, by an agent or a person, and one in detail.
 
 use dioxus::prelude::*;
-use trame_core::RunId;
+use tramed_core::RunId;
 
 use crate::app::{Go, use_notice, use_snapshot};
 use crate::components::{Handoff, Rich};

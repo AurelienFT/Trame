@@ -1,7 +1,7 @@
 //! What an intent's page shows: its criteria, its plan, its decisions, and
 //! the proof behind one criterion.
 
-use trame_core::{
+use tramed_core::{
     Actor, Approval, Basis, CriterionId, Evidence, IntentId, Level, Moment, Proof, StepId, Verdict,
 };
 
@@ -543,7 +543,7 @@ pub fn certificate(
             .collect(),
         checks,
         challenge_prompt: format!(
-            "Challenge the proof of this Trame criterion as someone who did not write the code. \
+            "Challenge the proof of this Tramed criterion as someone who did not write the code. \
              Look for a failing case, and attach what you find to the criterion as a proof.\n\n\
              Intent: {}\nCriterion: {statement}",
             entry.intent.title()
@@ -555,7 +555,7 @@ pub fn certificate(
 mod tests {
     use super::*;
     use crate::data::sample;
-    use trame_core::{Error, RepoPath};
+    use tramed_core::{Error, RepoPath};
 
     fn guest(snapshot: &Snapshot) -> Option<IntentView> {
         intent_view(snapshot, snapshot.intents.first()?.intent.id())

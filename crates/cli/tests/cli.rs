@@ -1,4 +1,4 @@
-//! Runs the real `trame` binary.
+//! Runs the real `tramed` binary.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -12,7 +12,7 @@ impl TempDir {
     fn new() -> std::io::Result<Self> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("trame-bin-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tramed-bin-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         Ok(Self(dir.canonicalize()?))
     }
@@ -28,8 +28,8 @@ impl Drop for TempDir {
     }
 }
 
-fn trame(dir: &Path, args: &[&str]) -> std::io::Result<Output> {
-    Command::new(env!("CARGO_BIN_EXE_trame"))
+fn tramed(dir: &Path, args: &[&str]) -> std::io::Result<Output> {
+    Command::new(env!("CARGO_BIN_EXE_tramed"))
         .args(args)
         .current_dir(dir)
         .output()
@@ -49,19 +49,19 @@ fn init_in_a_real_git_repository_succeeds_and_git_ignores_the_state() -> TestRes
         "git must be installed"
     );
 
-    let out = trame(dir.path(), &["init"])?;
+    let out = tramed(dir.path(), &["init"])?;
     let stdout = String::from_utf8(out.stdout)?;
     assert!(out.status.success(), "{stdout}");
-    assert!(stdout.contains("Trame is set up in"), "{stdout}");
+    assert!(stdout.contains("Tramed is set up in"), "{stdout}");
     assert!(out.stderr.is_empty());
 
     // git sees the config and .gitignore, not the database.
     let status = String::from_utf8(git(&["status", "--porcelain", "-uall"])?.stdout)?;
-    assert!(status.contains("trame.toml"), "{status}");
+    assert!(status.contains("tramed.toml"), "{status}");
     assert!(status.contains(".gitignore"), "{status}");
-    assert!(!status.contains(".trame/"), "{status}");
+    assert!(!status.contains(".tramed/"), "{status}");
 
-    let again = trame(dir.path(), &["init"])?;
+    let again = tramed(dir.path(), &["init"])?;
     assert!(again.status.success());
     assert!(String::from_utf8(again.stdout)?.contains("Nothing changed"));
     Ok(())
@@ -70,7 +70,7 @@ fn init_in_a_real_git_repository_succeeds_and_git_ignores_the_state() -> TestRes
 #[test]
 fn init_outside_a_git_repository_fails_with_a_plain_message() -> TestResult {
     let dir = TempDir::new()?;
-    let out = trame(dir.path(), &["init"])?;
+    let out = tramed(dir.path(), &["init"])?;
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stdout.is_empty());
     let stderr = String::from_utf8(out.stderr)?;
@@ -83,11 +83,11 @@ fn init_outside_a_git_repository_fails_with_a_plain_message() -> TestResult {
 #[test]
 fn version_and_help_work() -> TestResult {
     let dir = TempDir::new()?;
-    let version = trame(dir.path(), &["--version"])?;
+    let version = tramed(dir.path(), &["--version"])?;
     assert!(version.status.success());
-    assert!(String::from_utf8(version.stdout)?.starts_with("trame "));
+    assert!(String::from_utf8(version.stdout)?.starts_with("tramed "));
 
-    let help = String::from_utf8(trame(dir.path(), &["--help"])?.stdout)?;
+    let help = String::from_utf8(tramed(dir.path(), &["--help"])?.stdout)?;
     assert!(help.contains("Ship what you meant"), "{help}");
     assert!(help.contains("init"), "{help}");
     Ok(())
@@ -96,12 +96,12 @@ fn version_and_help_work() -> TestResult {
 #[test]
 fn an_unknown_command_is_refused() -> TestResult {
     let dir = TempDir::new()?;
-    let out = trame(dir.path(), &["frobnicate"])?;
+    let out = tramed(dir.path(), &["frobnicate"])?;
     assert!(!out.status.success());
     Ok(())
 }
 
-/// A real repository with Trame set up and a git identity.
+/// A real repository with Tramed set up and a git identity.
 fn project() -> Result<TempDir, Box<dyn std::error::Error>> {
     let dir = TempDir::new()?;
     for args in [
@@ -116,7 +116,7 @@ fn project() -> Result<TempDir, Box<dyn std::error::Error>> {
             .output()?;
         assert!(out.status.success(), "git {args:?}");
     }
-    assert!(trame(dir.path(), &["init"])?.status.success());
+    assert!(tramed(dir.path(), &["init"])?.status.success());
     Ok(dir)
 }
 
@@ -133,7 +133,7 @@ fn an_intent_can_be_proposed_listed_shown_and_validated_by_hand() -> TestResult 
     let dir = project()?;
     let p = dir.path();
 
-    let out = trame(
+    let out = tramed(
         p,
         &[
             "intent",
@@ -147,23 +147,23 @@ fn an_intent_can_be_proposed_listed_shown_and_validated_by_hand() -> TestResult 
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(stdout(&out).starts_with("Proposed intent 1: List intents"));
 
-    let out = trame(p, &["intent", "criterion", "1", "Lists every intent"])?;
+    let out = tramed(p, &["intent", "criterion", "1", "Lists every intent"])?;
     assert_eq!(stdout(&out), "Added criterion 1 to intent 1.\n");
 
-    let out = trame(p, &["intent", "list"])?;
+    let out = tramed(p, &["intent", "list"])?;
     assert!(
         stdout(&out).contains(" 1  Needs approval  0 of 1 done  List intents"),
         "{}",
         stdout(&out)
     );
 
-    let out = trame(p, &["intent", "show", "1"])?;
+    let out = tramed(p, &["intent", "show", "1"])?;
     let text = stdout(&out);
     assert!(out.status.success());
     assert!(text.contains("Proposed by: Ada\n"), "{text}");
     assert!(text.contains("To do · No proof yet."), "{text}");
 
-    let out = trame(p, &["intent", "validate", "1"])?;
+    let out = tramed(p, &["intent", "validate", "1"])?;
     assert_eq!(out.status.code(), Some(1));
     assert!(stdout(&out).contains("is not done: it needs a person's approval."));
     assert!(out.stderr.is_empty());
@@ -174,18 +174,18 @@ fn an_intent_can_be_proposed_listed_shown_and_validated_by_hand() -> TestResult 
 fn approval_is_refused_without_a_terminal_and_nothing_is_recorded() -> TestResult {
     let dir = project()?;
     let p = dir.path();
-    trame(p, &["intent", "propose", "--title", "t", "--reason", "r"])?;
-    trame(p, &["intent", "criterion", "1", "c"])?;
+    tramed(p, &["intent", "propose", "--title", "t", "--reason", "r"])?;
+    tramed(p, &["intent", "criterion", "1", "c"])?;
 
     // The test harness gives the child no terminal, like an agent's shell.
-    let out = trame(p, &["intent", "approve", "1"])?;
+    let out = tramed(p, &["intent", "approve", "1"])?;
     assert_eq!(out.status.code(), Some(1));
     assert!(
         stderr(&out).contains("only a person can approve an intent"),
         "{}",
         stderr(&out)
     );
-    assert!(stdout(&trame(p, &["intent", "show", "1"])?).contains("Needs a person's approval"));
+    assert!(stdout(&tramed(p, &["intent", "show", "1"])?).contains("Needs a person's approval"));
     Ok(())
 }
 
@@ -200,17 +200,17 @@ fn intent_commands_ask_for_init_first_and_report_unknown_intents() -> TestResult
             .status
             .success()
     );
-    let out = trame(dir.path(), &["intent", "list"])?;
+    let out = tramed(dir.path(), &["intent", "list"])?;
     assert_eq!(out.status.code(), Some(1));
     assert!(
-        stderr(&out).contains("Run `trame init` first."),
+        stderr(&out).contains("Run `tramed init` first."),
         "{}",
         stderr(&out)
     );
 
-    assert!(trame(dir.path(), &["init"])?.status.success());
-    assert!(stdout(&trame(dir.path(), &["intent", "list"])?).starts_with("No intents yet."));
-    let out = trame(dir.path(), &["intent", "show", "9"])?;
+    assert!(tramed(dir.path(), &["init"])?.status.success());
+    assert!(stdout(&tramed(dir.path(), &["intent", "list"])?).starts_with("No intents yet."));
+    let out = tramed(dir.path(), &["intent", "show", "9"])?;
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(stderr(&out), "error: no intent with id 9\n");
     Ok(())
@@ -227,9 +227,9 @@ fn proposing_without_a_git_identity_explains_how_to_set_one() -> TestResult {
             .status
             .success()
     );
-    assert!(trame(dir.path(), &["init"])?.status.success());
+    assert!(tramed(dir.path(), &["init"])?.status.success());
     // Ignore any identity configured on this machine.
-    let out = Command::new(env!("CARGO_BIN_EXE_trame"))
+    let out = Command::new(env!("CARGO_BIN_EXE_tramed"))
         .args(["intent", "propose", "--title", "t", "--reason", "r"])
         .current_dir(dir.path())
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -251,7 +251,7 @@ fn the_mcp_server_speaks_over_stdio_and_writes_to_the_project() -> TestResult {
     use std::process::Stdio;
 
     let dir = project()?;
-    let mut child = Command::new(env!("CARGO_BIN_EXE_trame"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tramed"))
         .arg("mcp")
         .current_dir(dir.path())
         .stdin(Stdio::piped())
@@ -280,7 +280,7 @@ fn the_mcp_server_speaks_over_stdio_and_writes_to_the_project() -> TestResult {
         .map(serde_json::from_str)
         .collect::<Result<_, _>>()?;
     assert_eq!(replies.len(), 3, "{text}");
-    assert_eq!(replies[0]["result"]["serverInfo"]["name"], "trame");
+    assert_eq!(replies[0]["result"]["serverInfo"]["name"], "tramed");
     assert_eq!(
         replies[1]["result"]["tools"].as_array().map(Vec::len),
         Some(7)
@@ -288,7 +288,7 @@ fn the_mcp_server_speaks_over_stdio_and_writes_to_the_project() -> TestResult {
     assert_eq!(replies[2]["result"]["isError"], false);
 
     // The person sees it from the CLI, recorded as the agent's.
-    let shown = stdout(&trame(dir.path(), &["intent", "show", "1"])?);
+    let shown = stdout(&tramed(dir.path(), &["intent", "show", "1"])?);
     assert!(shown.contains("Intent 1: From an agent"), "{shown}");
     assert!(
         shown.contains("Proposed by: claude-code (agent)"),
@@ -309,21 +309,21 @@ fn the_mcp_server_asks_for_init_first() -> TestResult {
             .status
             .success()
     );
-    let out = trame(dir.path(), &["mcp"])?;
+    let out = tramed(dir.path(), &["mcp"])?;
     assert_eq!(out.status.code(), Some(1));
     assert!(
         out.stdout.is_empty(),
         "nothing but protocol may go to stdout"
     );
     assert!(
-        stderr(&out).contains("Run `trame init` first."),
+        stderr(&out).contains("Run `tramed init` first."),
         "{}",
         stderr(&out)
     );
     Ok(())
 }
 
-/// Runs `trame mcp` in `dir`, sends the handshake then one `tools/call` per
+/// Runs `tramed mcp` in `dir`, sends the handshake then one `tools/call` per
 /// entry, and returns the text of each tool result with its error flag.
 fn agent_calls(
     dir: &Path,
@@ -332,7 +332,7 @@ fn agent_calls(
     use std::io::Write;
     use std::process::Stdio;
 
-    let mut child = Command::new(env!("CARGO_BIN_EXE_trame"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tramed"))
         .arg("mcp")
         .current_dir(dir)
         .stdin(Stdio::piped())
@@ -418,10 +418,10 @@ fn the_whole_loop_from_an_agents_proof_to_what_the_person_sees() -> TestResult {
     assert!(proved[0].0.ends_with("Done · Tested."), "{proved:?}");
 
     // The person sees it, and sees that their approval is still missing.
-    let shown = stdout(&trame(p, &["intent", "show", "1"])?);
+    let shown = stdout(&tramed(p, &["intent", "show", "1"])?);
     assert!(shown.contains("Criteria (1 of 1 done)"), "{shown}");
     assert!(shown.contains("Done · Tested"), "{shown}");
-    let validated = trame(p, &["intent", "validate", "1"])?;
+    let validated = tramed(p, &["intent", "validate", "1"])?;
     assert_eq!(validated.status.code(), Some(1));
     assert!(stdout(&validated).contains("it needs a person's approval"));
 
@@ -429,7 +429,7 @@ fn the_whole_loop_from_an_agents_proof_to_what_the_person_sees() -> TestResult {
     // the proof stays a fact at its commit, and the agent is told the same
     // thing through its own tools.
     std::fs::write(p.join("src/list.rs"), "v2")?;
-    let later = stdout(&trame(p, &["intent", "show", "1"])?);
+    let later = stdout(&tramed(p, &["intent", "show", "1"])?);
     assert_eq!(later, shown);
     let memory = agent_calls(p, &[("read_memory", serde_json::json!({}))])?;
     assert!(
@@ -444,7 +444,7 @@ fn hook(dir: &Path, event: &str, input: &str) -> Result<Output, Box<dyn std::err
     use std::io::Write;
     use std::process::Stdio;
 
-    let mut child = Command::new(env!("CARGO_BIN_EXE_trame"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tramed"))
         .args(["hook", event])
         .current_dir(dir)
         .env_remove("CLAUDE_PROJECT_DIR")
@@ -475,7 +475,7 @@ fn session_hooks_turn_a_session_into_a_run_that_the_agent_can_use() -> TestResul
     assert!(started.status.success());
     assert!(started.stderr.is_empty(), "{}", stderr(&started));
     assert!(
-        stdout(&started).starts_with("Trame: this session is recorded as run 1."),
+        stdout(&started).starts_with("Tramed: this session is recorded as run 1."),
         "{}",
         stdout(&started)
     );
@@ -509,14 +509,14 @@ fn session_hooks_turn_a_session_into_a_run_that_the_agent_can_use() -> TestResul
     )?;
     assert_eq!(
         stdout(&resumed),
-        "Trame: this session continues as run 1. It is working on intent 1.\n"
+        "Tramed: this session continues as run 1. It is working on intent 1.\n"
     );
     Ok(())
 }
 
 #[test]
 fn hooks_never_fail_the_session() -> TestResult {
-    // Outside a git repository, and in one where Trame is not set up.
+    // Outside a git repository, and in one where Tramed is not set up.
     let nowhere = TempDir::new()?;
     let bare = TempDir::new()?;
     assert!(
@@ -551,7 +551,7 @@ fn hooks_never_fail_the_session() -> TestResult {
 #[test]
 fn claude_code_install_writes_the_configuration_once() -> TestResult {
     let dir = project()?;
-    let out = trame(dir.path(), &["claude-code", "install"])?;
+    let out = tramed(dir.path(), &["claude-code", "install"])?;
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(
         stdout(&out).contains("Connected this repository to Claude Code."),
@@ -561,16 +561,16 @@ fn claude_code_install_writes_the_configuration_once() -> TestResult {
 
     let mcp: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(dir.path().join(".mcp.json"))?)?;
-    assert_eq!(mcp["mcpServers"]["trame"]["command"], "trame");
+    assert_eq!(mcp["mcpServers"]["tramed"]["command"], "tramed");
     let settings: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(
         dir.path().join(".claude/settings.json"),
     )?)?;
     assert_eq!(
         settings["hooks"]["SessionEnd"][0]["hooks"][0]["command"],
-        "trame hook session-end"
+        "tramed hook session-end"
     );
 
-    let again = trame(dir.path(), &["claude-code", "install"])?;
+    let again = tramed(dir.path(), &["claude-code", "install"])?;
     assert!(
         stdout(&again).contains("Nothing changed"),
         "{}",
@@ -578,7 +578,7 @@ fn claude_code_install_writes_the_configuration_once() -> TestResult {
     );
 
     // The hook command is hidden from the help: it is not for people.
-    let help = stdout(&trame(dir.path(), &["--help"])?);
+    let help = stdout(&tramed(dir.path(), &["--help"])?);
     assert!(help.contains("claude-code"), "{help}");
     assert!(!help.contains("hook"), "{help}");
     Ok(())
@@ -588,7 +588,7 @@ fn claude_code_install_writes_the_configuration_once() -> TestResult {
 fn a_chore_can_be_proposed_by_hand_and_not_together_with_fix() -> TestResult {
     let dir = project()?;
     let p = dir.path();
-    let out = trame(
+    let out = tramed(
         p,
         &[
             "intent",
@@ -601,9 +601,9 @@ fn a_chore_can_be_proposed_by_hand_and_not_together_with_fix() -> TestResult {
         ],
     )?;
     assert!(out.status.success(), "{}", stderr(&out));
-    assert!(stdout(&trame(p, &["intent", "show", "1"])?).contains("Kind:        Chore"));
+    assert!(stdout(&tramed(p, &["intent", "show", "1"])?).contains("Kind:        Chore"));
 
-    let both = trame(
+    let both = tramed(
         p,
         &[
             "intent", "propose", "--title", "t", "--reason", "r", "--chore", "--fix",
@@ -611,7 +611,7 @@ fn a_chore_can_be_proposed_by_hand_and_not_together_with_fix() -> TestResult {
     )?;
     assert!(!both.status.success());
     assert!(
-        stdout(&trame(p, &["intent", "list"])?).lines().count() == 2,
+        stdout(&tramed(p, &["intent", "list"])?).lines().count() == 2,
         "only one intent"
     );
     Ok(())

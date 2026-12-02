@@ -1,4 +1,4 @@
-//! `trame.toml`: what the repository says about its project.
+//! `tramed.toml`: what the repository says about its project.
 //!
 //! The file is committed. The `[server]` section names the online project
 //! the repository is connected to, so that a teammate who clones it is
@@ -12,7 +12,7 @@ use serde::Deserialize;
 use crate::error::CliError;
 
 /// The file's name, at the repository root.
-pub const FILE: &str = "trame.toml";
+pub const FILE: &str = "tramed.toml";
 
 /// The online project a repository is connected to.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -66,7 +66,7 @@ pub fn write_link(root: &Path, template: &str, link: &Link) -> Result<(), CliErr
     }
     text.push_str(&format!(
         "\n# The online project this repository is connected to. No secret here:\n\
-         # each person signs in with `trame login`.\n\
+         # each person signs in with `tramed login`.\n\
          [server]\nurl = {}\nproject = {}\n",
         toml::Value::String(link.url.clone()),
         link.project

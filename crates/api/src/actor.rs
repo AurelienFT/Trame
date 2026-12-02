@@ -25,17 +25,17 @@ pub struct Actor {
     pub name: String,
 }
 
-impl From<trame_core::ActorKind> for ActorKind {
-    fn from(kind: trame_core::ActorKind) -> Self {
+impl From<tramed_core::ActorKind> for ActorKind {
+    fn from(kind: tramed_core::ActorKind) -> Self {
         match kind {
-            trame_core::ActorKind::Person => Self::Person,
-            trame_core::ActorKind::Agent => Self::Agent,
-            trame_core::ActorKind::Integration => Self::Integration,
+            tramed_core::ActorKind::Person => Self::Person,
+            tramed_core::ActorKind::Agent => Self::Agent,
+            tramed_core::ActorKind::Integration => Self::Integration,
         }
     }
 }
 
-impl From<ActorKind> for trame_core::ActorKind {
+impl From<ActorKind> for tramed_core::ActorKind {
     fn from(kind: ActorKind) -> Self {
         match kind {
             ActorKind::Person => Self::Person,
@@ -45,8 +45,8 @@ impl From<ActorKind> for trame_core::ActorKind {
     }
 }
 
-impl From<&trame_core::Actor> for Actor {
-    fn from(actor: &trame_core::Actor) -> Self {
+impl From<&tramed_core::Actor> for Actor {
+    fn from(actor: &tramed_core::Actor) -> Self {
         Self {
             kind: actor.kind().into(),
             name: actor.name().to_owned(),
@@ -54,7 +54,7 @@ impl From<&trame_core::Actor> for Actor {
     }
 }
 
-impl TryFrom<Actor> for trame_core::Actor {
+impl TryFrom<Actor> for tramed_core::Actor {
     type Error = InvalidData;
 
     fn try_from(actor: Actor) -> Result<Self, InvalidData> {

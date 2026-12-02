@@ -25,7 +25,7 @@ use std::sync::Mutex;
 
 use postgres::types::{FromSql, ToSql};
 use postgres::{Client, Config, IsolationLevel, NoTls, Row, Transaction};
-use trame_core::{
+use tramed_core::{
     Actor, ActorKind, CriterionId, Decision, DecisionId, Evidence, Intent, IntentId, IntentKind,
     Plan, PlanId, Proof, ProofId, ProofProposal, Run, RunId, Signal, SignalId, StepDraft, StepId,
     Store, StoreError,
@@ -59,14 +59,14 @@ impl ProjectId {
     }
 }
 
-/// A Postgres database that holds Trame projects.
+/// A Postgres database that holds Tramed projects.
 pub struct Database {
     config: Config,
 }
 
 impl Database {
     /// Names the database by its connection string, for example
-    /// `postgres://user:password@host:5432/trame`. Nothing is contacted yet.
+    /// `postgres://user:password@host:5432/tramed`. Nothing is contacted yet.
     pub fn at(url: &str) -> Result<Self, StoreError> {
         Ok(Self {
             config: url.parse().map_err(backend)?,
@@ -84,7 +84,7 @@ impl Database {
 
     /// Brings the schema to the version this build understands. Safe to call
     /// at every start and from several processes at once. A database written
-    /// by a newer Trame is refused and left untouched.
+    /// by a newer Tramed is refused and left untouched.
     pub fn migrate(&self) -> Result<(), StoreError> {
         let supported = supported_version()?;
         let mut client = self.connect()?;
@@ -139,7 +139,7 @@ impl Database {
         )?;
         if !has_schema {
             return Err(StoreError::Backend(
-                "the database has no Trame schema yet; migrate it first".into(),
+                "the database has no Tramed schema yet; migrate it first".into(),
             ));
         }
         let found = schema_version(&mut tx)?;
@@ -149,7 +149,7 @@ impl Database {
         if found < supported {
             return Err(StoreError::Backend(
                 format!(
-                    "the database uses schema version {found}, this version of Trame needs \
+                    "the database uses schema version {found}, this version of Tramed needs \
                      {supported}; migrate it first"
                 )
                 .into(),
@@ -315,7 +315,7 @@ fn poisoned() -> StoreError {
     StoreError::Backend("the database connection was left in the middle of an operation".into())
 }
 
-fn corrupt(e: trame_core::Error) -> StoreError {
+fn corrupt(e: tramed_core::Error) -> StoreError {
     StoreError::Corrupt(e.to_string())
 }
 

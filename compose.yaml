@@ -1,4 +1,4 @@
-# Runs Trame's sites on this machine, to look at them.
+# Runs Tramed's sites on this machine, to look at them.
 #
 #   docker compose up --build
 #
@@ -10,7 +10,7 @@
 # Everything listens on this machine only (127.0.0.1). See
 # docs/local-deploy.md.
 
-name: trame
+name: tramed
 
 services:
   # The landing page: the files in landing/, served as they are. Edit a file
@@ -52,9 +52,9 @@ services:
       context: .
       dockerfile: docker/server.Dockerfile
     environment:
-      TRAME_DATABASE_URL: postgres://trame:trame@postgres:5432/postgres
-      TRAME_SIGN_IN_CODES: log
-      TRAME_COOKIES: plain-http
+      TRAMED_DATABASE_URL: postgres://tramed:tramed@postgres:5432/postgres
+      TRAMED_SIGN_IN_CODES: log
+      TRAMED_COOKIES: plain-http
     ports:
       - "127.0.0.1:4002:4002"
     depends_on:
@@ -67,17 +67,17 @@ services:
   # the container, which is what tests want.
   #
   #   docker compose up -d postgres
-  #   TRAME_TEST_POSTGRES_URL=postgres://trame:trame@127.0.0.1:4003/postgres \
-  #     cargo test -p trame-server -- --include-ignored
+  #   TRAMED_TEST_POSTGRES_URL=postgres://tramed:tramed@127.0.0.1:4003/postgres \
+  #     cargo test -p tramed-server -- --include-ignored
   postgres:
     image: postgres:18-alpine
     environment:
-      POSTGRES_USER: trame
-      POSTGRES_PASSWORD: trame
+      POSTGRES_USER: tramed
+      POSTGRES_PASSWORD: tramed
     ports:
       - "127.0.0.1:4003:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U trame"]
+      test: ["CMD-SHELL", "pg_isready -U tramed"]
       interval: 2s
       timeout: 2s
       retries: 15

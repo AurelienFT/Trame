@@ -1,14 +1,14 @@
-# The only part of Trame the internet reaches. TRAME_SITE is the name people
+# The only part of Tramed the internet reaches. TRAMED_SITE is the name people
 # type, without https://. The certificate is asked for and renewed by Caddy.
 
-{$TRAME_SITE} {
+{$TRAMED_SITE} {
 	encode zstd gzip
 
 	header {
 		# Once a browser has seen the site over HTTPS, it never tries HTTP.
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
-		# No other site shows Trame inside one of its own pages.
+		# No other site shows Tramed inside one of its own pages.
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
 		-Server

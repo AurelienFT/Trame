@@ -19,8 +19,8 @@ pub struct Decision {
     pub author: Actor,
 }
 
-impl From<&trame_core::Decision> for Decision {
-    fn from(decision: &trame_core::Decision) -> Self {
+impl From<&tramed_core::Decision> for Decision {
+    fn from(decision: &tramed_core::Decision) -> Self {
         Self {
             id: decision.id().get(),
             title: decision.title().to_owned(),
@@ -31,12 +31,12 @@ impl From<&trame_core::Decision> for Decision {
     }
 }
 
-impl TryFrom<Decision> for trame_core::Decision {
+impl TryFrom<Decision> for tramed_core::Decision {
     type Error = InvalidData;
 
     fn try_from(decision: Decision) -> Result<Self, InvalidData> {
         Ok(Self::record(
-            trame_core::DecisionId::new(decision.id),
+            tramed_core::DecisionId::new(decision.id),
             decision.title,
             decision.choice,
             decision.reason,

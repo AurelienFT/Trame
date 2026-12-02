@@ -1,11 +1,11 @@
 //! The MCP server, driven the way a client drives it: lines in, lines out.
 
 use serde_json::{Value, json};
-use trame_core::{
+use tramed_core::{
     Actor, CommitSha, CriterionId, IntentId, Level, ProofId, RepoPath, RunId, SqliteStore,
     StepDraft, Store, Verdict,
 };
-use trame_mcp::{Repository, Session, serve, tools};
+use tramed_mcp::{Repository, Session, serve, tools};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -146,7 +146,7 @@ fn initialize_answers_with_the_asked_version_tools_and_instructions() -> TestRes
     )?;
     let result = &reply["result"];
     assert_eq!(result["protocolVersion"], "2024-11-05");
-    assert_eq!(result["serverInfo"]["name"], "trame");
+    assert_eq!(result["serverInfo"]["name"], "tramed");
     assert!(result["capabilities"]["tools"].is_object());
     assert!(
         result["instructions"]
@@ -293,7 +293,7 @@ fn an_agent_creates_an_intent_that_stays_pending_and_is_recorded_as_an_agent() -
         text.starts_with("Proposed intent 1: List intents. It has 2 criteria."),
         "{text}"
     );
-    assert!(text.contains("trame intent approve 1"), "{text}");
+    assert!(text.contains("tramed intent approve 1"), "{text}");
 
     let intent = client.store.intent(IntentId::new(1))?;
     assert!(!intent.is_approved());
@@ -315,7 +315,7 @@ fn a_fix_can_be_created_and_a_wrong_kind_is_refused() -> TestResult {
     )?;
     assert_eq!(
         client.store.intent(IntentId::new(1))?.kind(),
-        trame_core::IntentKind::Fix
+        tramed_core::IntentKind::Fix
     );
 
     client.ok(
@@ -324,7 +324,7 @@ fn a_fix_can_be_created_and_a_wrong_kind_is_refused() -> TestResult {
     )?;
     assert_eq!(
         client.store.intent(IntentId::new(2))?.kind(),
-        trame_core::IntentKind::Chore
+        tramed_core::IntentKind::Chore
     );
 
     let text = client.refused(
@@ -513,7 +513,7 @@ fn proof_args(extra: Value) -> Value {
         "criterion": 1,
         "verdict": "done",
         "evidence": "test",
-        "detail": "cargo test -p trame-cli list",
+        "detail": "cargo test -p tramed-cli list",
         "covers": ["crates/cli"]
     });
     if let (Some(args), Some(extra)) = (args.as_object_mut(), extra.as_object()) {
@@ -588,7 +588,7 @@ fn a_refused_start_run_records_no_run() -> TestResult {
 }
 
 #[test]
-fn a_proof_is_tied_to_the_current_commit_and_trame_sets_the_level() -> TestResult {
+fn a_proof_is_tied_to_the_current_commit_and_tramed_sets_the_level() -> TestResult {
     let mut client = working_client()?;
     let text = client.ok("attach_proof", proof_args(json!({})))?;
     assert_eq!(

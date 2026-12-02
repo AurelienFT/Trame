@@ -1,7 +1,7 @@
 //! What a person writes in a project: an intent and its criteria, an
 //! approval, a signal.
 
-use trame_core::{ActorKind, Approval, IntentId, IntentKind};
+use tramed_core::{ActorKind, Approval, IntentId, IntentKind};
 
 use super::Item;
 use crate::data::Snapshot;
@@ -105,7 +105,7 @@ pub fn filed(snapshot: &Snapshot) -> Vec<Item> {
 
 #[cfg(test)]
 mod tests {
-    use trame_core::{Actor, Error, Intent, Signal, SignalId};
+    use tramed_core::{Actor, Error, Intent, Signal, SignalId};
 
     use super::*;
     use crate::data::IntentEntry;
@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn an_intent_with_criteria_waits_for_a_person_then_says_who_approved() -> Result<(), Error> {
-        use trame_core::CriterionId;
+        use tramed_core::CriterionId;
         let mut intent = proposed()?;
         intent.propose_criterion(
             CriterionId::new(1),

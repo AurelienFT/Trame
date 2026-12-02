@@ -15,8 +15,8 @@ pub struct Signal {
     pub source: Actor,
 }
 
-impl From<&trame_core::Signal> for Signal {
-    fn from(signal: &trame_core::Signal) -> Self {
+impl From<&tramed_core::Signal> for Signal {
+    fn from(signal: &tramed_core::Signal) -> Self {
         Self {
             id: signal.id().get(),
             summary: signal.summary().to_owned(),
@@ -25,12 +25,12 @@ impl From<&trame_core::Signal> for Signal {
     }
 }
 
-impl TryFrom<Signal> for trame_core::Signal {
+impl TryFrom<Signal> for tramed_core::Signal {
     type Error = InvalidData;
 
     fn try_from(signal: Signal) -> Result<Self, InvalidData> {
         Ok(Self::file(
-            trame_core::SignalId::new(signal.id),
+            tramed_core::SignalId::new(signal.id),
             signal.summary,
             signal.source.try_into()?,
         )?)

@@ -28,7 +28,7 @@ A zone is a named set of path patterns (gitignore-style globs, relative to
 the repository root) with a policy. Example:
 
 ```toml
-# trame.toml, committed at the repository root
+# tramed.toml, committed at the repository root
 [[zone]]
 name = "payments"
 paths = ["crates/payments/**", "migrations/*payment*"]
@@ -100,9 +100,9 @@ commit reopens (planned in the "commit-tied proofs" PR).
 
 ### Where the configuration lives and who changes it
 
-- `trame.toml` at the repository root, committed, reviewed like code. Not in
-  `.trame/`, which is local state and not committed (decision 0001).
-- `trame.toml` itself always belongs to a built-in zone with
+- `tramed.toml` at the repository root, committed, reviewed like code. Not in
+  `.tramed/`, which is local state and not committed (decision 0001).
+- `tramed.toml` itself always belongs to a built-in zone with
   `agent_runs = "needs_person"` and `person_check = true`, so an agent cannot
   loosen the rules it is held to.
 
@@ -140,7 +140,7 @@ zones as more than they are.
 
 - For: already exists in many repositories and on GitHub.
 - Against: it says who reviews, not what an agent may do or how strong a proof
-  must be, and it ties Trame to one forge's conventions.
+  must be, and it ties Tramed to one forge's conventions.
 - Verdict: rejected as the source of truth. Reading `CODEOWNERS` to suggest
   zones could come later.
 
@@ -159,8 +159,8 @@ zones as more than they are.
 
 ## Consequences
 
-- One more committed file, `trame.toml`, created by `trame init` with no zones.
-- Deriving Done depends on the zones touched, so changing `trame.toml` can
+- One more committed file, `tramed.toml`, created by `tramed init` with no zones.
+- Deriving Done depends on the zones touched, so changing `tramed.toml` can
   change what shows as Done. That is intended, and visible because the file
   is reviewed.
 - Nothing is built in the first slice. The domain model already has what the
@@ -175,4 +175,4 @@ zones as more than they are.
    zone without asking again. Another step that touches the same zone needs
    its own go-ahead. An agent's run that is not tied to a step has no
    go-ahead, so it may not touch a `needs_person` zone.
-3. **File name.** `trame.toml` at the repository root.
+3. **File name.** `tramed.toml` at the repository root.

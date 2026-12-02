@@ -1,7 +1,7 @@
 //! Signing in, and what a signed-in caller learns about itself.
 //!
 //! A person signs in with a code sent to their email address and gets a
-//! *session*. A session can create *tokens*, which the `trame` binary keeps
+//! *session*. A session can create *tokens*, which the `tramed` binary keeps
 //! and which act as a tool of that person. Both are sent as
 //! `Authorization: Bearer <secret>`.
 

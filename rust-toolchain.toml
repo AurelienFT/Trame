@@ -1,5 +1,5 @@
 [toolchain]
 channel = "1.100.1"
 components = ["rustfmt", "clippy"]
-# The domain types in trame-core must keep building for the browser.
+# The domain types in tramed-core must keep building for the browser.
 targets = ["wasm32-unknown-unknown"]

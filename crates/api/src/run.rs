@@ -28,13 +28,13 @@ pub struct Run {
     pub ended: Option<String>,
 }
 
-impl From<&trame_core::Run> for Run {
-    fn from(run: &trame_core::Run) -> Self {
+impl From<&tramed_core::Run> for Run {
+    fn from(run: &tramed_core::Run) -> Self {
         Self {
             id: run.id().get(),
             author: run.author().into(),
-            intent: run.intent().map(trame_core::IntentId::get),
-            step: run.step().map(trame_core::StepId::get),
+            intent: run.intent().map(tramed_core::IntentId::get),
+            step: run.step().map(tramed_core::StepId::get),
             branch: run.branch().map(str::to_owned),
             session: run.session().map(str::to_owned),
             ended: run.ended().map(str::to_owned),
@@ -42,16 +42,16 @@ impl From<&trame_core::Run> for Run {
     }
 }
 
-impl TryFrom<Run> for trame_core::Run {
+impl TryFrom<Run> for tramed_core::Run {
     type Error = InvalidData;
 
     fn try_from(run: Run) -> Result<Self, InvalidData> {
-        let mut rebuilt = Self::start(trame_core::RunId::new(run.id), run.author.try_into()?);
+        let mut rebuilt = Self::start(tramed_core::RunId::new(run.id), run.author.try_into()?);
         match (run.intent, run.step) {
             (Some(intent), step) => {
                 rebuilt = rebuilt.for_work(
-                    trame_core::IntentId::new(intent),
-                    step.map(trame_core::StepId::new),
+                    tramed_core::IntentId::new(intent),
+                    step.map(tramed_core::StepId::new),
                 );
             }
             (None, Some(_)) => {

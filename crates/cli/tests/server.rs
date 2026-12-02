@@ -1,7 +1,7 @@
-//! The real `trame` binary against a real server.
+//! The real `tramed` binary against a real server.
 //!
 //! The server runs in this process and keeps everything in memory and in
-//! SQLite files (`trame_server::testing`), so these tests need neither
+//! SQLite files (`tramed_server::testing`), so these tests need neither
 //! Postgres nor a network. The binary is a separate process and reaches it
 //! over HTTP, as it reaches any server.
 
@@ -12,9 +12,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use trame_client::{HttpStore, Server};
-use trame_core::{Actor, Store};
-use trame_server::testing::Outbox;
+use tramed_client::{HttpStore, Server};
+use tramed_core::{Actor, Store};
+use tramed_server::testing::Outbox;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Failure = Box<dyn std::error::Error>;
@@ -25,7 +25,7 @@ impl TempDir {
     fn new() -> std::io::Result<Self> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("trame-online-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tramed-online-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         Ok(Self(dir.canonicalize()?))
     }
@@ -49,9 +49,9 @@ struct Online {
 
 impl Online {
     fn start() -> Result<Self, Failure> {
-        let (app, outbox) = trame_server::testing::in_memory()?;
+        let (app, outbox) = tramed_server::testing::in_memory()?;
         Ok(Self {
-            address: trame_server::testing::serve(app)?,
+            address: tramed_server::testing::serve(app)?,
             outbox,
         })
     }
@@ -111,22 +111,22 @@ impl Machine {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_trame"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_tramed"));
         command
             .args(args)
             .current_dir(self.repo.path())
-            .env("TRAME_CONFIG_DIR", self.config.path())
-            .env_remove("TRAME_TOKEN")
+            .env("TRAMED_CONFIG_DIR", self.config.path())
+            .env_remove("TRAMED_TOKEN")
             .env_remove("CLAUDE_PROJECT_DIR");
         command
     }
 
-    fn trame(&self, args: &[&str]) -> std::io::Result<Output> {
+    fn tramed(&self, args: &[&str]) -> std::io::Result<Output> {
         self.command(args).stdin(Stdio::null()).output()
     }
 
     /// Runs a command and writes `input` to its standard input.
-    fn trame_given(&self, args: &[&str], input: &str) -> std::io::Result<Output> {
+    fn tramed_given(&self, args: &[&str], input: &str) -> std::io::Result<Output> {
         let mut child = self
             .command(args)
             .stdin(Stdio::piped())
@@ -139,7 +139,7 @@ impl Machine {
         child.wait_with_output()
     }
 
-    /// Runs `trame login` the way a person does: asks for the code, then
+    /// Runs `tramed login` the way a person does: asks for the code, then
     /// types the one that arrived. `typed` replaces the real code.
     fn login(&self, online: &Online, email: &str, typed: Option<&str>) -> Result<Output, Failure> {
         let already = online.outbox.count();
@@ -160,7 +160,7 @@ impl Machine {
         self.config.path().join("credentials.toml")
     }
 
-    /// The token `trame login` kept for the server.
+    /// The token `tramed login` kept for the server.
     fn token(&self, online: &Online) -> Result<String, Failure> {
         let file: toml::Table = std::fs::read_to_string(self.credentials())?.parse()?;
         Ok(file["servers"][online.address.as_str()]["token"]
@@ -214,7 +214,7 @@ fn login_keeps_a_token_outside_the_repository_and_whoami_knows_the_person() -> T
 
     // What is kept is a token, in the person's own files, for them only.
     let token = machine.token(&online)?;
-    assert!(token.starts_with("trame_token_"), "{token}");
+    assert!(token.starts_with("tramed_token_"), "{token}");
     assert!(!said.contains(&token));
     #[cfg(unix)]
     {
@@ -234,9 +234,12 @@ fn login_keeps_a_token_outside_the_repository_and_whoami_knows_the_person() -> T
     // The server takes the token for a tool of Ada's, not for Ada herself.
     let me = online.remote().me(&token)?;
     assert_eq!(me.person.email, "ada@example.org");
-    assert_eq!(me.signed_in_with, trame_api::account::CredentialKind::Token);
+    assert_eq!(
+        me.signed_in_with,
+        tramed_api::account::CredentialKind::Token
+    );
 
-    let who = machine.trame(&["whoami", "--server", &online.address])?;
+    let who = machine.tramed(&["whoami", "--server", &online.address])?;
     assert_eq!(
         stdout(&who),
         format!(
@@ -251,7 +254,7 @@ fn login_keeps_a_token_outside_the_repository_and_whoami_knows_the_person() -> T
 fn a_wrong_code_signs_nobody_in() -> TestResult {
     let online = Online::start()?;
     let machine = Machine::new("Ada Lovelace")?;
-    let out = machine.login(&online, "ada@example.org", Some("trame_code_guess"))?;
+    let out = machine.login(&online, "ada@example.org", Some("tramed_code_guess"))?;
     assert_eq!(out.status.code(), Some(1));
     assert!(
         stderr(&out).contains("sign-in code is not valid"),
@@ -260,10 +263,10 @@ fn a_wrong_code_signs_nobody_in() -> TestResult {
     );
     assert!(!machine.credentials().exists());
 
-    let who = machine.trame(&["whoami", "--server", &online.address])?;
+    let who = machine.tramed(&["whoami", "--server", &online.address])?;
     assert_eq!(who.status.code(), Some(1));
     assert!(
-        stderr(&who).contains("Run `trame login`"),
+        stderr(&who).contains("Run `tramed login`"),
         "{}",
         stderr(&who)
     );
@@ -276,13 +279,13 @@ fn logout_ends_the_token_here_and_on_the_server() -> TestResult {
     let (machine, _, _) = ada_signed_in(&online)?;
     let token = machine.token(&online)?;
 
-    let out = machine.trame(&["logout", "--server", &online.address])?;
+    let out = machine.tramed(&["logout", "--server", &online.address])?;
     assert_eq!(stdout(&out), format!("Signed out of {}.\n", online.address));
     assert!(!std::fs::read_to_string(machine.credentials())?.contains(&token));
     let refused = online.remote().me(&token);
     assert!(refused.is_err_and(|failure| failure.is_not_signed_in()));
 
-    let again = machine.trame(&["logout", "--server", &online.address])?;
+    let again = machine.tramed(&["logout", "--server", &online.address])?;
     assert!(
         stdout(&again).contains("You were not signed in"),
         "{}",
@@ -295,7 +298,7 @@ fn logout_ends_the_token_here_and_on_the_server() -> TestResult {
 fn a_command_about_a_server_says_when_none_is_named() -> TestResult {
     let machine = Machine::new("Ada Lovelace")?;
     for command in ["login", "logout", "whoami"] {
-        let out = machine.trame(&[command])?;
+        let out = machine.tramed(&[command])?;
         assert_eq!(out.status.code(), Some(1));
         assert!(
             stderr(&out).contains("--server <address>"),
@@ -315,7 +318,7 @@ fn init_connects_the_repository_and_the_commands_write_to_the_server() -> TestRe
     let server = online.address.as_str();
 
     // Nothing chosen yet: the person is shown what they can do.
-    let listed = machine.trame(&["init", "--server", server])?;
+    let listed = machine.tramed(&["init", "--server", server])?;
     assert_eq!(listed.status.code(), Some(1));
     assert!(
         stdout(&listed).contains("There is no project yet"),
@@ -327,9 +330,9 @@ fn init_connects_the_repository_and_the_commands_write_to_the_server() -> TestRe
         "{}",
         stdout(&listed)
     );
-    assert!(!machine.repo.path().join("trame.toml").exists());
+    assert!(!machine.repo.path().join("tramed.toml").exists());
 
-    let out = machine.trame(&["init", "--server", server, "--new", "difference engine"])?;
+    let out = machine.tramed(&["init", "--server", server, "--new", "difference engine"])?;
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(
         stdout(&out).contains("connected to project 1 \"difference engine\""),
@@ -338,15 +341,15 @@ fn init_connects_the_repository_and_the_commands_write_to_the_server() -> TestRe
     );
 
     // The link is in the committed file; no secret, and no local database.
-    let config = std::fs::read_to_string(machine.repo.path().join("trame.toml"))?;
+    let config = std::fs::read_to_string(machine.repo.path().join("tramed.toml"))?;
     let parsed: toml::Table = config.parse()?;
     assert_eq!(parsed["server"]["url"].as_str(), Some(server));
     assert_eq!(parsed["server"]["project"].as_integer(), Some(1));
-    assert!(!config.contains("trame_token_"));
-    assert!(config.starts_with("# Trame configuration."), "{config}");
-    assert!(!machine.repo.path().join(".trame").exists());
+    assert!(!config.contains("tramed_token_"));
+    assert!(config.starts_with("# Tramed configuration."), "{config}");
+    assert!(!machine.repo.path().join(".tramed").exists());
 
-    let again = machine.trame(&["init", "--server", server])?;
+    let again = machine.tramed(&["init", "--server", server])?;
     assert!(again.status.success());
     assert!(
         stdout(&again).contains("already connected to project 1"),
@@ -354,12 +357,12 @@ fn init_connects_the_repository_and_the_commands_write_to_the_server() -> TestRe
         stdout(&again)
     );
     assert_eq!(
-        std::fs::read_to_string(machine.repo.path().join("trame.toml"))?,
+        std::fs::read_to_string(machine.repo.path().join("tramed.toml"))?,
         config
     );
 
     // A command of the first slice, unchanged, now writes to the server.
-    let out = machine.trame(&[
+    let out = machine.tramed(&[
         "intent",
         "propose",
         "--title",
@@ -374,10 +377,10 @@ fn init_connects_the_repository_and_the_commands_write_to_the_server() -> TestRe
     // git calls her "Ada Lovelace"; the server records the account.
     assert_eq!(on_server[0].proposed_by(), &Actor::person("ada")?);
 
-    let shown = stdout(&machine.trame(&["intent", "show", "1"])?);
+    let shown = stdout(&machine.tramed(&["intent", "show", "1"])?);
     assert!(shown.contains("Intent 1: Carry the one"), "{shown}");
     // `whoami` needs no address in a connected repository.
-    assert!(stdout(&machine.trame(&["whoami"])?).contains("as ada"));
+    assert!(stdout(&machine.tramed(&["whoami"])?).contains("as ada"));
     Ok(())
 }
 
@@ -387,24 +390,24 @@ fn a_teammate_who_clones_the_repository_works_on_the_same_project() -> TestResul
     let (ada, session, organisation) = ada_signed_in(&online)?;
     let server = online.address.as_str();
     assert!(
-        ada.trame(&["init", "--server", server, "--new", "engine"])?
+        ada.tramed(&["init", "--server", server, "--new", "engine"])?
             .status
             .success()
     );
-    ada.trame(&["intent", "propose", "--title", "From Ada", "--reason", "r"])?;
+    ada.tramed(&["intent", "propose", "--title", "From Ada", "--reason", "r"])?;
 
-    // Grace clones: she gets trame.toml, and nothing else of Ada's.
+    // Grace clones: she gets tramed.toml, and nothing else of Ada's.
     let grace = Machine::new("Grace Hopper")?;
     std::fs::copy(
-        ada.repo.path().join("trame.toml"),
-        grace.repo.path().join("trame.toml"),
+        ada.repo.path().join("tramed.toml"),
+        grace.repo.path().join("tramed.toml"),
     )?;
 
     // Not signed in yet: she is told what to run.
-    let out = grace.trame(&["intent", "list"])?;
+    let out = grace.tramed(&["intent", "list"])?;
     assert_eq!(out.status.code(), Some(1));
     assert!(
-        stderr(&out).contains("Run `trame login`"),
+        stderr(&out).contains("Run `tramed login`"),
         "{}",
         stderr(&out)
     );
@@ -416,7 +419,7 @@ fn a_teammate_who_clones_the_repository_works_on_the_same_project() -> TestResul
             .status
             .success()
     );
-    let out = grace.trame(&["intent", "list"])?;
+    let out = grace.tramed(&["intent", "list"])?;
     assert_eq!(out.status.code(), Some(1));
     assert!(
         stderr(&out).contains("no project with id 1"),
@@ -430,9 +433,9 @@ fn a_teammate_who_clones_the_repository_works_on_the_same_project() -> TestResul
         .send_json(serde_json::json!({ "email": "grace@example.org" }))?;
     assert_eq!(invited.status().as_u16(), 200);
 
-    let listed = stdout(&grace.trame(&["intent", "list"])?);
+    let listed = stdout(&grace.tramed(&["intent", "list"])?);
     assert!(listed.contains("From Ada"), "{listed}");
-    grace.trame(&[
+    grace.tramed(&[
         "intent",
         "propose",
         "--title",
@@ -440,7 +443,7 @@ fn a_teammate_who_clones_the_repository_works_on_the_same_project() -> TestResul
         "--reason",
         "r",
     ])?;
-    let listed = stdout(&ada.trame(&["intent", "list"])?);
+    let listed = stdout(&ada.tramed(&["intent", "list"])?);
     assert!(listed.contains("From Grace"), "{listed}");
 
     // An existing project is connected to by its number.
@@ -451,12 +454,12 @@ fn a_teammate_who_clones_the_repository_works_on_the_same_project() -> TestResul
             .status
             .success()
     );
-    let choices = stdout(&third.trame(&["init", "--server", server])?);
+    let choices = stdout(&third.tramed(&["init", "--server", server])?);
     assert!(choices.contains("1  engine (Engines)"), "{choices}");
-    let out = third.trame(&["init", "--server", server, "--project", "1"])?;
+    let out = third.tramed(&["init", "--server", server, "--project", "1"])?;
     assert!(out.status.success(), "{}", stderr(&out));
-    assert!(stdout(&third.trame(&["intent", "list"])?).contains("From Grace"));
-    let out = third.trame(&["init", "--server", server, "--project", "7"])?;
+    assert!(stdout(&third.tramed(&["intent", "list"])?).contains("From Grace"));
+    let out = third.tramed(&["init", "--server", server, "--project", "7"])?;
     assert_eq!(out.status.code(), Some(1));
     Ok(())
 }
@@ -467,10 +470,10 @@ fn connecting_needs_a_sign_in_an_organisation_and_a_project_one_can_reach() -> T
     let server = online.address.as_str();
     let machine = Machine::new("Lin")?;
 
-    let out = machine.trame(&["init", "--server", server, "--new", "x"])?;
+    let out = machine.tramed(&["init", "--server", server, "--new", "x"])?;
     assert_eq!(out.status.code(), Some(1));
     assert!(
-        stderr(&out).contains("Run `trame login`"),
+        stderr(&out).contains("Run `tramed login`"),
         "{}",
         stderr(&out)
     );
@@ -481,7 +484,7 @@ fn connecting_needs_a_sign_in_an_organisation_and_a_project_one_can_reach() -> T
             .status
             .success()
     );
-    let out = machine.trame(&["init", "--server", server, "--new", "x"])?;
+    let out = machine.tramed(&["init", "--server", server, "--new", "x"])?;
     assert_eq!(out.status.code(), Some(1));
     assert!(
         stderr(&out).contains("not in any organisation"),
@@ -493,7 +496,7 @@ fn connecting_needs_a_sign_in_an_organisation_and_a_project_one_can_reach() -> T
     let session = online.session("lin@example.org")?;
     online.remote().create_organisation(&session, "First")?;
     let second = online.remote().create_organisation(&session, "Second")?.id;
-    let out = machine.trame(&["init", "--server", server, "--new", "x"])?;
+    let out = machine.tramed(&["init", "--server", server, "--new", "x"])?;
     assert_eq!(out.status.code(), Some(1));
     assert!(
         stderr(&out).contains("--organisation <number>"),
@@ -502,13 +505,13 @@ fn connecting_needs_a_sign_in_an_organisation_and_a_project_one_can_reach() -> T
     );
     assert!(stderr(&out).contains("Second"), "{}", stderr(&out));
 
-    let out = machine.trame(&["init", "--server", server, "--project", "41"])?;
+    let out = machine.tramed(&["init", "--server", server, "--project", "41"])?;
     assert_eq!(out.status.code(), Some(1));
     assert!(stderr(&out).contains("no project 41"), "{}", stderr(&out));
-    assert!(!machine.repo.path().join("trame.toml").exists());
+    assert!(!machine.repo.path().join("tramed.toml").exists());
 
     let chosen = second.to_string();
-    let out = machine.trame(&[
+    let out = machine.tramed(&[
         "init",
         "--server",
         server,
@@ -522,7 +525,7 @@ fn connecting_needs_a_sign_in_an_organisation_and_a_project_one_can_reach() -> T
     assert_eq!(projects.len(), 1);
 
     // Connected: it cannot be connected elsewhere by accident.
-    let out = machine.trame(&["init", "--server", "http://127.0.0.1:9", "--new", "y"])?;
+    let out = machine.tramed(&["init", "--server", "http://127.0.0.1:9", "--new", "y"])?;
     assert_eq!(out.status.code(), Some(1));
     assert!(
         stderr(&out).contains("already connected"),
@@ -538,7 +541,7 @@ fn a_token_in_the_environment_is_used_without_any_file() -> TestResult {
     let (ada, session, _) = ada_signed_in(&online)?;
     let server = online.address.as_str();
     assert!(
-        ada.trame(&["init", "--server", server, "--new", "engine"])?
+        ada.tramed(&["init", "--server", server, "--new", "engine"])?
             .status
             .success()
     );
@@ -546,12 +549,12 @@ fn a_token_in_the_environment_is_used_without_any_file() -> TestResult {
 
     let ci = Machine::new("ci")?;
     std::fs::copy(
-        ada.repo.path().join("trame.toml"),
-        ci.repo.path().join("trame.toml"),
+        ada.repo.path().join("tramed.toml"),
+        ci.repo.path().join("tramed.toml"),
     )?;
     let out = ci
         .command(&["intent", "list"])
-        .env("TRAME_TOKEN", &token)
+        .env("TRAMED_TOKEN", &token)
         .stdin(Stdio::null())
         .output()?;
     assert!(out.status.success(), "{}", stderr(&out));
@@ -568,18 +571,18 @@ fn an_agent_session_writes_to_the_server_through_the_hooks_and_the_mcp_server() 
     let server = online.address.as_str();
     assert!(
         machine
-            .trame(&["init", "--server", server, "--new", "engine"])?
+            .tramed(&["init", "--server", server, "--new", "engine"])?
             .status
             .success()
     );
 
-    let started = machine.trame_given(
+    let started = machine.tramed_given(
         &["hook", "session-start"],
         r#"{"session_id":"abc","hook_event_name":"SessionStart"}"#,
     )?;
     assert!(started.status.success(), "{}", stderr(&started));
     assert!(
-        stdout(&started).starts_with("Trame: this session is recorded as run 1."),
+        stdout(&started).starts_with("Tramed: this session is recorded as run 1."),
         "{}",
         stdout(&started)
     );
@@ -590,13 +593,13 @@ fn an_agent_session_writes_to_the_server_through_the_hooks_and_the_mcp_server() 
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"create_intent","arguments":{"title":"From an agent","reason":"Test","criteria":["It works"]}}}"#,
     ]
     .join("\n");
-    let mcp = machine.trame_given(&["mcp"], &format!("{calls}\n"))?;
+    let mcp = machine.tramed_given(&["mcp"], &format!("{calls}\n"))?;
     assert!(mcp.status.success(), "{}", stderr(&mcp));
     let last: serde_json::Value =
         serde_json::from_str(stdout(&mcp).lines().last().ok_or("no reply")?)?;
     assert_eq!(last["result"]["isError"], false, "{last}");
 
-    let ended = machine.trame_given(
+    let ended = machine.tramed_given(
         &["hook", "session-end"],
         r#"{"session_id":"abc","reason":"exit"}"#,
     )?;
@@ -621,20 +624,20 @@ fn an_agent_session_writes_to_the_server_through_the_hooks_and_the_mcp_server() 
 /// long. Returns what the start hook said.
 fn hooks_step_aside(machine: &Machine) -> Result<String, Failure> {
     let begun = Instant::now();
-    let started = machine.trame_given(&["hook", "session-start"], r#"{"session_id":"abc"}"#)?;
-    let ended = machine.trame_given(&["hook", "session-end"], r#"{"session_id":"abc"}"#)?;
+    let started = machine.tramed_given(&["hook", "session-start"], r#"{"session_id":"abc"}"#)?;
+    let ended = machine.tramed_given(&["hook", "session-end"], r#"{"session_id":"abc"}"#)?;
     let waited = begun.elapsed();
 
     assert!(started.status.success() && ended.status.success());
     let said = stdout(&started);
     assert!(
-        said.starts_with("Trame: this session is not recorded: "),
+        said.starts_with("Tramed: this session is not recorded: "),
         "{said}"
     );
     assert_eq!(said.trim_end(), stderr(&started).trim_end());
     assert!(stdout(&ended).is_empty());
     assert!(
-        stderr(&ended).starts_with("Trame: this session is not recorded: "),
+        stderr(&ended).starts_with("Tramed: this session is not recorded: "),
         "{}",
         stderr(&ended)
     );
@@ -644,7 +647,7 @@ fn hooks_step_aside(machine: &Machine) -> Result<String, Failure> {
 
 fn connected_to(address: &str, machine: &Machine) -> std::io::Result<()> {
     std::fs::write(
-        machine.repo.path().join("trame.toml"),
+        machine.repo.path().join("tramed.toml"),
         format!("[server]\nurl = \"{address}\"\nproject = 1\n"),
     )
 }
@@ -660,7 +663,7 @@ fn a_hook_never_fails_a_session_when_the_server_cannot_be_reached() -> TestResul
     // With a token, so that the network is what fails.
     std::fs::write(
         machine.credentials(),
-        format!("[servers.\"http://127.0.0.1:{port}\"]\ntoken = \"trame_token_x\"\n"),
+        format!("[servers.\"http://127.0.0.1:{port}\"]\ntoken = \"tramed_token_x\"\n"),
     )?;
     let said = hooks_step_aside(&machine)?;
     assert!(said.contains("could not be reached"), "{said}");
@@ -685,7 +688,7 @@ fn a_hook_gives_up_on_a_server_that_accepts_and_never_answers() -> TestResult {
     connected_to(&address, &machine)?;
     std::fs::write(
         machine.credentials(),
-        format!("[servers.\"{address}\"]\ntoken = \"trame_token_x\"\n"),
+        format!("[servers.\"{address}\"]\ntoken = \"tramed_token_x\"\n"),
     )?;
     hooks_step_aside(&machine)?;
     Ok(())
@@ -697,7 +700,7 @@ fn a_hook_never_fails_a_session_when_nobody_signed_in_or_the_token_was_ended() -
     let (ada, _, _) = ada_signed_in(&online)?;
     let server = online.address.as_str();
     assert!(
-        ada.trame(&["init", "--server", server, "--new", "engine"])?
+        ada.tramed(&["init", "--server", server, "--new", "engine"])?
             .status
             .success()
     );
@@ -705,15 +708,15 @@ fn a_hook_never_fails_a_session_when_nobody_signed_in_or_the_token_was_ended() -
     // A clone on a machine where nobody signed in.
     let fresh = Machine::new("Grace Hopper")?;
     std::fs::copy(
-        ada.repo.path().join("trame.toml"),
-        fresh.repo.path().join("trame.toml"),
+        ada.repo.path().join("tramed.toml"),
+        fresh.repo.path().join("tramed.toml"),
     )?;
     let said = hooks_step_aside(&fresh)?;
-    assert!(said.contains("Run `trame login`"), "{said}");
+    assert!(said.contains("Run `tramed login`"), "{said}");
 
     // Ada's token is ended on the server, and her machine still has it.
     online.remote().sign_out(&ada.token(&online)?)?;
     let said = hooks_step_aside(&ada)?;
-    assert!(said.contains("Run `trame login`"), "{said}");
+    assert!(said.contains("Run `tramed login`"), "{said}");
     Ok(())
 }

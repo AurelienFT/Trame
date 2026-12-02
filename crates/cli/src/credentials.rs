@@ -1,11 +1,11 @@
-//! Where the binary keeps the tokens it got from `trame login`.
+//! Where the binary keeps the tokens it got from `tramed login`.
 //!
 //! One file per person, outside any repository:
-//! `$XDG_CONFIG_HOME/trame/credentials.toml`, or
-//! `~/.config/trame/credentials.toml`. It is readable by its owner only.
-//! `TRAME_CONFIG_DIR` names another directory.
+//! `$XDG_CONFIG_HOME/tramed/credentials.toml`, or
+//! `~/.config/tramed/credentials.toml`. It is readable by its owner only.
+//! `TRAMED_CONFIG_DIR` names another directory.
 //!
-//! `TRAME_TOKEN`, when set, is used instead of the file, for machines where
+//! `TRAMED_TOKEN`, when set, is used instead of the file, for machines where
 //! nobody can sign in by hand.
 
 use std::collections::BTreeMap;
@@ -19,7 +19,7 @@ use crate::error::CliError;
 
 const FILE: &str = "credentials.toml";
 const HEADER: &str = "\
-# Written by `trame login`. Whoever reads this file can act for you on the
+# Written by `tramed login`. Whoever reads this file can act for you on the
 # servers it names: keep it to yourself and never commit it.
 ";
 
@@ -41,17 +41,17 @@ pub fn address(server: &str) -> String {
 
 fn directory() -> Result<PathBuf, CliError> {
     let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    if let Some(dir) = set("TRAME_CONFIG_DIR") {
+    if let Some(dir) = set("TRAMED_CONFIG_DIR") {
         return Ok(PathBuf::from(dir));
     }
     if let Some(dir) = set("XDG_CONFIG_HOME") {
-        return Ok(PathBuf::from(dir).join("trame"));
+        return Ok(PathBuf::from(dir).join("tramed"));
     }
     if let Some(home) = set("HOME") {
-        return Ok(PathBuf::from(home).join(".config").join("trame"));
+        return Ok(PathBuf::from(home).join(".config").join("tramed"));
     }
     if let Some(dir) = set("APPDATA") {
-        return Ok(PathBuf::from(dir).join("trame"));
+        return Ok(PathBuf::from(dir).join("tramed"));
     }
     Err(CliError::NoHome)
 }
@@ -103,7 +103,7 @@ fn store(path: &Path, credentials: &Credentials) -> Result<(), CliError> {
 
 /// The token to use on `server`, if the person signed in to it.
 pub fn token_for(server: &str) -> Result<Option<String>, CliError> {
-    if let Some(token) = std::env::var("TRAME_TOKEN")
+    if let Some(token) = std::env::var("TRAMED_TOKEN")
         .ok()
         .map(|token| token.trim().to_owned())
         .filter(|token| !token.is_empty())

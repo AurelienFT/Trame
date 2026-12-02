@@ -10,9 +10,9 @@ mod common;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use trame_client::HttpStore;
-use trame_core::{Actor, Store, StoreError};
-use trame_server::organisations::{Organisations, Removal, Role};
+use tramed_client::HttpStore;
+use tramed_core::{Actor, Store, StoreError};
+use tramed_server::organisations::{Organisations, Removal, Role};
 
 use common::{Failure, Server, TestDb, TestResult, code_of, raw};
 
@@ -424,7 +424,7 @@ fn creating_an_organisation_needs_a_session() -> TestResult {
 // --- On Postgres -------------------------------------------------------------
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn every_journey_holds_with_everything_in_postgres() -> TestResult {
     for (tag, journey) in JOURNEYS {
         // A database each: the journeys reuse the same addresses.
@@ -436,7 +436,7 @@ fn every_journey_holds_with_everything_in_postgres() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn a_project_without_organisation_is_reached_by_nobody() -> TestResult {
     let db = TestDb::migrated("org_orphan")?;
     let database = Arc::new(db.database()?);
@@ -451,7 +451,7 @@ fn a_project_without_organisation_is_reached_by_nobody() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn a_project_cannot_be_made_in_an_organisation_that_does_not_exist() -> TestResult {
     let db = TestDb::migrated("org_missing")?;
     let database = db.database()?;
@@ -470,7 +470,7 @@ fn a_project_cannot_be_made_in_an_organisation_that_does_not_exist() -> TestResu
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn two_owners_removing_each_other_at_once_leave_one() -> TestResult {
     let db = TestDb::migrated("org_race")?;
     let database = db.database()?;

@@ -12,8 +12,8 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use trame_server::email::SmtpMailer;
-use trame_server::http::App;
+use tramed_server::email::SmtpMailer;
+use tramed_server::http::App;
 
 use common::{Failure, TestDb, TestResult, raw, serve};
 
@@ -33,7 +33,7 @@ impl Inbox {
             .rev()
             .find(|message| message.contains(&format!("To: {email}")))?
             .lines()
-            .find(|line| line.starts_with("trame_code_"))
+            .find(|line| line.starts_with("tramed_code_"))
             .map(|line| line.trim().to_owned())
     }
 }
@@ -92,7 +92,7 @@ fn provider() -> Result<(String, Inbox), Failure> {
 
 /// A server that sends its codes through `smtp`. Returns its address.
 fn server_sending_through(mut app: App, smtp: &str) -> Result<String, Failure> {
-    app.mailer = Arc::new(SmtpMailer::new(smtp, "Trame <sign-in@trame.example>")?);
+    app.mailer = Arc::new(SmtpMailer::new(smtp, "Tramed <sign-in@tramed.example>")?);
     Ok(serve(app)?)
 }
 
@@ -114,7 +114,7 @@ fn confirm(server: &str, code: &str) -> Result<(u16, Value), Failure> {
 #[test]
 fn a_person_signs_in_with_the_code_they_received_by_email() -> TestResult {
     let (smtp, inbox) = provider()?;
-    let (app, outbox) = trame_server::testing::in_memory()?;
+    let (app, outbox) = tramed_server::testing::in_memory()?;
     let server = server_sending_through(app, &smtp)?;
 
     assert_eq!(ask(&server, " Ada@Example.org ")?, (200, json!({})));
@@ -124,11 +124,11 @@ fn a_person_signs_in_with_the_code_they_received_by_email() -> TestResult {
     let message = &received[0];
     assert!(message.contains("To: ada@example.org"), "{message}");
     assert!(
-        message.contains("From: Trame <sign-in@trame.example>"),
+        message.contains("From: Tramed <sign-in@tramed.example>"),
         "{message}"
     );
     assert!(
-        message.contains("Subject: Your Trame sign-in code"),
+        message.contains("Subject: Your Tramed sign-in code"),
         "{message}"
     );
     assert!(
@@ -173,18 +173,18 @@ fn no_more_than_five_codes_wait_for_one_address(server: &str, inbox: &Inbox) -> 
 #[test]
 fn no_more_than_five_codes_wait_for_one_address_in_memory() -> TestResult {
     let (smtp, inbox) = provider()?;
-    let (app, _) = trame_server::testing::in_memory()?;
+    let (app, _) = tramed_server::testing::in_memory()?;
     let server = server_sending_through(app, &smtp)?;
     no_more_than_five_codes_wait_for_one_address(&server, &inbox)
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn no_more_than_five_codes_wait_for_one_address_in_postgres() -> TestResult {
     let (smtp, inbox) = provider()?;
     let db = TestDb::migrated("email_limit")?;
     let database = Arc::new(db.database()?);
-    let (mut app, _) = trame_server::testing::in_memory()?;
+    let (mut app, _) = tramed_server::testing::in_memory()?;
     app.accounts = database.clone();
     app.organisations = database;
     let server = server_sending_through(app, &smtp)?;
@@ -203,7 +203,7 @@ fn no_more_than_five_codes_wait_for_one_address_in_postgres() -> TestResult {
 fn when_the_provider_is_down_the_person_is_told_without_details() -> TestResult {
     // A port nothing listens on.
     let free = TcpListener::bind("127.0.0.1:0")?.local_addr()?;
-    let (app, _) = trame_server::testing::in_memory()?;
+    let (app, _) = tramed_server::testing::in_memory()?;
     let server = server_sending_through(app, &format!("smtp://{free}"))?;
 
     let (status, answer) = ask(&server, "ada@example.org")?;

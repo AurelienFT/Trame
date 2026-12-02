@@ -9,7 +9,7 @@
 //!
 //! - a **session**, which a person gets by signing in themselves. It acts
 //!   as that person;
-//! - a **token**, which a session creates for the `trame` binary. It acts as
+//! - a **token**, which a session creates for the `tramed` binary. It acts as
 //!   a tool of that person: what it writes comes from an agent, under the
 //!   name the agent declares, or from that person working by hand.
 //!
@@ -17,9 +17,9 @@
 //! server records. A client never chooses which person it is.
 
 use sha2::{Digest as _, Sha256};
-use trame_api::account::CredentialKind;
-use trame_api::{Problem, Refusal};
-use trame_core::{Actor, ActorKind, StoreError};
+use tramed_api::account::CredentialKind;
+use tramed_api::{Problem, Refusal};
+use tramed_core::{Actor, ActorKind, StoreError};
 
 /// How many minutes a sign-in code can be used after it was sent.
 pub const CODE_MINUTES: u64 = 15;
@@ -43,7 +43,7 @@ pub struct Person {
     pub email: String,
 }
 
-impl From<&Person> for trame_api::account::Person {
+impl From<&Person> for tramed_api::account::Person {
     fn from(person: &Person) -> Self {
         Self {
             id: person.id,
@@ -147,7 +147,7 @@ pub enum Purpose {
     SignInCode,
     /// A person's session.
     Session,
-    /// A token for the `trame` binary.
+    /// A token for the `tramed` binary.
     Token,
 }
 
@@ -157,9 +157,9 @@ pub fn new_secret(purpose: Purpose) -> Result<String, StoreError> {
     getrandom::fill(&mut bytes)
         .map_err(|e| StoreError::Backend(format!("no random bytes available: {e}").into()))?;
     let mut secret = String::from(match purpose {
-        Purpose::SignInCode => "trame_code_",
-        Purpose::Session => "trame_session_",
-        Purpose::Token => "trame_token_",
+        Purpose::SignInCode => "tramed_code_",
+        Purpose::Session => "tramed_session_",
+        Purpose::Token => "tramed_token_",
     });
     for byte in bytes {
         secret.push_str(&format!("{byte:02x}"));
@@ -228,7 +228,7 @@ pub struct LogMailer;
 
 impl Mailer for LogMailer {
     fn send_sign_in_code(&self, email: &str, code: &str) -> Result<(), StoreError> {
-        eprintln!("trame-server: sign-in code for {email}: {code}");
+        eprintln!("tramed-server: sign-in code for {email}: {code}");
         Ok(())
     }
 }
@@ -325,10 +325,10 @@ mod tests {
     fn secrets_are_long_different_and_say_what_they_are() -> TestResult {
         let (first, second) = (new_secret(Purpose::Token)?, new_secret(Purpose::Token)?);
         assert_ne!(first, second);
-        assert!(first.starts_with("trame_token_"));
-        assert_eq!(first.len(), "trame_token_".len() + 64);
-        assert!(new_secret(Purpose::Session)?.starts_with("trame_session_"));
-        assert!(new_secret(Purpose::SignInCode)?.starts_with("trame_code_"));
+        assert!(first.starts_with("tramed_token_"));
+        assert_eq!(first.len(), "tramed_token_".len() + 64);
+        assert!(new_secret(Purpose::Session)?.starts_with("tramed_session_"));
+        assert!(new_secret(Purpose::SignInCode)?.starts_with("tramed_code_"));
         Ok(())
     }
 

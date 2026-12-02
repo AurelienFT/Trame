@@ -4,7 +4,7 @@
 mod common;
 
 use serde_json::{Value, json};
-use trame_server::http::{Cookies, session_cookie};
+use tramed_server::http::{Cookies, session_cookie};
 
 use common::{Failure, Server, TestResult};
 
@@ -84,10 +84,10 @@ fn a_browser_gets_its_session_in_a_cookie_and_never_sees_the_secret() -> TestRes
         answer.body,
         json!({ "person": { "id": 1, "name": "ada", "email": "ada@example.org" } })
     );
-    assert!(!answer.body.to_string().contains("trame_session_"));
+    assert!(!answer.body.to_string().contains("tramed_session_"));
 
     let set = answer.set_cookie.unwrap_or_default();
-    assert!(set.starts_with("trame_session=trame_session_"), "{set}");
+    assert!(set.starts_with("tramed_session=tramed_session_"), "{set}");
     for attribute in [
         "; HttpOnly",
         "; SameSite=Strict",
@@ -216,12 +216,12 @@ fn a_write_that_rides_on_the_cookie_must_be_built_on_purpose() -> TestResult {
 fn signing_out_ends_the_session_and_makes_the_browser_forget_the_cookie() -> TestResult {
     let server = Server::start()?;
     let (cookie, _) = sign_in_browser(&server, "ada@example.org")?;
-    let deliberate = [("cookie", cookie.as_str()), ("x-trame-request", "1")];
+    let deliberate = [("cookie", cookie.as_str()), ("x-tramed-request", "1")];
 
     let out = send("POST", &server.url("/v1/sign-out"), &deliberate, None)?;
     assert_eq!(out.status, 200, "{}", out.body);
     let forget = out.set_cookie.unwrap_or_default();
-    assert!(forget.starts_with("trame_session=;"), "{forget}");
+    assert!(forget.starts_with("tramed_session=;"), "{forget}");
     assert!(forget.contains("; Max-Age=0"), "{forget}");
 
     // A copy of the cookie kept somewhere is useless: the session is over
@@ -236,7 +236,7 @@ fn outside_a_browser_nothing_changes() -> TestResult {
     let server = Server::start()?;
 
     // Without asking for a cookie, the secret is in the answer and no
-    // cookie is set: this is what `trame login` does.
+    // cookie is set: this is what `tramed login` does.
     let secret = server.sign_in("ada@example.org")?;
     let asked = json!({ "email": "grace@example.org" }).to_string();
     send("POST", &server.url("/v1/sign-in"), &[JSON], Some(&asked))?;
@@ -283,7 +283,7 @@ fn outside_a_browser_nothing_changes() -> TestResult {
 #[test]
 fn a_refused_code_sets_no_cookie() -> TestResult {
     let server = Server::start()?;
-    let confirm = json!({ "code": "trame_code_nope", "cookie": true }).to_string();
+    let confirm = json!({ "code": "tramed_code_nope", "cookie": true }).to_string();
     let refused = send(
         "POST",
         &server.url("/v1/sign-in/confirm"),

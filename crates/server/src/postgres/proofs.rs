@@ -1,6 +1,6 @@
 //! Proofs and their evidence.
 
-use trame_core::{
+use tramed_core::{
     Actor, CommitSha, CriterionId, Evidence, IntentKind, Level, Moment, Proof, ProofId,
     ProofProposal, RepoPath, StoreError, Verdict,
 };

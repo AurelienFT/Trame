@@ -2,7 +2,7 @@
 
 use dioxus::prelude::*;
 
-use trame_core::Verdict;
+use tramed_core::Verdict;
 
 use crate::view::{Item, Segment, segments, verdict_class};
 
@@ -68,7 +68,7 @@ pub fn Section(
 
 /// A prompt for the person to run in their own Claude Code session.
 ///
-/// Trame never calls a model and never starts an agent (decision 0004), so a
+/// Tramed never calls a model and never starts an agent (decision 0004), so a
 /// control that needs an agent stops here: it prepares the work and shows
 /// what to run.
 #[component]
@@ -85,7 +85,7 @@ pub fn Handoff(title: String, prompt: String, note: String, on_close: EventHandl
                 }
             }
             p { class: "handoff-note",
-                "Trame does not start agents. Paste this in a Claude Code session of your own, with the Trame plugin installed."
+                "Tramed does not start agents. Paste this in a Claude Code session of your own, with the Tramed plugin installed."
             }
             pre { class: "handoff-prompt", "{prompt}" }
             if !note.is_empty() {

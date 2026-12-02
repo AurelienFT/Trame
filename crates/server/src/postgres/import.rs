@@ -1,7 +1,7 @@
 //! Making a project from an archive of a local database.
 
-use trame_core::archive::{Archive, Who};
-use trame_core::{IntentId, Moment, PlanId, ProofId, RunId, StoreError};
+use tramed_core::archive::{Archive, Who};
+use tramed_core::{IntentId, Moment, PlanId, ProofId, RunId, StoreError};
 
 use super::intents::load_intent;
 use super::organisations::PROJECT_COLUMNS;

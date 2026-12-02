@@ -1,10 +1,10 @@
 {
   "mcpServers": {
-    "trame": {
+    "tramed": {
       "args": [
         "mcp"
       ],
-      "command": "trame"
+      "command": "tramed"
     }
   }
 }

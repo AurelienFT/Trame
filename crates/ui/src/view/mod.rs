@@ -12,9 +12,9 @@ pub mod today;
 pub mod triage;
 pub mod write;
 
-use trame_core::{Actor, IntentId, IntentKind, Verdict};
+use tramed_core::{Actor, IntentId, IntentKind, Verdict};
 
-pub use trame_core::snapshot::{
+pub use tramed_core::snapshot::{
     Shown, StepPosition, Tally, ready_to_validate, shown, step_position, tally,
 };
 
@@ -215,7 +215,7 @@ pub fn distinct_names<'a>(actors: impl IntoIterator<Item = &'a Actor>) -> Vec<&'
 mod tests {
     use super::*;
     use crate::data::sample;
-    use trame_core::{Error, Level};
+    use tramed_core::{Error, Level};
 
     #[test]
     fn durations_use_the_largest_unit_that_fits() {

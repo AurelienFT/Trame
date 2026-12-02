@@ -1,4 +1,4 @@
-//! What Trame does when Claude Code tells it a session started or ended, so
+//! What Tramed does when Claude Code tells it a session started or ended, so
 //! each session becomes a run without anyone typing anything.
 //!
 //! Claude Code passes a JSON object on standard input. Only `session_id` and
@@ -6,7 +6,7 @@
 //! way of the session it is attached to.
 
 use serde_json::Value;
-use trame_core::{Actor, Store};
+use tramed_core::{Actor, Store};
 
 use crate::error::CliError;
 
@@ -36,7 +36,7 @@ pub fn session_start(
         Some(run) if run.ended().is_some() => (store.resume_run(run.id())?, "continues"),
         Some(run) => (run, "continues"),
         None => {
-            let agent = Actor::agent(AGENT).map_err(trame_core::StoreError::Rule)?;
+            let agent = Actor::agent(AGENT).map_err(tramed_core::StoreError::Rule)?;
             (
                 store.start_run(&agent, branch, Some(session))?,
                 "is recorded",
@@ -44,11 +44,11 @@ pub fn session_start(
         }
     };
     let n = run.id().get();
-    let mut text = format!("Trame: this session {verb} as run {n}.");
+    let mut text = format!("Tramed: this session {verb} as run {n}.");
     match run.intent() {
         Some(intent) => text.push_str(&format!(" It is working on intent {}.", intent.get())),
         None => text.push_str(&format!(
-            " Call the trame read_memory tool to see the project's intents and decisions. \
+            " Call the tramed read_memory tool to see the project's intents and decisions. \
              When you start work on an intent, call start_run with run {n}."
         )),
     }
@@ -78,7 +78,7 @@ pub fn session_end(store: &mut dyn Store, input: &Value) -> Result<(), CliError>
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use trame_core::{IntentKind, SqliteStore};
+    use tramed_core::{IntentKind, SqliteStore};
 
     use super::*;
 
@@ -97,7 +97,7 @@ mod tests {
         let mut store = SqliteStore::open_in_memory()?;
         let text = start(&mut store, "abc")?.ok_or("no context")?;
         assert!(
-            text.starts_with("Trame: this session is recorded as run 1."),
+            text.starts_with("Tramed: this session is recorded as run 1."),
             "{text}"
         );
         assert!(text.contains("call start_run with run 1"), "{text}");
@@ -117,7 +117,7 @@ mod tests {
         // Context cleared or compacted: SessionStart fires again.
         let text = start(&mut store, "abc")?.ok_or("no context")?;
         assert!(
-            text.starts_with("Trame: this session continues as run 1."),
+            text.starts_with("Tramed: this session continues as run 1."),
             "{text}"
         );
         assert_eq!(store.runs()?.len(), 1);
@@ -165,7 +165,7 @@ mod tests {
         let text = start(&mut store, "abc")?.ok_or("no context")?;
         assert_eq!(
             text,
-            "Trame: this session continues as run 1. It is working on intent 1."
+            "Tramed: this session continues as run 1. It is working on intent 1."
         );
         Ok(())
     }

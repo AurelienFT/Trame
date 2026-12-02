@@ -1,7 +1,7 @@
 //! What the Runs screen shows: open runs grouped by intent, and one run in
 //! detail.
 
-use trame_core::{IntentId, RunId, Verdict};
+use tramed_core::{IntentId, RunId, Verdict};
 
 use super::intent::{failing, zone_rule};
 use super::{Tone, duration, run_title, step_position};
@@ -289,7 +289,7 @@ fn collisions(snapshot: &Snapshot) -> Vec<Collision> {
                     file.as_str()
                 ),
                 prompt: format!(
-                    "Start the step \"{waiting}\" of the Trame intent \"{}\" now{branch}, \
+                    "Start the step \"{waiting}\" of the Tramed intent \"{}\" now{branch}, \
                      without waiting for \"{ahead}\". Both steps touch {}: expect to resolve \
                      conflicts.",
                     entry.intent.title(),
@@ -387,13 +387,13 @@ pub fn run_detail(snapshot: &Snapshot, id: RunId) -> Option<RunDetail> {
     };
     let handoff_prompt = match entry {
         Some(entry) => format!(
-            "Take over the step \"{title}\" of the Trame intent \"{}\"{on_branch}. {author} \
-             worked on it so far: read the run's notes in Trame before you change anything.",
+            "Take over the step \"{title}\" of the Tramed intent \"{}\"{on_branch}. {author} \
+             worked on it so far: read the run's notes in Tramed before you change anything.",
             entry.intent.title()
         ),
         None => format!(
             "Take over \"{title}\"{on_branch}. {author} worked on it so far: read the run's \
-             notes in Trame before you change anything."
+             notes in Tramed before you change anything."
         ),
     };
 
@@ -417,7 +417,7 @@ pub fn run_detail(snapshot: &Snapshot, id: RunId) -> Option<RunDetail> {
 mod tests {
     use super::*;
     use crate::data::sample;
-    use trame_core::Error;
+    use tramed_core::Error;
 
     #[test]
     fn the_table_matches_the_sample() -> Result<(), Error> {
@@ -555,7 +555,7 @@ mod tests {
              \"Guest payment form\"."
         );
         assert!(view.collisions[0].prompt.starts_with(
-            "Start the step \"Confirmation email\" of the Trame intent \"Guests can check out \
+            "Start the step \"Confirmation email\" of the Tramed intent \"Guests can check out \
              without an account\" now, on branch guest-checkout-5"
         ));
 
@@ -579,7 +579,7 @@ mod tests {
             .position(|run| run.run.branch() == Some("ratelimit-fix-b"))
             .ok_or(Error::NoCriteria)?;
         let old = &snapshot.runs[codex_attempt];
-        let by_hand = trame_core::Run::start(old.run.id(), maya)
+        let by_hand = tramed_core::Run::start(old.run.id(), maya)
             .for_work(old.run.intent().ok_or(Error::NoCriteria)?, old.run.step())
             .on_branch("ratelimit-fix-b")?;
         snapshot.runs[codex_attempt].run = by_hand;
@@ -635,7 +635,7 @@ mod tests {
         );
         assert!(detail.live);
         assert!(detail.handoff_prompt.starts_with(
-            "Take over the step \"Guest payment form\" of the Trame intent \"Guests can check \
+            "Take over the step \"Guest payment form\" of the Tramed intent \"Guests can check \
              out without an account\" on branch guest-checkout-3. Claude Code worked on it"
         ));
         Ok(())

@@ -10,10 +10,10 @@ license = "UNLICENSED"
 publish = false
 
 [workspace.dependencies]
-# Without default features `trame-core` has no dependency and builds for the
+# Without default features `tramed-core` has no dependency and builds for the
 # browser. A crate that needs the local SQLite backend asks for `sqlite`.
-trame-core = { path = "crates/core", default-features = false }
-trame-mcp = { path = "crates/mcp" }
+tramed-core = { path = "crates/core", default-features = false }
+tramed-mcp = { path = "crates/mcp" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
