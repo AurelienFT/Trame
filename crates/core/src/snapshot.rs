@@ -398,7 +398,7 @@ pub fn step_position(snapshot: &Snapshot, entry: &RunEntry) -> Option<StepPositi
 mod tests {
     use super::*;
     use crate::{
-        CommitSha, Error, Evidence, IntentKind, PlanId, ProofId, ProofProposal, RunId, Step,
+        CommitSha, Error, Evidence, IntentKind, Moment, PlanId, ProofId, ProofProposal, RunId, Step,
     };
 
     fn sha(c: char) -> Result<CommitSha, Error> {
@@ -436,6 +436,7 @@ mod tests {
                 author: Actor::agent("claude")?,
             },
             IntentKind::Feature,
+            Moment::from_unix_seconds(1_800_000_000),
         )
     }
 

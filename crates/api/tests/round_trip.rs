@@ -12,6 +12,7 @@ use trame_core::{
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
+const RECORDED: trame_core::Moment = trame_core::Moment::from_unix_seconds(1_800_000_000);
 
 fn ada() -> Result<Actor, Error> {
     Actor::person("Ada")
@@ -218,6 +219,7 @@ fn a_proof_round_trips_with_every_kind_of_first_evidence() -> TestResult {
             ProofId::new(9),
             proposal(evidence, level)?,
             IntentKind::Fix,
+            RECORDED,
         )?;
         assert_eq!(round_trip::<trame_api::Proof, _>(&proof)?, proof);
     }
@@ -230,6 +232,7 @@ fn a_proof_keeps_the_granted_level_when_the_author_claimed_more() -> TestResult 
         ProofId::new(9),
         proposal(test_evidence(), Level::T4)?,
         IntentKind::Feature,
+        RECORDED,
     )?;
     let back = round_trip::<trame_api::Proof, _>(&proof)?;
     assert_eq!(back.claimed_level(), Level::T4);
@@ -244,6 +247,7 @@ fn a_raised_proof_round_trips_with_who_raised_it() -> TestResult {
         ProofId::new(9),
         proposal(test_evidence(), Level::T2)?,
         IntentKind::Fix,
+        RECORDED,
     )?;
     proof.raise(
         Evidence::Reproduction {
@@ -295,6 +299,7 @@ fn a_proof_has_this_json_shape() -> TestResult {
         ProofId::new(9),
         proposal(test_evidence(), Level::T2)?,
         IntentKind::Feature,
+        RECORDED,
     )?;
     proof.raise(
         Evidence::Reproduction {
@@ -317,7 +322,8 @@ fn a_proof_has_this_json_shape() -> TestResult {
         ],
         "covers": ["README.md", "crates/shop/src"],
         "author": { "kind": "agent", "name": "claude-code" },
-        "raised_by": [{ "kind": "agent", "name": "checker" }]
+        "raised_by": [{ "kind": "agent", "name": "checker" }],
+        "recorded_at": 1_800_000_000_u64
     });
     assert_eq!(json, expected);
     Ok(())
@@ -470,7 +476,7 @@ fn proof_json(commit: &str, level: &str, evidence: &str, raised_by: &str, covers
         r#"{{"id":9,"criterion":7,"commit":"{commit}","verdict":"established",
             "claimed_level":"T4","level":"{level}","evidence":{evidence},
             "covers":{covers},"author":{{"kind":"agent","name":"claude"}},
-            "raised_by":{raised_by}}}"#
+            "raised_by":{raised_by},"recorded_at":1800000000}}"#
     )
 }
 

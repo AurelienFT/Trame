@@ -27,6 +27,7 @@ pub mod signal;
 pub mod snapshot;
 pub mod status;
 pub mod store;
+pub mod time;
 pub mod verdict;
 
 pub use actor::{Actor, ActorKind};
@@ -45,6 +46,7 @@ pub use status::{Basis, CriterionStatus, criterion_status};
 #[cfg(feature = "sqlite")]
 pub use store::SqliteStore;
 pub use store::{StepDraft, Store, StoreError};
+pub use time::Moment;
 pub use verdict::Verdict;
 
 /// Returns `value` trimmed, or [`Error::EmptyField`] if nothing is left.

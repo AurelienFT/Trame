@@ -17,7 +17,8 @@ use std::fmt;
 
 use crate::{
     Actor, Approval, CommitSha, CriterionId, Error, Evidence, Intent, IntentId, IntentKind, Level,
-    PlanId, ProofId, ProofProposal, RepoPath, RunId, StepDraft, StepId, Store, StoreError, Verdict,
+    Moment, PlanId, ProofId, ProofProposal, RepoPath, RunId, StepDraft, StepId, Store, StoreError,
+    Verdict,
 };
 
 /// One empty project of the backend under test.
@@ -154,6 +155,7 @@ cases![
     a_run_is_found_by_its_session_ended_and_picked_up_again,
     a_refused_run_event_changes_nothing,
     the_store_grants_the_level_not_the_author,
+    the_store_dates_a_proof_and_a_raise_does_not_change_the_date,
     the_files_a_proof_depends_on_are_kept_sorted_once_each,
     every_kind_of_evidence_is_kept,
     someone_else_raises_a_proof_and_the_raise_is_kept,
@@ -663,6 +665,28 @@ fn the_store_grants_the_level_not_the_author(project: &dyn Project) -> CaseResul
     ensure_eq!(loaded, proof);
     ensure_eq!(loaded.level(), Level::T2);
     ensure_eq!(store.proofs_for(first_criterion(&intent)?)?, [proof]);
+    Ok(())
+}
+
+fn the_store_dates_a_proof_and_a_raise_does_not_change_the_date(
+    project: &dyn Project,
+) -> CaseResult {
+    // The store's clock and this machine's are allowed a minute apart.
+    const SLACK: u64 = 60;
+    let mut store = project.open()?;
+    let intent = intent_with_criterion(store.as_mut())?;
+    let before = Moment::now().unix_seconds();
+    let proof = store.attach_proof(proposal(&intent, Level::T2, test_evidence())?)?;
+    let after = Moment::now().unix_seconds();
+    let recorded = proof.recorded_at().unix_seconds();
+    ensure!(recorded + SLACK >= before && recorded <= after + SLACK);
+
+    let raised = store.raise_proof(proof.id(), reproduction(), &ada()?)?;
+    ensure_eq!(raised.recorded_at(), proof.recorded_at());
+    ensure_eq!(
+        project.open()?.proof(proof.id())?.recorded_at(),
+        proof.recorded_at()
+    );
     Ok(())
 }
 

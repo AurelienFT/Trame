@@ -4,8 +4,8 @@
 use std::fmt::Write as _;
 
 use trame_core::{
-    Actor, ActorKind, Approval, CriterionStatus, Intent, IntentId, IntentKind, Store, Verdict,
-    criterion_status,
+    Actor, ActorKind, Approval, CriterionStatus, Intent, IntentId, IntentKind, Moment, Store,
+    Verdict, criterion_status,
 };
 
 use crate::error::CliError;
@@ -133,7 +133,7 @@ pub fn list(store: &dyn Store) -> Result<String, CliError> {
     Ok(out)
 }
 
-fn render(intent: &Intent, statuses: &[CriterionStatus]) -> String {
+fn render(intent: &Intent, statuses: &[CriterionStatus], now: Moment) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "Intent {}: {}", intent.id().get(), intent.title());
     let _ = writeln!(out, "Kind:        {}", kind_word(intent.kind()));
@@ -148,24 +148,24 @@ fn render(intent: &Intent, statuses: &[CriterionStatus]) -> String {
     let _ = writeln!(out, "Criteria ({})", criteria_words(statuses));
     for (n, (criterion, status)) in intent.criteria().iter().zip(statuses).enumerate() {
         let _ = writeln!(out, "  {}. {}", n + 1, criterion.statement());
-        let _ = writeln!(out, "     {}", status.summary());
+        let _ = writeln!(out, "     {}", status.summary(now));
     }
     out
 }
 
-/// `trame intent show`
-pub fn show(store: &dyn Store, id: IntentId) -> Result<String, CliError> {
+/// `trame intent show`, as seen at `now`: every proof says how old it is.
+pub fn show(store: &dyn Store, id: IntentId, now: Moment) -> Result<String, CliError> {
     let intent = store.intent(id)?;
     let statuses = statuses(store, &intent)?;
-    Ok(render(&intent, &statuses))
+    Ok(render(&intent, &statuses, now))
 }
 
 /// `trame intent validate`: the text to print, and whether the intent is
 /// done (approved, with every criterion done).
-pub fn validate(store: &dyn Store, id: IntentId) -> Result<(String, bool), CliError> {
+pub fn validate(store: &dyn Store, id: IntentId, now: Moment) -> Result<(String, bool), CliError> {
     let intent = store.intent(id)?;
     let statuses = statuses(store, &intent)?;
-    let mut out = render(&intent, &statuses);
+    let mut out = render(&intent, &statuses, now);
     let total = statuses.len();
     let done = done_count(&statuses);
     let _ = writeln!(out);
@@ -349,7 +349,7 @@ mod tests {
         let intent = f.intent()?;
         f.prove(&intent, 0, &head, Verdict::Established, &["src"])?;
 
-        let out = show(&f.store, intent.id())?;
+        let out = show(&f.store, intent.id(), Moment::now())?;
         let expected = format!(
             "\
 Intent 1: List intents
@@ -360,7 +360,7 @@ Approval:    Needs a person's approval
 
 Criteria (1 of 2 done)
   1. Lists every intent
-     Done · Tested at {}
+     Done · Tested at {}, just now
   2. Shows approval state
      To do · No proof yet.
 ",
@@ -389,18 +389,37 @@ Criteria (1 of 2 done)
         let first = f.repo.commit("first")?;
         let intent = f.intent()?;
         f.prove(&intent, 0, &first, Verdict::Established, &["src"])?;
-        let before = show(&f.store, intent.id())?;
+        let before = show(&f.store, intent.id(), Moment::now())?;
         assert!(
-            before.contains(&format!("Done · Tested at {}", first.short())),
+            before.contains(&format!("Done · Tested at {}, just now", first.short())),
             "{before}"
         );
 
         // Edited, then committed: the proof is the same fact, at the same
         // commit. It is older, not gone.
         f.repo.write("src/a.rs", "2")?;
-        assert_eq!(show(&f.store, intent.id())?, before);
+        assert_eq!(show(&f.store, intent.id(), Moment::now())?, before);
         f.repo.commit("code")?;
-        assert_eq!(show(&f.store, intent.id())?, before);
+        assert_eq!(show(&f.store, intent.id(), Moment::now())?, before);
+        Ok(())
+    }
+
+    #[test]
+    fn a_proof_says_how_long_ago_it_was_played() -> TestResult {
+        let mut f = Fixture::new()?;
+        f.repo.write("src/a.rs", "1")?;
+        let first = f.repo.commit("first")?;
+        let intent = f.intent()?;
+        f.prove(&intent, 0, &first, Verdict::Established, &["src"])?;
+
+        let in_12_days = Moment::from_unix_seconds(Moment::now().unix_seconds() + 12 * 86_400);
+        let out = show(&f.store, intent.id(), in_12_days)?;
+        assert!(
+            out.contains(&format!("Done · Tested at {}, 12 days ago", first.short())),
+            "{out}"
+        );
+        // It is still done: an old proof is old, not gone.
+        assert!(out.contains("Criteria (1 of 2 done)"), "{out}");
         Ok(())
     }
 
@@ -415,9 +434,9 @@ Criteria (1 of 2 done)
         let second = f.repo.commit("code")?;
         f.prove(&intent, 0, &second, Verdict::Established, &["src"])?;
 
-        let out = show(&f.store, intent.id())?;
+        let out = show(&f.store, intent.id(), Moment::now())?;
         assert!(
-            out.contains(&format!("Done · Tested at {}", second.short())),
+            out.contains(&format!("Done · Tested at {}, just now", second.short())),
             "{out}"
         );
         Ok(())
@@ -435,9 +454,9 @@ Criteria (1 of 2 done)
         let intent = f.intent()?;
         f.prove(&intent, 0, &side, Verdict::Established, &["b.txt"])?;
 
-        let out = show(&f.store, intent.id())?;
+        let out = show(&f.store, intent.id(), Moment::now())?;
         assert!(
-            out.contains(&format!("Done · Tested at {}", side.short())),
+            out.contains(&format!("Done · Tested at {}, just now", side.short())),
             "{out}"
         );
         assert!(out.contains("Criteria (1 of 2 done)"), "{out}");
@@ -448,7 +467,7 @@ Criteria (1 of 2 done)
     fn show_works_in_a_repository_without_any_commit() -> TestResult {
         let mut f = Fixture::new()?;
         let intent = f.intent()?;
-        let out = show(&f.store, intent.id())?;
+        let out = show(&f.store, intent.id(), Moment::now())?;
         assert!(out.contains("Criteria (0 of 2 done)"), "{out}");
         Ok(())
     }
@@ -461,7 +480,7 @@ Criteria (1 of 2 done)
         let intent = f.intent()?;
         let id = intent.id();
 
-        let (out, done) = validate(&f.store, id)?;
+        let (out, done) = validate(&f.store, id, Moment::now())?;
         assert!(!done);
         assert!(
             out.ends_with("Intent 1 is not done: it needs a person's approval.\n"),
@@ -470,7 +489,7 @@ Criteria (1 of 2 done)
 
         f.store.approve_intent(id, &ada()?)?;
         f.prove(&intent, 0, &head, Verdict::Established, &["src"])?;
-        let (out, done) = validate(&f.store, id)?;
+        let (out, done) = validate(&f.store, id, Moment::now())?;
         assert!(!done);
         assert!(
             out.ends_with("Intent 1 is not done: 1 of 2 criteria not done yet.\n"),
@@ -478,7 +497,7 @@ Criteria (1 of 2 done)
         );
 
         f.prove(&intent, 1, &head, Verdict::Established, &["src"])?;
-        let (out, done) = validate(&f.store, id)?;
+        let (out, done) = validate(&f.store, id, Moment::now())?;
         assert!(done);
         assert!(
             out.ends_with("Intent 1 is done: all 2 criteria are done.\n"),
@@ -487,11 +506,11 @@ Criteria (1 of 2 done)
 
         // A failing case found later makes it fail again.
         f.prove(&intent, 1, &head, Verdict::Broken, &["src"])?;
-        let (out, done) = validate(&f.store, id)?;
+        let (out, done) = validate(&f.store, id, Moment::now())?;
         assert!(!done);
         assert!(
             out.contains(&format!(
-                "Broken · Tested at {} · A failing case is confirmed.",
+                "Broken · Tested at {}, just now · A failing case is confirmed.",
                 head.short()
             )),
             "{out}"
@@ -557,7 +576,7 @@ Criteria (1 of 2 done)
     #[test]
     fn an_unknown_intent_is_reported_plainly() -> TestResult {
         let f = Fixture::new()?;
-        let missing = show(&f.store, IntentId::new(7));
+        let missing = show(&f.store, IntentId::new(7), Moment::now());
         match missing {
             Err(e) => assert_eq!(e.to_string(), "no intent with id 7"),
             Ok(out) => return Err(format!("expected an error, got {out}").into()),

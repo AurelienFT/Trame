@@ -730,12 +730,12 @@ fn memory_shows_each_criterions_state_and_the_commit_of_its_proof() -> TestResul
 
     let memory = client.ok("read_memory", json!({}))?;
     assert!(
-        memory.contains("- Criterion 1: Lists every intent [Done · Tested at aaaaaaa]"),
+        memory.contains("- Criterion 1: Lists every intent [Done · Tested at aaaaaaa, just now]"),
         "{memory}"
     );
     assert!(
         memory.contains(
-            "- Criterion 2: Shows approval [Broken · Tested at aaaaaaa · A failing case is confirmed.]"
+            "- Criterion 2: Shows approval [Broken · Tested at aaaaaaa, just now · A failing case is confirmed.]"
         ),
         "{memory}"
     );

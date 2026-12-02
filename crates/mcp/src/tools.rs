@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 
 use serde_json::{Value, json};
 use trame_core::{
-    Actor, ActorKind, Approval, CriterionId, Evidence, IntentId, IntentKind, ProofProposal,
+    Actor, ActorKind, Approval, CriterionId, Evidence, IntentId, IntentKind, Moment, ProofProposal,
     RepoPath, RunId, StepId, Store, Verdict, criterion_status,
 };
 
@@ -268,6 +268,7 @@ fn propose_criteria(
 }
 
 fn read_memory(store: &dyn Store) -> Result<String, String> {
+    let now = Moment::now();
     let intents = store.intents().map_err(|e| e.to_string())?;
     let decisions = store.decisions().map_err(|e| e.to_string())?;
     let signals = store.signals().map_err(|e| e.to_string())?;
@@ -313,7 +314,7 @@ fn read_memory(store: &dyn Store) -> Result<String, String> {
             let proofs = store
                 .proofs_for(criterion.id())
                 .map_err(|e| e.to_string())?;
-            let _ = write!(out, " [{}]", criterion_status(&proofs).summary());
+            let _ = write!(out, " [{}]", criterion_status(&proofs).summary(now));
             let _ = writeln!(out);
         }
     }

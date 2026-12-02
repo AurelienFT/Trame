@@ -6,7 +6,8 @@
 //! raise the level.
 
 use crate::{
-    Actor, CommitSha, CriterionId, Error, IntentKind, Level, ProofId, RepoPath, Verdict, non_empty,
+    Actor, CommitSha, CriterionId, Error, IntentKind, Level, Moment, ProofId, RepoPath, Verdict,
+    non_empty,
 };
 
 /// What backs a proof. Each kind supports at most one level.
@@ -109,6 +110,7 @@ pub struct Proof {
     covers: Vec<RepoPath>,
     author: Actor,
     raised_by: Vec<Actor>,
+    recorded_at: Moment,
 }
 
 /// Checks that `evidence` may back a proof on an intent of `kind`.
@@ -123,7 +125,15 @@ impl Proof {
     /// The host accepts a proposal. The granted level is the lower of what
     /// the author claims and what the evidence supports. An author cannot
     /// double-check its own work, so a reproduction is refused here.
-    pub fn accept(id: ProofId, proposal: ProofProposal, kind: IntentKind) -> Result<Self, Error> {
+    ///
+    /// `recorded_at` is when the host records it. It is not part of the
+    /// proposal: an author does not choose how old its proof is.
+    pub fn accept(
+        id: ProofId,
+        proposal: ProofProposal,
+        kind: IntentKind,
+        recorded_at: Moment,
+    ) -> Result<Self, Error> {
         let ProofProposal {
             criterion,
             commit,
@@ -152,6 +162,7 @@ impl Proof {
             covers,
             author,
             raised_by: Vec::new(),
+            recorded_at,
         })
     }
 
@@ -189,6 +200,12 @@ impl Proof {
     /// The commit it is tied to.
     pub fn commit(&self) -> &CommitSha {
         &self.commit
+    }
+
+    /// When it was recorded, which is when it was last played. A raise adds
+    /// evidence at the same commit and does not change it.
+    pub fn recorded_at(&self) -> Moment {
+        self.recorded_at
     }
 
     /// The verdict.
@@ -232,6 +249,8 @@ impl Proof {
 mod tests {
     use super::*;
 
+    const AT: Moment = Moment::from_unix_seconds(1_800_000_000);
+
     fn sha() -> Result<CommitSha, Error> {
         CommitSha::parse(&"ab".repeat(20))
     }
@@ -263,7 +282,7 @@ mod tests {
     #[test]
     fn granted_level_never_exceeds_the_evidence() -> Result<(), Error> {
         let p = proposal(Actor::agent("claude")?, Level::T4, test_evidence())?;
-        let proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature)?;
+        let proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature, AT)?;
         assert_eq!(proof.claimed_level(), Level::T4);
         assert_eq!(proof.level(), Level::T2);
         Ok(())
@@ -272,7 +291,7 @@ mod tests {
     #[test]
     fn granted_level_never_exceeds_the_claim() -> Result<(), Error> {
         let p = proposal(Actor::person("Ada")?, Level::T0, test_evidence())?;
-        let proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature)?;
+        let proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature, AT)?;
         assert_eq!(proof.level(), Level::T0);
         Ok(())
     }
@@ -281,8 +300,8 @@ mod tests {
     fn people_and_agents_get_the_same_level_for_the_same_evidence() -> Result<(), Error> {
         let by_hand = proposal(Actor::person("Ada")?, Level::T2, test_evidence())?;
         let by_agent = proposal(Actor::agent("claude")?, Level::T2, test_evidence())?;
-        let a = Proof::accept(ProofId::new(1), by_hand, IntentKind::Feature)?;
-        let b = Proof::accept(ProofId::new(2), by_agent, IntentKind::Feature)?;
+        let a = Proof::accept(ProofId::new(1), by_hand, IntentKind::Feature, AT)?;
+        let b = Proof::accept(ProofId::new(2), by_agent, IntentKind::Feature, AT)?;
         assert_eq!(a.level(), b.level());
         Ok(())
     }
@@ -291,7 +310,7 @@ mod tests {
     fn author_cannot_double_check_its_own_work() -> Result<(), Error> {
         let p = proposal(Actor::agent("claude")?, Level::T3, reproduction())?;
         assert_eq!(
-            Proof::accept(ProofId::new(1), p, IntentKind::Feature),
+            Proof::accept(ProofId::new(1), p, IntentKind::Feature, AT),
             Err(Error::IndependentCheckRequired)
         );
         Ok(())
@@ -301,7 +320,7 @@ mod tests {
     fn author_cannot_raise_its_own_proof() -> Result<(), Error> {
         let author = Actor::agent("claude")?;
         let p = proposal(author.clone(), Level::T2, test_evidence())?;
-        let mut proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature)?;
+        let mut proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature, AT)?;
         assert_eq!(
             proof.raise(reproduction(), &author, IntentKind::Feature),
             Err(Error::SelfRaise)
@@ -313,7 +332,7 @@ mod tests {
     #[test]
     fn another_actor_can_raise_with_stronger_evidence() -> Result<(), Error> {
         let p = proposal(Actor::agent("claude")?, Level::T2, test_evidence())?;
-        let mut proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature)?;
+        let mut proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature, AT)?;
         let checker = Actor::agent("checker")?;
         proof.raise(reproduction(), &checker, IntentKind::Feature)?;
         assert_eq!(proof.level(), Level::T3);
@@ -325,7 +344,7 @@ mod tests {
     #[test]
     fn raise_must_go_strictly_higher() -> Result<(), Error> {
         let p = proposal(Actor::agent("claude")?, Level::T2, test_evidence())?;
-        let mut proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature)?;
+        let mut proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature, AT)?;
         let err = proof.raise(test_evidence(), &Actor::person("Ada")?, IntentKind::Feature);
         assert_eq!(
             err,
@@ -344,11 +363,11 @@ mod tests {
         };
         let p = proposal(Actor::agent("claude")?, Level::T4, fix.clone())?;
         assert_eq!(
-            Proof::accept(ProofId::new(1), p.clone(), IntentKind::Feature),
+            Proof::accept(ProofId::new(1), p.clone(), IntentKind::Feature, AT),
             Err(Error::FixLevelOnFeature)
         );
         assert_eq!(
-            Proof::accept(ProofId::new(1), p, IntentKind::Fix)?.level(),
+            Proof::accept(ProofId::new(1), p, IntentKind::Fix, AT)?.level(),
             Level::T4
         );
         Ok(())
@@ -362,7 +381,7 @@ mod tests {
             Evidence::Test { name: " ".into() },
         )?;
         assert_eq!(
-            Proof::accept(ProofId::new(1), p, IntentKind::Feature),
+            Proof::accept(ProofId::new(1), p, IntentKind::Feature, AT),
             Err(Error::EmptyField("test name"))
         );
         Ok(())
@@ -376,7 +395,7 @@ mod tests {
             RepoPath::parse("src/a.rs")?,
             RepoPath::parse("src/b.rs")?,
         ];
-        let proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature)?;
+        let proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature, AT)?;
         let covers: Vec<_> = proof.covers().iter().map(RepoPath::as_str).collect();
         assert_eq!(covers, ["src/a.rs", "src/b.rs"]);
         Ok(())
@@ -385,7 +404,7 @@ mod tests {
     #[test]
     fn proof_keeps_its_commit() -> Result<(), Error> {
         let p = proposal(Actor::agent("claude")?, Level::T2, test_evidence())?;
-        let proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature)?;
+        let proof = Proof::accept(ProofId::new(1), p, IntentKind::Feature, AT)?;
         assert_eq!(proof.commit(), &sha()?);
         Ok(())
     }
