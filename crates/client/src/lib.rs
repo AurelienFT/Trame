@@ -197,6 +197,7 @@ impl From<Failure> for StoreError {
                 | Problem::NeedsSession { .. }
                 | Problem::NotAllowed
                 | Problem::SignInCodeRefused
+                | Problem::TooManySignInCodes
                 | Problem::LastOwner => Self::Backend(Box::new(Failure::Refused(refusal))),
                 _ => refusal.into(),
             },

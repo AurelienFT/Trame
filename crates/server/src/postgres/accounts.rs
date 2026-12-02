@@ -3,27 +3,40 @@
 use trame_core::StoreError;
 
 use super::{Database, backend, from_db, get, to_db};
-use crate::accounts::{Accounts, Caller, Digest, Person, SESSION_DAYS, first_name_for};
-
-/// How long a sign-in code can be used after it was sent.
-const CODE_LIFETIME: &str = "15 minutes";
+use crate::accounts::{
+    Accounts, CODE_MINUTES, Caller, Digest, MAX_WAITING_CODES, Person, SESSION_DAYS, first_name_for,
+};
 
 impl Accounts for Database {
-    fn keep_sign_in_code(&self, email: &str, code: &Digest) -> Result<(), StoreError> {
+    fn keep_sign_in_code(&self, email: &str, code: &Digest) -> Result<bool, StoreError> {
         let mut client = self.connect()?;
         let mut tx = client.transaction().map_err(backend)?;
         // Codes nobody used are not kept.
         tx.execute("DELETE FROM sign_in_codes WHERE expires_at <= now()", &[])
             .map_err(backend)?;
+        // Two requests at once may both pass this count: the limit is
+        // against a flood, not an exact quota.
+        let waiting: i64 = get(
+            &tx.query_one(
+                "SELECT count(*) FROM sign_in_codes WHERE email = $1",
+                &[&email],
+            )
+            .map_err(backend)?,
+            0,
+        )?;
+        if usize::try_from(waiting).unwrap_or(usize::MAX) >= MAX_WAITING_CODES {
+            return Ok(false);
+        }
         tx.execute(
             &format!(
                 "INSERT INTO sign_in_codes (digest, email, expires_at)
-                 VALUES ($1, $2, now() + interval '{CODE_LIFETIME}')"
+                 VALUES ($1, $2, now() + interval '{CODE_MINUTES} minutes')"
             ),
             &[&code.as_bytes(), &email],
         )
         .map_err(backend)?;
-        tx.commit().map_err(backend)
+        tx.commit().map_err(backend)?;
+        Ok(true)
     }
 
     fn redeem_sign_in_code(

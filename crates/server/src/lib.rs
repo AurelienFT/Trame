@@ -8,6 +8,7 @@
 //! Nothing here calls a model or starts an agent (decision 0004).
 
 pub mod accounts;
+pub mod email;
 pub mod http;
 pub mod organisations;
 pub mod postgres;

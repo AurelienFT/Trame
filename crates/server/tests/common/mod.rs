@@ -46,7 +46,7 @@ pub const ANY_CREDENTIAL: &str = "anything";
 pub struct Trusting;
 
 impl Accounts for Trusting {
-    fn keep_sign_in_code(&self, _: &str, _: &Digest) -> Result<(), StoreError> {
+    fn keep_sign_in_code(&self, _: &str, _: &Digest) -> Result<bool, StoreError> {
         Err(StoreError::Backend("no sign-in in this test".into()))
     }
 

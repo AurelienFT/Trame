@@ -114,9 +114,14 @@ impl InMemory {
 }
 
 impl Accounts for InMemory {
-    fn keep_sign_in_code(&self, email: &str, code: &Digest) -> Result<(), StoreError> {
-        self.state()?.codes.insert(code.clone(), email.to_owned());
-        Ok(())
+    fn keep_sign_in_code(&self, email: &str, code: &Digest) -> Result<bool, StoreError> {
+        let mut state = self.state()?;
+        let waiting = state.codes.values().filter(|kept| *kept == email).count();
+        if waiting >= crate::accounts::MAX_WAITING_CODES {
+            return Ok(false);
+        }
+        state.codes.insert(code.clone(), email.to_owned());
+        Ok(true)
     }
 
     fn redeem_sign_in_code(

@@ -208,7 +208,15 @@ that Aurélien has to choose and create.
   writes the code to the server's log, for development; the actor comes
   from the credential; approval needs a session.
 - **6b:** GitHub sign-in.
-- **6c:** real email. Can wait for deployment (pull request 11).
+- **6c, done before deployment:** real email, over SMTP
+  (`TRAME_SIGN_IN_CODES=email`, `TRAME_SMTP_URL`, `TRAME_EMAIL_FROM`).
+  Aurélien chose SMTP on 2026-12-02 so that the mail provider can change
+  without a change in the code. The connection must be encrypted unless the
+  mail server is on the same machine. The code is in the message and in no
+  log. Because the server now writes to any address it is given, no more
+  than five codes wait for one address; a sixth is refused
+  (`too_many_sign_in_codes`, status 429), whether or not the address has an
+  account.
 
 How the server decides who acts:
 

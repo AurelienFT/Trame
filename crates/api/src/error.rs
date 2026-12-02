@@ -131,6 +131,10 @@ pub enum Problem {
     NotAllowed,
     /// The sign-in code is unknown, already used or too old.
     SignInCodeRefused,
+    /// Too many sign-in codes were asked for this address and are still
+    /// usable. It is the same answer whether or not the address has an
+    /// account.
+    TooManySignInCodes,
     /// An organisation keeps at least one owner.
     LastOwner,
     /// The request could not be read.
@@ -317,6 +321,7 @@ impl From<Refusal> for StoreError {
             | Problem::NeedsSession { .. }
             | Problem::NotAllowed
             | Problem::SignInCodeRefused
+            | Problem::TooManySignInCodes
             | Problem::LastOwner
             | Problem::BadRequest
             | Problem::Internal => return untyped(),

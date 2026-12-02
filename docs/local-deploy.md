@@ -66,9 +66,25 @@ TRAME_SIGN_IN_CODES=log \
 It creates its tables on first start, brings an older database up to date,
 and listens on http://127.0.0.1:4002 (`TRAME_PORT` changes the port).
 
-The server cannot send email yet. `TRAME_SIGN_IN_CODES=log` makes it write
-each sign-in code to its log instead, and it refuses to start without it.
-That is for development only: whoever reads the log can sign in as anyone.
+`TRAME_SIGN_IN_CODES` says how a sign-in code reaches a person, and the
+server refuses to start without it:
+
+- `log` writes each code to the server's log. That is for development
+  only: whoever reads the log can sign in as anyone. `compose.yaml` uses it.
+- `email` sends the code by email over SMTP, through any mail provider:
+
+  ```sh
+  TRAME_SIGN_IN_CODES=email \
+  TRAME_SMTP_URL='smtps://user:password@smtp.example.org' \
+  TRAME_EMAIL_FROM='Trame <sign-in@example.org>' \
+      cargo run -p trame-server
+  ```
+
+  The connection must be encrypted (`smtps://…`, or
+  `smtp://…?tls=required`), except to a mail server on this machine.
+
+No more than five codes wait for one address at a time: asking for a sixth
+is refused until one is used or fifteen minutes have passed.
 For the same reason, and because there is no TLS, it listens on this
 machine only. `TRAME_HOST` changes the address it listens on; that is for a
 container, whose port is then published on this machine only, as

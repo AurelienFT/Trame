@@ -183,6 +183,7 @@ fn a_refusal_about_the_caller_keeps_its_sentence_and_its_code() -> TestResult {
         Problem::NotSignedIn,
         Problem::NotAllowed,
         Problem::SignInCodeRefused,
+        Problem::TooManySignInCodes,
     ] {
         let error = StoreError::from(Refusal::new(problem, "sign in first"));
         let StoreError::Backend(detail) = error else {

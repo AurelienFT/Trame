@@ -21,6 +21,14 @@ use trame_api::account::CredentialKind;
 use trame_api::{Problem, Refusal};
 use trame_core::{Actor, ActorKind, StoreError};
 
+/// How many minutes a sign-in code can be used after it was sent.
+pub const CODE_MINUTES: u64 = 15;
+
+/// How many sign-in codes may wait, unused and not yet too old, for one
+/// address. Asking for one more is refused: the server sends email to
+/// whatever address it is given, and must not be made to flood one.
+pub const MAX_WAITING_CODES: usize = 5;
+
 /// How many days a session lasts. A token does not expire; it is revoked.
 pub const SESSION_DAYS: u64 = 30;
 
@@ -183,8 +191,10 @@ pub fn first_name_for(email: &str) -> &str {
 /// Where the server keeps accounts and credentials. It only ever sees
 /// digests.
 pub trait Accounts: Send + Sync + 'static {
-    /// Remembers that `code` signs `email` in, for a short time.
-    fn keep_sign_in_code(&self, email: &str, code: &Digest) -> Result<(), StoreError>;
+    /// Remembers that `code` signs `email` in, for a short time. `false`,
+    /// and nothing kept, when [`MAX_WAITING_CODES`] codes already wait for
+    /// that address.
+    fn keep_sign_in_code(&self, email: &str, code: &Digest) -> Result<bool, StoreError>;
 
     /// Uses up `code`. When it was valid, opens `session` for the person it
     /// was sent to, whose account is created on first sign-in, and returns
