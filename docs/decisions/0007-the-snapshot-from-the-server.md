@@ -210,8 +210,10 @@ brings them in, after the app works on a real project.
   was. `/` is where a person signs in and chooses a project.
 - **The sample project is `/projects/sample`**, open without an account,
   and says on every screen that it is sample data.
-- **The app reads; it changes nothing yet.** An action says so when it is
-  pressed. Pull request 10 makes them real.
+- **Inside a project the app reads; it changes nothing yet.** An action
+  says so when it is pressed. Around projects it writes: creating an
+  organisation and a project, inviting and removing people
+  (`/organisations/4`).
 - **A project is loaded when its page opens**, and ages are counted from
   that moment. It is not refreshed while the page stays open: polling is
   still to do.

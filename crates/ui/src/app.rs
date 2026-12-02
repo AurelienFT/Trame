@@ -10,6 +10,7 @@ use crate::data::server::{self, Trouble};
 use crate::data::{ProjectClient, Snapshot, sample::SampleClient};
 use crate::screens::home::Home;
 use crate::screens::intent::Intent;
+use crate::screens::organisation::Organisation;
 use crate::screens::overview::Overview;
 use crate::screens::runs::Runs;
 use crate::screens::triage::Triage;
@@ -37,6 +38,8 @@ mod routes {
     pub enum Route {
         #[route("/")]
         Home {},
+        #[route("/organisations/:organisation")]
+        Organisation { organisation: u64 },
         #[nest("/projects/:project")]
             #[layout(Shell)]
                 #[route("/")]
@@ -399,6 +402,10 @@ mod tests {
         let project = || "7".to_owned();
         assert_eq!("/".parse::<Route>().ok(), Some(Route::Home {}));
         assert_eq!(Route::Home {}.to_string(), "/");
+        assert_eq!(
+            "/organisations/4".parse::<Route>().ok(),
+            Some(Route::Organisation { organisation: 4 })
+        );
         assert_eq!(
             "/projects/7".parse::<Route>().ok(),
             Some(Route::Overview { project: project() })

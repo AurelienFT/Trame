@@ -3,6 +3,7 @@
 
 pub mod home;
 pub mod intent;
+pub mod organisation;
 pub mod overview;
 pub mod phone;
 pub mod runs;

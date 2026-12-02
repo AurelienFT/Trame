@@ -5,7 +5,9 @@
 //! (decision 0007). Nothing here stores a secret.
 
 use trame_api::account::{FinishSignIn, Me, Person, SignedInBrowser, StartSignIn};
-use trame_api::organisation::{Membership, Project};
+use trame_api::organisation::{
+    ByEmail, Member, Membership, NewOrganisation, NewProject, Organisation, Project,
+};
 use trame_api::{Problem, Refusal};
 use trame_core::Moment;
 
@@ -196,6 +198,57 @@ pub async fn workspaces() -> Result<Vec<Workspace>, Trouble> {
         });
     }
     Ok(workspaces)
+}
+
+/// Creates an organisation. The person becomes its owner.
+pub async fn create_organisation(name: &str) -> Result<Organisation, Trouble> {
+    let body = NewOrganisation {
+        name: name.trim().to_owned(),
+    };
+    post("/v1/organisations", &body).await
+}
+
+/// Creates a project in an organisation the person belongs to.
+pub async fn create_project(organisation: u64, name: &str) -> Result<Project, Trouble> {
+    let body = NewProject {
+        name: name.trim().to_owned(),
+    };
+    post(&format!("/v1/organisations/{organisation}/projects"), &body).await
+}
+
+/// One organisation the person belongs to. `Ok(None)` when they do not
+/// belong to it, or it does not exist: the server does not tell which.
+pub async fn membership(organisation: u64) -> Result<Option<Membership>, Trouble> {
+    let memberships: Vec<Membership> = get("/v1/organisations").await?;
+    Ok(memberships
+        .into_iter()
+        .find(|membership| membership.organisation.id == organisation))
+}
+
+/// The people in an organisation.
+pub async fn members(organisation: u64) -> Result<Vec<Member>, Trouble> {
+    get(&format!("/v1/organisations/{organisation}/members")).await
+}
+
+/// Invites the person with this address. Returns the people in the
+/// organisation afterwards.
+pub async fn invite(organisation: u64, email: &str) -> Result<Vec<Member>, Trouble> {
+    let body = ByEmail {
+        email: email.trim().to_owned(),
+    };
+    post(&format!("/v1/organisations/{organisation}/members"), &body).await
+}
+
+/// Removes the person with this address. Returns the people left.
+pub async fn remove(organisation: u64, email: &str) -> Result<Vec<Member>, Trouble> {
+    let body = ByEmail {
+        email: email.to_owned(),
+    };
+    post(
+        &format!("/v1/organisations/{organisation}/members/removal"),
+        &body,
+    )
+    .await
 }
 
 /// One project, as the server holds it now.
