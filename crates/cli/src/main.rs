@@ -46,6 +46,11 @@ enum Command {
         /// The organisation the new project goes in, if you are in several.
         #[arg(long, requires = "new")]
         organisation: Option<u64>,
+        /// Start the new project with what this repository recorded on this
+        /// machine: intents, criteria, runs, proofs, decisions and signals,
+        /// with their numbers, authors and dates. Approvals are not moved.
+        #[arg(long, requires = "new", conflicts_with = "project")]
+        import: bool,
     },
     /// Sign in to a server, once per machine.
     Login {
@@ -287,11 +292,13 @@ fn run(cli: Cli) -> Result<ExitCode, CliError> {
             project,
             new,
             organisation,
+            import,
         } => {
             let choice = project::Choice {
                 project,
                 new,
                 organisation,
+                import,
             };
             let (text, connected) = project::connect(&current_dir()?, &server, &choice)?;
             print!("{text}");

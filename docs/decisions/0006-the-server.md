@@ -322,9 +322,19 @@ As built, in two pull requests:
 - An author in a moved project is the name it had locally. It is not tied
   to an account, like every author today.
 - Dates are kept to the second.
-- **12b, the binary's side:** the command that sends the local database,
-  the line in the app that says a project was moved, and moving Tramed's
-  own project once the server runs somewhere real.
+- **12b, the binary's side.**
+  `tramed init --server <address> --new <name> --import` reads
+  `.tramed/tramed.db`, sends it, and connects the repository to the new
+  project. It says what was moved, and which intents were approved here
+  and are to be approved again in the app. The local database is left as
+  it is and is no longer used. Without a local database it stops before
+  asking the server anything. `--import` only goes with `--new`.
+- The app's list of projects says under a moved project who moved it and
+  how long ago.
+- Reading the local database is the one place where the binary uses SQLite
+  itself and not the `Store` trait.
+- Still to do: moving Tramed's own project, once the server runs somewhere
+  real.
 
 ## Questions, answered
 

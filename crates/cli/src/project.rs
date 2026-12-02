@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tramed_client::{HttpStore, Server};
-use tramed_core::{SqliteStore, Store};
+use tramed_core::{Archive, SqliteStore, Store};
 
 use crate::error::CliError;
 use crate::{config, credentials};
@@ -184,6 +184,8 @@ pub struct Choice {
     /// The organisation the new project goes in, when the person belongs
     /// to several.
     pub organisation: Option<u64>,
+    /// Whether the new project starts with what this machine recorded.
+    pub import: bool,
 }
 
 /// Connects the repository that contains `start` to a project on `server`.
@@ -214,6 +216,13 @@ pub fn connect(start: &Path, server: &str, choice: &Choice) -> Result<(String, b
             config::FILE
         )));
     }
+    // Read what this machine recorded before asking the server anything:
+    // without it there is nothing to move.
+    let local = if choice.import {
+        Some(Local::read(&root)?)
+    } else {
+        None
+    };
     let token = credentials::token_for(&address)?.ok_or_else(|| CliError::NotSignedIn {
         server: address.clone(),
     })?;
@@ -244,7 +253,12 @@ pub fn connect(start: &Path, server: &str, choice: &Choice) -> Result<(String, b
                 )));
             }
         };
-        remote.create_project(&token, organisation, name)?
+        match &local {
+            Some(local) => {
+                remote.import_project(&token, organisation, name, local.archive.clone())?
+            }
+            None => remote.create_project(&token, organisation, name)?,
+        }
     } else {
         let mut reachable = Vec::new();
         for membership in &memberships {
@@ -303,13 +317,78 @@ pub fn connect(start: &Path, server: &str, choice: &Choice) -> Result<(String, b
         config::FILE,
         config::FILE
     );
-    if root.join(STATE_DIR).join(DATABASE).is_file() {
-        text.push_str(&format!(
+    match &local {
+        Some(local) => text.push_str(&local.report()),
+        None if root.join(STATE_DIR).join(DATABASE).is_file() => text.push_str(&format!(
             "What was recorded in {STATE_DIR}/ on this machine is not moved to the server, \
-             and is no longer used.\n"
-        ));
+             and is no longer used. To start a project with it instead, use `--new <name> \
+             --import`.\n"
+        )),
+        None => {}
     }
     Ok((text, true))
+}
+
+/// What this machine recorded for the repository, read to be moved to a
+/// server.
+struct Local {
+    archive: Archive,
+    /// The intents a person approved here. Approvals are not moved.
+    approved: Vec<u64>,
+}
+
+impl Local {
+    /// Reads the local database. This is the one place that needs SQLite
+    /// itself and not the `Store` trait: moving a project out of the local
+    /// database is about that database.
+    fn read(root: &Path) -> Result<Self, CliError> {
+        let database = root.join(STATE_DIR).join(DATABASE);
+        if !database.is_file() {
+            return Err(CliError::Connect(format!(
+                "there is nothing to import: this repository has no {STATE_DIR}/{DATABASE}. \
+                 Leave `--import` out to start an empty project."
+            )));
+        }
+        let store = SqliteStore::open(&database)?;
+        let approved = store
+            .intents()?
+            .iter()
+            .filter(|intent| intent.is_approved())
+            .map(|intent| intent.id().get())
+            .collect();
+        Ok(Self {
+            archive: store.archive()?,
+            approved,
+        })
+    }
+
+    /// What was moved, and what the person still has to do.
+    fn report(&self) -> String {
+        let archive = &self.archive;
+        let criteria: usize = archive.intents.iter().map(|i| i.criteria.len()).sum();
+        let mut text = format!(
+            "Moved from {STATE_DIR}/ with their numbers, authors and dates:\n  \
+             {} intents with {criteria} criteria, {} proofs, {} runs, {} plans, {} decisions, \
+             {} signals\n",
+            archive.intents.len(),
+            archive.proofs.len(),
+            archive.runs.len(),
+            archive.plans.len(),
+            archive.decisions.len(),
+            archive.signals.len(),
+        );
+        if !self.approved.is_empty() {
+            let numbers: Vec<String> = self.approved.iter().map(u64::to_string).collect();
+            text.push_str(&format!(
+                "Approvals are not moved. Approve again in the web app: intent {}.\n",
+                numbers.join(", ")
+            ));
+        }
+        text.push_str(&format!(
+            "{STATE_DIR}/ is kept as it is and is no longer used.\n"
+        ));
+        text
+    }
 }
 
 /// Makes sure `.gitignore` ignores the state directory. Returns whether the

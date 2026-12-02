@@ -23,8 +23,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tramed_api::{InvalidData, Problem, Refusal, account, organisation, request};
 use tramed_core::{
-    Actor, CriterionId, Decision, Evidence, Intent, IntentId, IntentKind, Plan, PlanId, Proof,
-    ProofId, ProofProposal, Run, RunId, Signal, StepDraft, StepId, Store, StoreError,
+    Actor, Archive, CriterionId, Decision, Evidence, Intent, IntentId, IntentKind, Plan, PlanId,
+    Proof, ProofId, ProofProposal, Run, RunId, Signal, StepDraft, StepId, Store, StoreError,
 };
 
 /// How long a request may take before the store gives up.
@@ -335,6 +335,27 @@ impl Server {
         self.post(
             Some(secret),
             &format!("/v1/organisations/{organisation}/projects"),
+            body,
+        )
+    }
+
+    /// Adds a project that holds what `archive` holds: everything a local
+    /// database recorded, with its numbers, authors and dates. Approvals
+    /// are not part of an archive.
+    pub fn import_project(
+        &self,
+        secret: &str,
+        organisation: u64,
+        name: &str,
+        archive: Archive,
+    ) -> Result<organisation::Project, Failure> {
+        let body = tramed_api::archive::ImportProject {
+            name: name.to_owned(),
+            archive: archive.into(),
+        };
+        self.post(
+            Some(secret),
+            &format!("/v1/organisations/{organisation}/projects/import"),
             body,
         )
     }
