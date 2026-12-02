@@ -6,6 +6,7 @@ use trame_core::{CriterionId, IntentId, Verdict};
 use crate::app::{Go, use_loaded_at, use_notice, use_snapshot};
 use crate::components::{Handoff, ItemList, Rich, VerdictTag};
 use crate::screens::phone::Validate;
+use crate::screens::write::Editing;
 use crate::view::Target;
 use crate::view::intent::{
     Certificate, CriterionRow, IntentView, certificate, default_criterion, intent_view, played,
@@ -57,6 +58,7 @@ fn Wide(id: u64) -> Element {
     rsx! {
         div { class: "page",
             Header { view: view.clone() }
+            Editing { id }
 
             div { class: "columns columns-24",
                 div { class: "intent-main",

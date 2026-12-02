@@ -9,6 +9,7 @@ use trame_core::{CriterionId, IntentId};
 use crate::app::{Go, use_loaded_at, use_notice, use_snapshot};
 use crate::components::{Rich, VerdictTag};
 use crate::screens::intent::Proof;
+use crate::screens::write::Editing;
 use crate::view::Target;
 use crate::view::intent::{certificate, intent_view, played};
 use crate::view::today::today;
@@ -29,6 +30,7 @@ pub fn Today() -> Element {
             }
             span { class: "phone-count", "{view.things}" }
         }
+        Go { to: Target::NewIntent, class: "button phone-button", "Write a new intent" }
 
         for ready in view.ready {
             section { class: "card phone-card", aria_label: "Ready to validate",
@@ -217,6 +219,8 @@ pub fn Validate(id: u64) -> Element {
                 Rich { text: view.phone_line }
             }
         }
+
+        Editing { id }
 
         section { class: "card phone-criteria", aria_label: "Criteria",
             for row in view.criteria {

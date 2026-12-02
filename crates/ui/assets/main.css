@@ -1851,3 +1851,43 @@ a.home-project:hover {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Writing in a project: a new intent, a criterion, an approval, a signal. */
+.write {
+  max-width: 72ch;
+}
+
+.write-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.write-form .label {
+  margin-top: 8px;
+}
+
+.field.area {
+  height: auto;
+  padding: 10px 14px;
+  font: inherit;
+  resize: vertical;
+}
+
+.write-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  margin-bottom: 20px;
+}
+
+.write-box .home-inline {
+  align-self: stretch;
+}
+
+.fallback .section {
+  margin-top: 16px;
+}
