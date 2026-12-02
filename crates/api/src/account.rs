@@ -19,6 +19,11 @@ pub struct StartSignIn {
 pub struct FinishSignIn {
     /// The code that was sent.
     pub code: String,
+    /// Asked by a browser: keep the session in a cookie the page's code
+    /// cannot read, and do not answer with its secret. The answer is then
+    /// a [`SignedInBrowser`].
+    #[serde(default)]
+    pub cookie: bool,
 }
 
 /// A person with an account.
@@ -37,6 +42,14 @@ pub struct Person {
 pub struct SignedIn {
     /// What to send as the bearer credential.
     pub secret: String,
+    /// Who signed in.
+    pub person: Person,
+}
+
+/// A new session kept in a cookie. Its secret is not in the answer: no
+/// code running in the page ever holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignedInBrowser {
     /// Who signed in.
     pub person: Person,
 }

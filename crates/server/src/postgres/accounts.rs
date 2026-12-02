@@ -3,13 +3,10 @@
 use trame_core::StoreError;
 
 use super::{Database, backend, from_db, get, to_db};
-use crate::accounts::{Accounts, Caller, Digest, Person, first_name_for};
+use crate::accounts::{Accounts, Caller, Digest, Person, SESSION_DAYS, first_name_for};
 
 /// How long a sign-in code can be used after it was sent.
 const CODE_LIFETIME: &str = "15 minutes";
-
-/// How long a session lasts. A token does not expire; it is revoked.
-const SESSION_LIFETIME: &str = "30 days";
 
 impl Accounts for Database {
     fn keep_sign_in_code(&self, email: &str, code: &Digest) -> Result<(), StoreError> {
@@ -71,7 +68,7 @@ impl Accounts for Database {
         tx.execute(
             &format!(
                 "INSERT INTO credentials (digest, user_id, kind, expires_at)
-                 VALUES ($1, $2, 'session', now() + interval '{SESSION_LIFETIME}')"
+                 VALUES ($1, $2, 'session', now() + interval '{SESSION_DAYS} days')"
             ),
             &[&session.as_bytes(), &to_db(person.id)?],
         )

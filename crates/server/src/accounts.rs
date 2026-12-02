@@ -21,6 +21,9 @@ use trame_api::account::CredentialKind;
 use trame_api::{Problem, Refusal};
 use trame_core::{Actor, ActorKind, StoreError};
 
+/// How many days a session lasts. A token does not expire; it is revoked.
+pub const SESSION_DAYS: u64 = 30;
+
 /// A person with an account.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Person {

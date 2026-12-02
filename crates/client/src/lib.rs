@@ -261,6 +261,7 @@ impl Server {
     pub fn finish_sign_in(&self, code: &str) -> Result<account::SignedIn, Failure> {
         let body = account::FinishSignIn {
             code: code.to_owned(),
+            cookie: false,
         };
         self.post(None, "/v1/sign-in/confirm", body)
     }

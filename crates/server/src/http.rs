@@ -11,6 +11,11 @@
 //! from it ([`crate::accounts`]): a request still says who it acts as, and
 //! that is read as a declaration, not believed.
 //!
+//! **A browser keeps its session in a cookie instead** (decision 0007). The
+//! page asks for it when it signs in; the cookie cannot be read by the
+//! page's code and is not sent with a request that comes from another
+//! site. See [`session_cookie`] and [`deliberate_writes`].
+//!
 //! A project belongs to an organisation and only its members reach it
 //! ([`crate::organisations`]). To anyone else it does not exist.
 //!
@@ -22,10 +27,12 @@
 
 use std::sync::Arc;
 
+use axum::extract::Request;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
-use axum::http::header::AUTHORIZATION;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, SET_COOKIE};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -34,7 +41,8 @@ use trame_api::{InvalidData, Problem, Refusal, account, organisation, request};
 use trame_core::{CriterionId, IntentId, PlanId, ProofId, RunId, StepId, Store, StoreError};
 
 use crate::accounts::{
-    Accounts, Caller, Digest, Mailer, Purpose, acting, email_address, in_session, new_secret,
+    Accounts, Caller, Digest, Mailer, Purpose, SESSION_DAYS, acting, email_address, in_session,
+    new_secret,
 };
 use crate::organisations::{Organisations, ProjectInfo, Removal, Role};
 use crate::postgres::{Database, ProjectId};
@@ -83,6 +91,19 @@ pub struct App {
     pub organisations: Arc<dyn Organisations>,
     /// How a sign-in code reaches a person.
     pub mailer: Arc<dyn Mailer>,
+    /// Whether a browser's session cookie may travel without TLS.
+    pub cookies: Cookies,
+}
+
+/// How a browser's session cookie is protected on the way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Cookies {
+    /// The browser only sends the cookie over TLS, or to this machine.
+    #[default]
+    Secure,
+    /// The cookie also travels over plain HTTP. For development on one
+    /// machine, with a browser that does not take `127.0.0.1` for safe.
+    PlainHttp,
 }
 
 impl App {
@@ -171,12 +192,88 @@ fn needs_session(action: &str) -> Refusal {
     )
 }
 
-/// The secret a request came with, if it has one.
+/// The secret a request came with, if it has one: the bearer credential,
+/// or else the session cookie of a browser.
+fn credential(headers: &HeaderMap) -> Option<String> {
+    bearer(headers).or_else(|| cookie(headers))
+}
+
 fn bearer(headers: &HeaderMap) -> Option<String> {
     let value = headers.get(AUTHORIZATION)?.to_str().ok()?;
     let (scheme, secret) = value.split_once(' ')?;
     (scheme.eq_ignore_ascii_case("bearer") && !secret.trim().is_empty())
         .then(|| secret.trim().to_owned())
+}
+
+/// The name of the cookie a browser's session is kept in.
+const SESSION_COOKIE: &str = "trame_session";
+
+/// The header a page sets on a write that has no JSON body.
+const DELIBERATE: &str = "x-trame-request";
+
+fn cookie(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(name, secret)| *name == SESSION_COOKIE && !secret.is_empty())
+        .map(|(_, secret)| secret.to_owned())
+}
+
+/// The cookie that keeps a browser's session, or ends it when `secret` is
+/// `None`.
+///
+/// - `HttpOnly`: the page's code cannot read it, so a script injected in
+///   the page cannot take the session away.
+/// - `SameSite=Strict`: the browser does not send it with a request that
+///   another site started.
+/// - `Path=/v1`: only the API receives it.
+/// - `Secure`, unless told otherwise: never over plain HTTP.
+/// - It lasts as long as the session does on the server.
+pub fn session_cookie(secret: Option<&str>, cookies: Cookies) -> Option<HeaderValue> {
+    let age = match secret {
+        Some(_) => SESSION_DAYS * 24 * 60 * 60,
+        None => 0,
+    };
+    let secure = match cookies {
+        Cookies::Secure => "; Secure",
+        Cookies::PlainHttp => "",
+    };
+    let value = format!(
+        "{SESSION_COOKIE}={}; Path=/v1; Max-Age={age}; HttpOnly; SameSite=Strict{secure}",
+        secret.unwrap_or_default()
+    );
+    HeaderValue::from_str(&value).ok()
+}
+
+/// Refuses a write that rides on a browser's cookie without having been
+/// built on purpose by the page: it must carry a JSON body or the
+/// `x-trame-request` header. A form on another site can send neither.
+///
+/// `SameSite=Strict` already keeps the cookie out of such a request. This
+/// is the second lock, for a browser that would not honour it.
+pub async fn deliberate_writes(request: Request, next: Next) -> Response {
+    let headers = request.headers();
+    let reads = matches!(
+        *request.method(),
+        Method::GET | Method::HEAD | Method::OPTIONS
+    );
+    let rides_on_the_cookie = bearer(headers).is_none() && cookie(headers).is_some();
+    let json = headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|kind| kind.trim_start().starts_with("application/json"));
+    if !reads && rides_on_the_cookie && !json && !headers.contains_key(DELIBERATE) {
+        return Failure::Refused(Refusal::new(
+            Problem::NotAllowed,
+            "a request from a browser that changes something must be sent as JSON, or carry \
+             the `x-trame-request` header",
+        ))
+        .into_response();
+    }
+    next.run(request).await
 }
 
 /// The API.
@@ -225,6 +322,7 @@ pub fn router(app: App) -> Router {
         )
         .nest("/v1/projects/{project}", project)
         .fallback(unknown_route)
+        .layer(axum::middleware::from_fn(deliberate_writes))
         .with_state(app)
 }
 
@@ -344,7 +442,7 @@ async fn on_project<W>(
 where
     W: Serialize + Send + 'static,
 {
-    let credential = bearer(headers);
+    let credential = credential(headers);
     blocking(move || {
         let caller = app.caller(credential)?;
         app.reach(&caller, project)?;
@@ -406,11 +504,27 @@ async fn start_sign_in(State(app): State<App>, body: Body<account::StartSignIn>)
     .await
 }
 
+/// What signing in answers: the secret, or only who signed in when the
+/// secret went into a cookie.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum NewSession {
+    Bearer(account::SignedIn),
+    Cookie(account::SignedInBrowser),
+}
+
 /// Exchanges a sign-in code for a session.
 async fn finish_sign_in(State(app): State<App>, body: Body<account::FinishSignIn>) -> Response {
     let body = body!(body);
-    blocking(move || {
-        let secret = new_secret(Purpose::Session)?;
+    let secret = match new_secret(Purpose::Session) {
+        Ok(secret) => secret,
+        Err(error) => return Failure::from(error).into_response(),
+    };
+    let set_cookie = body
+        .cookie
+        .then(|| session_cookie(Some(&secret), app.cookies))
+        .flatten();
+    let mut response = blocking(move || {
         let person = app
             .accounts
             .redeem_sign_in_code(&Digest::of(body.code.trim()), &Digest::of(&secret))?
@@ -421,30 +535,42 @@ async fn finish_sign_in(State(app): State<App>, body: Body<account::FinishSignIn
                      old. Ask for a new one",
                 )
             })?;
-        Ok(account::SignedIn {
-            secret,
-            person: (&person).into(),
+        let person = (&person).into();
+        Ok(if body.cookie {
+            NewSession::Cookie(account::SignedInBrowser { person })
+        } else {
+            NewSession::Bearer(account::SignedIn { secret, person })
         })
     })
-    .await
+    .await;
+    if let (true, Some(cookie)) = (response.status().is_success(), set_cookie) {
+        response.headers_mut().insert(SET_COOKIE, cookie);
+    }
+    response
 }
 
-/// Makes the credential the request came with useless.
+/// Makes the credential the request came with useless, and tells a
+/// browser to forget its cookie.
 async fn sign_out(State(app): State<App>, headers: HeaderMap) -> Response {
-    let credential = bearer(&headers);
-    blocking(move || {
+    let credential = credential(&headers);
+    let forget = session_cookie(None, app.cookies);
+    let mut response = blocking(move || {
         app.caller(credential.clone())?;
         if let Some(secret) = credential {
             app.accounts.revoke(&Digest::of(&secret))?;
         }
         Ok(Nothing {})
     })
-    .await
+    .await;
+    if let Some(forget) = forget {
+        response.headers_mut().insert(SET_COOKIE, forget);
+    }
+    response
 }
 
 /// Tells the caller who the server takes it for.
 async fn me(State(app): State<App>, headers: HeaderMap) -> Response {
-    let credential = bearer(&headers);
+    let credential = credential(&headers);
     blocking(move || {
         let caller = app.caller(credential)?;
         let Some((person, kind)) = caller.person() else {
@@ -465,7 +591,7 @@ async fn issue_token(
     headers: HeaderMap,
     body: Body<account::NewToken>,
 ) -> Response {
-    let credential = bearer(&headers);
+    let credential = credential(&headers);
     let body = body!(body);
     blocking(move || {
         let person = match app.caller(credential)? {
@@ -503,7 +629,7 @@ fn no_account() -> Failure {
 
 /// The organisations the caller belongs to.
 async fn organisations(State(app): State<App>, headers: HeaderMap) -> Response {
-    let credential = bearer(&headers);
+    let credential = credential(&headers);
     blocking(move || {
         let caller = app.caller(credential)?;
         let Some((person, _)) = caller.person() else {
@@ -529,7 +655,7 @@ async fn create_organisation(
     headers: HeaderMap,
     body: Body<organisation::NewOrganisation>,
 ) -> Response {
-    let credential = bearer(&headers);
+    let credential = credential(&headers);
     let body = body!(body);
     blocking(move || {
         let person = match app.caller(credential)? {
@@ -546,7 +672,7 @@ async fn create_organisation(
 
 /// The members of an organisation, for its members.
 async fn members(State(app): State<App>, headers: HeaderMap, path: InPath<u64>) -> Response {
-    let (credential, id) = (bearer(&headers), path!(path));
+    let (credential, id) = (credential(&headers), path!(path));
     blocking(move || {
         let caller = app.caller(credential)?;
         app.role(&caller, id)?;
@@ -566,7 +692,7 @@ async fn invite(
     path: InPath<u64>,
     body: Body<organisation::ByEmail>,
 ) -> Response {
-    let (credential, id, body) = (bearer(&headers), path!(path), body!(body));
+    let (credential, id, body) = (credential(&headers), path!(path), body!(body));
     blocking(move || {
         let caller = app.caller(credential)?;
         app.managing(&caller, id, "invite someone")?;
@@ -587,7 +713,7 @@ async fn remove_member(
     path: InPath<u64>,
     body: Body<organisation::ByEmail>,
 ) -> Response {
-    let (credential, id, body) = (bearer(&headers), path!(path), body!(body));
+    let (credential, id, body) = (credential(&headers), path!(path), body!(body));
     blocking(move || {
         let caller = app.caller(credential)?;
         app.managing(&caller, id, "remove someone")?;
@@ -612,7 +738,7 @@ async fn remove_member(
 
 /// The projects of an organisation, for its members.
 async fn projects(State(app): State<App>, headers: HeaderMap, path: InPath<u64>) -> Response {
-    let (credential, id) = (bearer(&headers), path!(path));
+    let (credential, id) = (credential(&headers), path!(path));
     blocking(move || {
         let caller = app.caller(credential)?;
         app.role(&caller, id)?;
@@ -631,7 +757,7 @@ async fn create_project(
     path: InPath<u64>,
     body: Body<organisation::NewProject>,
 ) -> Response {
-    let (credential, id, body) = (bearer(&headers), path!(path), body!(body));
+    let (credential, id, body) = (credential(&headers), path!(path), body!(body));
     blocking(move || {
         let caller = app.caller(credential)?;
         app.role(&caller, id)?;
@@ -663,7 +789,7 @@ fn not_an_address() -> Failure {
 /// does not look at a repository to answer.
 async fn snapshot(State(app): State<App>, headers: HeaderMap, project: InPath<u64>) -> Response {
     let project = path!(project);
-    let credential = bearer(&headers);
+    let credential = credential(&headers);
     blocking(move || {
         let caller = app.caller(credential)?;
         app.reach(&caller, project)?;
