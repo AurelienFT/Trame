@@ -15,19 +15,23 @@ pub mod tools;
 
 use std::io::{BufRead, Write};
 
-use trame_core::{CommitSha, History, Store};
+use trame_core::{CommitSha, RepoPath, Store};
 
 pub use protocol::Session;
 
 /// The repository the server works in. Implemented with git by the program
 /// that runs on the machine holding the repository.
-pub trait Repository: History {
+pub trait Repository {
     /// The commit currently checked out. `None` when there is no commit yet.
     /// `Err` carries the reason in plain words.
     fn head(&self) -> Result<Option<CommitSha>, String>;
 
     /// The current branch, if any.
     fn branch(&self) -> Option<String>;
+
+    /// The files with changes that are not in the current commit, new files
+    /// included. `Err` when the repository's state cannot be read.
+    fn uncommitted(&self) -> Result<Vec<RepoPath>, String>;
 }
 
 /// Serves MCP over a line-based stream until the input ends: one JSON

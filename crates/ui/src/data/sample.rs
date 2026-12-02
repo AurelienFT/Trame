@@ -312,7 +312,6 @@ pub fn build() -> Result<Snapshot, Error> {
             name: "storefront".to_owned(),
             agents_connected: 3,
         },
-        head: b.head,
         intents: vec![guest, coupons, rate_limit, autocomplete, emails],
         proofs: b.proofs,
         runs: b.runs,

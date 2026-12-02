@@ -425,19 +425,15 @@ fn the_whole_loop_from_an_agents_proof_to_what_the_person_sees() -> TestResult {
     assert_eq!(validated.status.code(), Some(1));
     assert!(stdout(&validated).contains("it needs a person's approval"));
 
-    // An edit to a file the proof depends on reopens the criterion, and the
-    // agent is told the same thing through its own tools.
+    // An edit to a file the proof depends on does not reopen the criterion:
+    // the proof stays a fact at its commit, and the agent is told the same
+    // thing through its own tools.
     std::fs::write(p.join("src/list.rs"), "v2")?;
-    let shown = stdout(&trame(p, &["intent", "show", "1"])?);
-    assert!(
-        shown.contains("To do · Changed since the last proof: src/list.rs."),
-        "{shown}"
-    );
+    let later = stdout(&trame(p, &["intent", "show", "1"])?);
+    assert_eq!(later, shown);
     let memory = agent_calls(p, &[("read_memory", serde_json::json!({}))])?;
     assert!(
-        memory[0]
-            .0
-            .contains("[To do · Changed since the last proof: src/list.rs.]"),
+        memory[0].0.contains("[Done · Tested at "),
         "{}",
         memory[0].0
     );

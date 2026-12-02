@@ -199,13 +199,11 @@ fn criterion_row(
         .iter()
         .any(|run| run.serves == Some(id) && run.state == RunState::Running);
     let deciding = match status.basis() {
-        Basis::Proof { proof } => snapshot.proofs.iter().find(|p| p.id() == *proof),
-        _ => None,
+        Basis::Proof { proof, .. } => snapshot.proofs.iter().find(|p| p.id() == *proof),
+        Basis::NoProof => None,
     };
 
     let note = match status.basis() {
-        // Says why, in the core's words: "not observed" is never left out.
-        Basis::NotObserved { .. } | Basis::Reopened { .. } => status.owed().unwrap_or_default(),
         _ if shown.verdict == Verdict::Owed && working => {
             if shown.needs == Some(Level::T2) {
                 "A run is producing the test now".to_owned()
@@ -618,22 +616,6 @@ mod tests {
         assert_eq!(view.validate_note, "Locked: the intent is not approved yet");
         assert_eq!(view.facts[1], "Waiting for a person's approval");
         assert_eq!(default_criterion(&view), Some(view.criteria[0].id));
-        Ok(())
-    }
-
-    #[test]
-    fn a_proof_that_cannot_be_placed_is_shown_as_not_observed() -> Result<(), Error> {
-        let mut snapshot = sample::build()?;
-        snapshot.head = trame_core::CommitSha::parse(&"b".repeat(40))?;
-        let view = guest(&snapshot).ok_or(Error::NoCriteria)?;
-        for row in &view.criteria {
-            assert_eq!(row.verdict, Verdict::Owed);
-            assert!(
-                row.note.starts_with("Not observed at this commit"),
-                "{}",
-                row.note
-            );
-        }
         Ok(())
     }
 

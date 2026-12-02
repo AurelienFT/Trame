@@ -4,48 +4,20 @@
 use std::fmt::Write as _;
 
 use trame_core::{
-    Actor, ActorKind, Approval, CommitSha, CriterionStatus, Intent, IntentId, IntentKind, Store,
-    Verdict, criterion_status,
+    Actor, ActorKind, Approval, CriterionStatus, Intent, IntentId, IntentKind, Store, Verdict,
+    criterion_status,
 };
 
 use crate::error::CliError;
-use crate::git::{Git, NoHistory};
 
-/// Derives the state of each criterion of an intent, as of the working tree.
-pub struct Viewer<'a> {
-    git: &'a Git,
-    head: Option<CommitSha>,
-}
-
-impl<'a> Viewer<'a> {
-    /// Reads the current commit once.
-    pub fn new(git: &'a Git) -> Result<Self, CliError> {
-        Ok(Self {
-            git,
-            head: git.head()?,
-        })
+/// The state of each criterion of an intent, from its proofs alone. No
+/// repository is asked anything: the answer is the same on every machine.
+fn statuses(store: &dyn Store, intent: &Intent) -> Result<Vec<CriterionStatus>, CliError> {
+    let mut statuses = Vec::with_capacity(intent.criteria().len());
+    for criterion in intent.criteria() {
+        statuses.push(criterion_status(&store.proofs_for(criterion.id())?));
     }
-
-    fn statuses(
-        &self,
-        store: &dyn Store,
-        intent: &Intent,
-    ) -> Result<Vec<CriterionStatus>, CliError> {
-        let mut statuses = Vec::with_capacity(intent.criteria().len());
-        for criterion in intent.criteria() {
-            let proofs = store.proofs_for(criterion.id())?;
-            statuses.push(match &self.head {
-                Some(head) => criterion_status(&proofs, head, self.git),
-                // No commit yet: no proof can be related to anything. The
-                // commit given here is never compared with a real one.
-                None => match CommitSha::parse(&"0".repeat(40)) {
-                    Ok(nowhere) => criterion_status(&proofs, &nowhere, &NoHistory),
-                    Err(e) => return Err(CliError::Git(e.to_string())),
-                },
-            });
-        }
-        Ok(statuses)
-    }
+    Ok(statuses)
 }
 
 fn kind_word(kind: IntentKind) -> &'static str {
@@ -125,14 +97,14 @@ pub fn add_criterion(
 }
 
 /// `trame intent list`
-pub fn list(store: &dyn Store, viewer: &Viewer<'_>) -> Result<String, CliError> {
+pub fn list(store: &dyn Store) -> Result<String, CliError> {
     let intents = store.intents()?;
     if intents.is_empty() {
         return Ok("No intents yet. Propose one with `trame intent propose`.\n".to_owned());
     }
     let mut rows = Vec::with_capacity(intents.len());
     for intent in &intents {
-        let statuses = viewer.statuses(store, intent)?;
+        let statuses = statuses(store, intent)?;
         let approval = match intent.approval() {
             Approval::Approved { .. } => "Approved",
             Approval::Pending => "Needs approval",
@@ -182,21 +154,17 @@ fn render(intent: &Intent, statuses: &[CriterionStatus]) -> String {
 }
 
 /// `trame intent show`
-pub fn show(store: &dyn Store, viewer: &Viewer<'_>, id: IntentId) -> Result<String, CliError> {
+pub fn show(store: &dyn Store, id: IntentId) -> Result<String, CliError> {
     let intent = store.intent(id)?;
-    let statuses = viewer.statuses(store, &intent)?;
+    let statuses = statuses(store, &intent)?;
     Ok(render(&intent, &statuses))
 }
 
 /// `trame intent validate`: the text to print, and whether the intent is
 /// done (approved, with every criterion done).
-pub fn validate(
-    store: &dyn Store,
-    viewer: &Viewer<'_>,
-    id: IntentId,
-) -> Result<(String, bool), CliError> {
+pub fn validate(store: &dyn Store, id: IntentId) -> Result<(String, bool), CliError> {
     let intent = store.intent(id)?;
-    let statuses = viewer.statuses(store, &intent)?;
+    let statuses = statuses(store, &intent)?;
     let mut out = render(&intent, &statuses);
     let total = statuses.len();
     let done = done_count(&statuses);
@@ -247,7 +215,9 @@ pub fn approve(
 
 #[cfg(test)]
 mod tests {
-    use trame_core::{Error, Evidence, Level, ProofProposal, RepoPath, SqliteStore, StoreError};
+    use trame_core::{
+        CommitSha, Error, Evidence, Level, ProofProposal, RepoPath, SqliteStore, StoreError,
+    };
 
     use super::*;
     use crate::git::tests::TestRepo;
@@ -265,10 +235,6 @@ mod tests {
                 repo: TestRepo::new()?,
                 store: SqliteStore::open_in_memory()?,
             })
-        }
-
-        fn viewer(&self) -> Result<Viewer<'_>, CliError> {
-            Viewer::new(&self.repo.git)
         }
 
         /// An intent with two criteria, proposed by an agent.
@@ -353,7 +319,7 @@ mod tests {
     #[test]
     fn list_is_empty_then_shows_each_intent_with_progress() -> TestResult {
         let mut f = Fixture::new()?;
-        assert!(list(&f.store, &f.viewer()?)?.starts_with("No intents yet."));
+        assert!(list(&f.store)?.starts_with("No intents yet."));
 
         f.repo.write("src/a.rs", "1")?;
         let head = f.repo.commit("first")?;
@@ -363,7 +329,7 @@ mod tests {
         f.store
             .propose_intent(IntentKind::Fix, "Fix crash", "It crashes", &ada()?)?;
 
-        let out = list(&f.store, &f.viewer()?)?;
+        let out = list(&f.store)?;
         let lines: Vec<_> = out.lines().collect();
         assert_eq!(lines.len(), 3, "{out}");
         assert!(
@@ -383,8 +349,9 @@ mod tests {
         let intent = f.intent()?;
         f.prove(&intent, 0, &head, Verdict::Established, &["src"])?;
 
-        let out = show(&f.store, &f.viewer()?, intent.id())?;
-        let expected = "\
+        let out = show(&f.store, intent.id())?;
+        let expected = format!(
+            "\
 Intent 1: List intents
 Kind:        Feature
 Why:         People need to see what is planned
@@ -393,10 +360,12 @@ Approval:    Needs a person's approval
 
 Criteria (1 of 2 done)
   1. Lists every intent
-     Done · Tested
+     Done · Tested at {}
   2. Shows approval state
      To do · No proof yet.
-";
+",
+            head.short()
+        );
         assert_eq!(out, expected);
         for code in [
             "T0",
@@ -414,37 +383,48 @@ Criteria (1 of 2 done)
     }
 
     #[test]
-    fn show_reopens_a_criterion_when_a_file_its_proof_depends_on_changes() -> TestResult {
+    fn a_later_change_to_a_file_the_proof_names_does_not_reopen_the_criterion() -> TestResult {
         let mut f = Fixture::new()?;
         f.repo.write("src/a.rs", "1")?;
-        f.repo.write("docs/x.md", "1")?;
         let first = f.repo.commit("first")?;
         let intent = f.intent()?;
         f.prove(&intent, 0, &first, Verdict::Established, &["src"])?;
-
-        // A commit elsewhere changes nothing.
-        f.repo.write("docs/x.md", "2")?;
-        f.repo.commit("docs")?;
-        assert!(show(&f.store, &f.viewer()?, intent.id())?.contains("Done · Tested"));
-
-        // An uncommitted edit to a covered file reopens it.
-        f.repo.write("src/a.rs", "2")?;
-        let out = show(&f.store, &f.viewer()?, intent.id())?;
+        let before = show(&f.store, intent.id())?;
         assert!(
-            out.contains("To do · Changed since the last proof: src/a.rs."),
-            "{out}"
+            before.contains(&format!("Done · Tested at {}", first.short())),
+            "{before}"
         );
 
-        // So does the same edit once committed.
+        // Edited, then committed: the proof is the same fact, at the same
+        // commit. It is older, not gone.
+        f.repo.write("src/a.rs", "2")?;
+        assert_eq!(show(&f.store, intent.id())?, before);
         f.repo.commit("code")?;
+        assert_eq!(show(&f.store, intent.id())?, before);
+        Ok(())
+    }
+
+    #[test]
+    fn playing_the_proof_again_shows_the_newer_commit() -> TestResult {
+        let mut f = Fixture::new()?;
+        f.repo.write("src/a.rs", "1")?;
+        let first = f.repo.commit("first")?;
+        let intent = f.intent()?;
+        f.prove(&intent, 0, &first, Verdict::Established, &["src"])?;
+        f.repo.write("src/a.rs", "2")?;
+        let second = f.repo.commit("code")?;
+        f.prove(&intent, 0, &second, Verdict::Established, &["src"])?;
+
+        let out = show(&f.store, intent.id())?;
         assert!(
-            show(&f.store, &f.viewer()?, intent.id())?.contains("Changed since the last proof")
+            out.contains(&format!("Done · Tested at {}", second.short())),
+            "{out}"
         );
         Ok(())
     }
 
     #[test]
-    fn a_proof_from_a_branch_that_is_not_merged_is_not_observed() -> TestResult {
+    fn a_proof_from_another_branch_counts_and_says_its_commit() -> TestResult {
         let mut f = Fixture::new()?;
         f.repo.write("a.txt", "1")?;
         f.repo.commit("base")?;
@@ -455,9 +435,12 @@ Criteria (1 of 2 done)
         let intent = f.intent()?;
         f.prove(&intent, 0, &side, Verdict::Established, &["b.txt"])?;
 
-        let out = show(&f.store, &f.viewer()?, intent.id())?;
-        assert!(out.contains("To do · Not observed at this commit"), "{out}");
-        assert!(out.contains("Criteria (0 of 2 done)"), "{out}");
+        let out = show(&f.store, intent.id())?;
+        assert!(
+            out.contains(&format!("Done · Tested at {}", side.short())),
+            "{out}"
+        );
+        assert!(out.contains("Criteria (1 of 2 done)"), "{out}");
         Ok(())
     }
 
@@ -465,7 +448,7 @@ Criteria (1 of 2 done)
     fn show_works_in_a_repository_without_any_commit() -> TestResult {
         let mut f = Fixture::new()?;
         let intent = f.intent()?;
-        let out = show(&f.store, &f.viewer()?, intent.id())?;
+        let out = show(&f.store, intent.id())?;
         assert!(out.contains("Criteria (0 of 2 done)"), "{out}");
         Ok(())
     }
@@ -478,7 +461,7 @@ Criteria (1 of 2 done)
         let intent = f.intent()?;
         let id = intent.id();
 
-        let (out, done) = validate(&f.store, &f.viewer()?, id)?;
+        let (out, done) = validate(&f.store, id)?;
         assert!(!done);
         assert!(
             out.ends_with("Intent 1 is not done: it needs a person's approval.\n"),
@@ -487,7 +470,7 @@ Criteria (1 of 2 done)
 
         f.store.approve_intent(id, &ada()?)?;
         f.prove(&intent, 0, &head, Verdict::Established, &["src"])?;
-        let (out, done) = validate(&f.store, &f.viewer()?, id)?;
+        let (out, done) = validate(&f.store, id)?;
         assert!(!done);
         assert!(
             out.ends_with("Intent 1 is not done: 1 of 2 criteria not done yet.\n"),
@@ -495,7 +478,7 @@ Criteria (1 of 2 done)
         );
 
         f.prove(&intent, 1, &head, Verdict::Established, &["src"])?;
-        let (out, done) = validate(&f.store, &f.viewer()?, id)?;
+        let (out, done) = validate(&f.store, id)?;
         assert!(done);
         assert!(
             out.ends_with("Intent 1 is done: all 2 criteria are done.\n"),
@@ -504,10 +487,13 @@ Criteria (1 of 2 done)
 
         // A failing case found later makes it fail again.
         f.prove(&intent, 1, &head, Verdict::Broken, &["src"])?;
-        let (out, done) = validate(&f.store, &f.viewer()?, id)?;
+        let (out, done) = validate(&f.store, id)?;
         assert!(!done);
         assert!(
-            out.contains("Broken · Tested · A failing case is confirmed."),
+            out.contains(&format!(
+                "Broken · Tested at {} · A failing case is confirmed.",
+                head.short()
+            )),
             "{out}"
         );
         Ok(())
@@ -571,7 +557,7 @@ Criteria (1 of 2 done)
     #[test]
     fn an_unknown_intent_is_reported_plainly() -> TestResult {
         let f = Fixture::new()?;
-        let missing = show(&f.store, &f.viewer()?, IntentId::new(7));
+        let missing = show(&f.store, IntentId::new(7));
         match missing {
             Err(e) => assert_eq!(e.to_string(), "no intent with id 7"),
             Ok(out) => return Err(format!("expected an error, got {out}").into()),

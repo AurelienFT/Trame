@@ -87,9 +87,9 @@ pub struct ProofProposal {
     pub claimed_level: Level,
     /// What backs it.
     pub evidence: Evidence,
-    /// The files and directories the proof depends on. A later commit that
-    /// changes one of them reopens the criterion. Left empty, any later
-    /// change reopens it, because Trame cannot tell what matters.
+    /// The files and directories the proof depends on. They do not change
+    /// the criterion's state: they are what an alert can point at when
+    /// they change after the proof was played (decision 0007).
     pub covers: Vec<RepoPath>,
     /// Who submits it.
     pub author: Actor,

@@ -1,10 +1,10 @@
 //! What Trame needs from git, by running the `git` command: the current
-//! commit, who the person is, and what changed since a proof's commit.
+//! commit, who the person is, and which files have changes not committed.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use trame_core::{Actor, Changes, CommitSha, History, RepoPath};
+use trame_core::{Actor, CommitSha, RepoPath};
 
 use crate::error::CliError;
 
@@ -69,46 +69,6 @@ impl Git {
     }
 }
 
-impl History for Git {
-    /// What changed between `from` and the working tree as it is now, which
-    /// includes edits that are not committed: a proof does not vouch for
-    /// files that were edited since, committed or not.
-    fn changes(&self, from: &CommitSha, to: &CommitSha) -> Changes {
-        let is_ancestor = self
-            .run(&["merge-base", "--is-ancestor", from.as_str(), to.as_str()])
-            .is_ok_and(|out| out.status.success());
-        if !is_ancestor {
-            return Changes::Unknown;
-        }
-        // Tracked files that differ from `from`, renames shown as both names.
-        let tracked = self.list(&[
-            "diff",
-            "--name-only",
-            "--no-renames",
-            "-z",
-            from.as_str(),
-            "--",
-        ]);
-        let untracked = self.list(&["ls-files", "--others", "--exclude-standard", "-z"]);
-        let (Some(mut names), Some(untracked)) = (tracked, untracked) else {
-            return Changes::Unknown;
-        };
-        names.extend(untracked);
-        let mut files = Vec::with_capacity(names.len());
-        for name in &names {
-            match RepoPath::parse(name) {
-                Ok(path) => files.push(path),
-                Err(_) => return Changes::Unknown,
-            }
-        }
-        if files.is_empty() {
-            Changes::None
-        } else {
-            Changes::Files(files)
-        }
-    }
-}
-
 impl trame_mcp::Repository for Git {
     fn head(&self) -> Result<Option<CommitSha>, String> {
         Git::head(self).map_err(|e| e.to_string())
@@ -119,15 +79,21 @@ impl trame_mcp::Repository for Git {
         let name = String::from_utf8_lossy(&out.stdout).trim().to_owned();
         (out.status.success() && !name.is_empty()).then_some(name)
     }
-}
 
-/// Used when the repository has no commit: nothing can be related to it.
-#[derive(Debug)]
-pub struct NoHistory;
-
-impl History for NoHistory {
-    fn changes(&self, _from: &CommitSha, _to: &CommitSha) -> Changes {
-        Changes::Unknown
+    /// Tracked files that differ from the current commit, and files git
+    /// does not track yet. A rename shows as both names.
+    fn uncommitted(&self) -> Result<Vec<RepoPath>, String> {
+        let unreadable = || "the repository's state could not be read".to_owned();
+        let tracked = self.list(&["diff", "--name-only", "--no-renames", "-z", "HEAD", "--"]);
+        let untracked = self.list(&["ls-files", "--others", "--exclude-standard", "-z"]);
+        let (Some(mut names), Some(untracked)) = (tracked, untracked) else {
+            return Err(unreadable());
+        };
+        names.extend(untracked);
+        names
+            .iter()
+            .map(|name| RepoPath::parse(name).map_err(|_| unreadable()))
+            .collect()
     }
 }
 
@@ -188,11 +154,16 @@ pub(crate) mod tests {
         }
     }
 
-    fn paths(changes: Changes) -> Vec<String> {
-        match changes {
-            Changes::Files(files) => files.iter().map(|f| f.as_str().to_owned()).collect(),
-            other => vec![format!("{other:?}")],
-        }
+    fn uncommitted(repo: &TestRepo) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        use trame_mcp::Repository as _;
+        let mut files: Vec<String> = repo
+            .git
+            .uncommitted()?
+            .iter()
+            .map(|f| f.as_str().to_owned())
+            .collect();
+        files.sort();
+        Ok(files)
     }
 
     #[test]
@@ -213,74 +184,36 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn nothing_changed_at_the_same_commit_with_a_clean_tree() -> TestResult {
+    fn a_clean_tree_has_nothing_uncommitted() -> TestResult {
         let repo = TestRepo::new()?;
         repo.write("a.txt", "1")?;
-        let head = repo.commit("first")?;
-        assert_eq!(repo.git.changes(&head, &head), Changes::None);
+        repo.commit("first")?;
+        assert!(uncommitted(&repo)?.is_empty());
         Ok(())
     }
 
     #[test]
-    fn committed_changes_since_a_commit_are_listed() -> TestResult {
+    fn edited_and_untracked_files_are_uncommitted() -> TestResult {
         let repo = TestRepo::new()?;
         repo.write("src/a.rs", "1")?;
         repo.write("src/b.rs", "1")?;
-        let first = repo.commit("first")?;
-        repo.write("src/a.rs", "2")?;
-        repo.write("docs/new.md", "x")?;
-        let second = repo.commit("second")?;
-        let mut changed = paths(repo.git.changes(&first, &second));
-        changed.sort();
-        assert_eq!(changed, ["docs/new.md", "src/a.rs"]);
-        Ok(())
-    }
-
-    #[test]
-    fn uncommitted_and_untracked_edits_count_as_changes() -> TestResult {
-        let repo = TestRepo::new()?;
-        repo.write("src/a.rs", "1")?;
-        let head = repo.commit("first")?;
+        repo.commit("first")?;
         repo.write("src/a.rs", "edited, not committed")?;
         repo.write("scratch.txt", "untracked")?;
-        let mut changed = paths(repo.git.changes(&head, &head));
-        changed.sort();
-        assert_eq!(changed, ["scratch.txt", "src/a.rs"]);
+        assert_eq!(uncommitted(&repo)?, ["scratch.txt", "src/a.rs"]);
         Ok(())
     }
 
     #[test]
-    fn a_rename_lists_both_the_old_and_the_new_name() -> TestResult {
+    fn a_rename_not_committed_lists_both_names() -> TestResult {
         let repo = TestRepo::new()?;
         repo.write(
             "old.rs",
             "same content, long enough to be detected as a rename\n",
         )?;
-        let first = repo.commit("first")?;
+        repo.commit("first")?;
         repo.ok(&["mv", "old.rs", "new.rs"])?;
-        let second = repo.commit("rename")?;
-        let mut changed = paths(repo.git.changes(&first, &second));
-        changed.sort();
-        assert_eq!(changed, ["new.rs", "old.rs"]);
-        Ok(())
-    }
-
-    #[test]
-    fn a_commit_that_is_not_an_ancestor_or_does_not_exist_is_unknown() -> TestResult {
-        let repo = TestRepo::new()?;
-        repo.write("a.txt", "1")?;
-        let base = repo.commit("base")?;
-        repo.ok(&["switch", "-q", "-c", "side"])?;
-        repo.write("side.txt", "1")?;
-        let side = repo.commit("side")?;
-        repo.ok(&["switch", "-q", "-"])?;
-        repo.write("main.txt", "1")?;
-        let main = repo.commit("main")?;
-
-        assert_eq!(repo.git.changes(&side, &main), Changes::Unknown);
-        assert_ne!(repo.git.changes(&base, &main), Changes::Unknown);
-        let missing = CommitSha::parse(&"0".repeat(40))?;
-        assert_eq!(repo.git.changes(&missing, &main), Changes::Unknown);
+        assert_eq!(uncommitted(&repo)?, ["new.rs", "old.rs"]);
         Ok(())
     }
 }

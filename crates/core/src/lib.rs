@@ -41,7 +41,7 @@ pub use plan::{Plan, Step};
 pub use proof::{Evidence, Proof, ProofProposal};
 pub use run::Run;
 pub use signal::Signal;
-pub use status::{Basis, Changes, CriterionStatus, History, criterion_status};
+pub use status::{Basis, CriterionStatus, criterion_status};
 #[cfg(feature = "sqlite")]
 pub use store::SqliteStore;
 pub use store::{StepDraft, Store, StoreError};

@@ -2,8 +2,8 @@
 
 use serde_json::{Value, json};
 use trame_core::{
-    Actor, Changes, CommitSha, CriterionId, History, IntentId, Level, ProofId, RepoPath, RunId,
-    SqliteStore, StepDraft, Store, Verdict,
+    Actor, CommitSha, CriterionId, IntentId, Level, ProofId, RepoPath, RunId, SqliteStore,
+    StepDraft, Store, Verdict,
 };
 use trame_mcp::{Repository, Session, serve, tools};
 
@@ -18,19 +18,6 @@ struct FakeRepo {
     uncommitted: Vec<RepoPath>,
 }
 
-impl History for FakeRepo {
-    fn changes(&self, from: &CommitSha, to: &CommitSha) -> Changes {
-        if from != to {
-            return Changes::Unknown;
-        }
-        if self.uncommitted.is_empty() {
-            Changes::None
-        } else {
-            Changes::Files(self.uncommitted.clone())
-        }
-    }
-}
-
 impl Repository for FakeRepo {
     fn head(&self) -> Result<Option<CommitSha>, String> {
         Ok(self.head.clone())
@@ -38,6 +25,10 @@ impl Repository for FakeRepo {
 
     fn branch(&self) -> Option<String> {
         self.branch.clone()
+    }
+
+    fn uncommitted(&self) -> Result<Vec<RepoPath>, String> {
+        Ok(self.uncommitted.clone())
     }
 }
 
@@ -694,7 +685,7 @@ fn a_proof_without_files_is_accepted_with_a_warning() -> TestResult {
     let mut client = working_client()?;
     let text = client.ok("attach_proof", proof_args(json!({ "covers": [] })))?;
     assert!(
-        text.contains("names no files, so any later change will reopen"),
+        text.contains("It names no files: name the ones it depends on"),
         "{text}"
     );
     Ok(())
@@ -729,7 +720,7 @@ fn a_refused_proof_stores_nothing() -> TestResult {
 }
 
 #[test]
-fn memory_shows_each_criterions_state_once_there_is_a_commit() -> TestResult {
+fn memory_shows_each_criterions_state_and_the_commit_of_its_proof() -> TestResult {
     let mut client = working_client()?;
     client.ok("attach_proof", proof_args(json!({})))?;
     client.ok(
@@ -739,29 +730,21 @@ fn memory_shows_each_criterions_state_once_there_is_a_commit() -> TestResult {
 
     let memory = client.ok("read_memory", json!({}))?;
     assert!(
-        memory.contains("- Criterion 1: Lists every intent [Done · Tested]"),
+        memory.contains("- Criterion 1: Lists every intent [Done · Tested at aaaaaaa]"),
         "{memory}"
     );
     assert!(
         memory.contains(
-            "- Criterion 2: Shows approval [Broken · Tested · A failing case is confirmed.]"
+            "- Criterion 2: Shows approval [Broken · Tested at aaaaaaa · A failing case is confirmed.]"
         ),
         "{memory}"
     );
 
-    // Seen from another commit, the fake history is unknown: never Done.
+    // The state comes from the proofs alone: it is the same from another
+    // commit, and where there is no commit at all.
     client.repo.head = Some(sha('b'));
-    let later = client.ok("read_memory", json!({}))?;
-    assert!(
-        later.contains("- Criterion 1: Lists every intent [To do · Not observed"),
-        "{later}"
-    );
-
+    assert_eq!(client.ok("read_memory", json!({}))?, memory);
     client.repo.head = None;
-    let no_commit = client.ok("read_memory", json!({}))?;
-    assert!(
-        no_commit.contains("- Criterion 1: Lists every intent\n"),
-        "{no_commit}"
-    );
+    assert_eq!(client.ok("read_memory", json!({}))?, memory);
     Ok(())
 }
