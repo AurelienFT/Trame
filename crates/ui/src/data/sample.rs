@@ -7,8 +7,8 @@
 
 use trame_core::{
     Actor, CommitSha, CriterionId, Decision, DecisionId, Error, Evidence, Intent, IntentId,
-    IntentKind, Level, Plan, PlanId, Proof, ProofId, ProofProposal, RepoPath, Run, RunId, Signal,
-    SignalId, Step, StepId, Verdict,
+    IntentKind, Level, Moment, Plan, PlanId, Proof, ProofId, ProofProposal, RepoPath, Run, RunId,
+    Signal, SignalId, Step, StepId, Verdict,
 };
 
 use super::{
@@ -19,6 +19,10 @@ use super::{
 
 /// The commit every sample proof is tied to.
 const HEAD: &str = "a41f9c2e5b7d4c1f8a9e0b3d6c2f7a1e4d8b5c90";
+
+/// When every sample proof was recorded. A fixed day: sample data does not
+/// change with the clock.
+const SAMPLE_DAY: Moment = Moment::from_unix_seconds(1_800_000_000);
 
 /// Serves the sample project. Makes no network call.
 #[derive(Debug, Clone, Copy, Default)]
@@ -132,7 +136,8 @@ impl Builder {
             author: author.clone(),
         };
         let id = ProofId::new(self.id());
-        self.proofs.push(Proof::accept(id, proposal, kind)?);
+        self.proofs
+            .push(Proof::accept(id, proposal, kind, SAMPLE_DAY)?);
         Ok(())
     }
 

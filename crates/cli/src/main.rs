@@ -14,7 +14,7 @@ use std::io::{BufRead, IsTerminal, Read, Write};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use trame_core::{IntentId, IntentKind};
+use trame_core::{IntentId, IntentKind, Moment};
 
 use error::CliError;
 use git::Git;
@@ -184,7 +184,9 @@ fn run_intent(command: IntentCommand) -> Result<ExitCode, CliError> {
             &git.person()?,
         )?,
         IntentCommand::List => intent::list(store.as_ref())?,
-        IntentCommand::Show { id } => intent::show(store.as_ref(), IntentId::new(id))?,
+        IntentCommand::Show { id } => {
+            intent::show(store.as_ref(), IntentId::new(id), Moment::now())?
+        }
         IntentCommand::Approve { id } => {
             // An agent running this through a shell has no terminal. This is
             // a guardrail, not a proof of identity.
@@ -196,7 +198,7 @@ fn run_intent(command: IntentCommand) -> Result<ExitCode, CliError> {
             intent::approve(store.as_mut(), IntentId::new(id), &git.person()?, ask)?
         }
         IntentCommand::Validate { id } => {
-            let (out, done) = intent::validate(store.as_ref(), IntentId::new(id))?;
+            let (out, done) = intent::validate(store.as_ref(), IntentId::new(id), Moment::now())?;
             print!("{out}");
             return Ok(if done {
                 ExitCode::SUCCESS

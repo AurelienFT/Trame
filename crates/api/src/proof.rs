@@ -111,6 +111,9 @@ pub struct Proof {
     /// Who added each later piece of evidence, in the same order.
     #[serde(default)]
     pub raised_by: Vec<Actor>,
+    /// When the server recorded it, which is when it was last played:
+    /// seconds since 1970-01-01 00:00:00 UTC.
+    pub recorded_at: u64,
 }
 
 impl From<trame_core::Verdict> for Verdict {
@@ -258,6 +261,7 @@ impl From<&trame_core::Proof> for Proof {
                 .collect(),
             author: proof.author().into(),
             raised_by: proof.raised_by().iter().map(Actor::from).collect(),
+            recorded_at: proof.recorded_at().unix_seconds(),
         }
     }
 }
@@ -304,7 +308,12 @@ impl TryFrom<Proof> for trame_core::Proof {
             covers: paths(proof.covers)?,
             author: proof.author.try_into()?,
         };
-        let mut rebuilt = Self::accept(trame_core::ProofId::new(proof.id), proposal, kind)?;
+        let mut rebuilt = Self::accept(
+            trame_core::ProofId::new(proof.id),
+            proposal,
+            kind,
+            trame_core::Moment::from_unix_seconds(proof.recorded_at),
+        )?;
         for (later, by) in evidence.zip(proof.raised_by) {
             rebuilt.raise(later, &by.try_into()?, kind)?;
         }

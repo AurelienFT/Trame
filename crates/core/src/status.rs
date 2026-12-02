@@ -6,7 +6,7 @@
 //! files does not reopen a criterion (decision 0007), so nothing here asks
 //! what changed in a repository: a project without one is judged the same.
 
-use crate::{CommitSha, Level, Proof, ProofId, Verdict};
+use crate::{CommitSha, Level, Moment, Proof, ProofId, Verdict};
 
 /// Why a criterion has the state it has.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +19,8 @@ pub enum Basis {
         proof: ProofId,
         /// The commit it was played at.
         commit: CommitSha,
+        /// When it was played.
+        recorded_at: Moment,
     },
 }
 
@@ -55,18 +57,34 @@ impl CriterionStatus {
         }
     }
 
-    /// One line in plain words: the verdict, the level and the commit of the
-    /// deciding proof, and what is missing. For example
-    /// `Done · Tested at a1b2c3d` or `To do · No proof yet.`
-    pub fn summary(&self) -> String {
+    /// When the deciding proof was played.
+    pub fn recorded_at(&self) -> Option<Moment> {
+        match &self.basis {
+            Basis::NoProof => None,
+            Basis::Proof { recorded_at, .. } => Some(*recorded_at),
+        }
+    }
+
+    /// One line in plain words, as seen at `now`: the verdict, the level,
+    /// the commit and the age of the deciding proof, and what is missing.
+    /// For example `Done · Tested at a1b2c3d, 12 days ago` or
+    /// `To do · No proof yet.`
+    pub fn summary(&self, now: Moment) -> String {
         let mut line = self.verdict.label().to_owned();
         if let Some(level) = self.level {
             line.push_str(" · ");
             line.push_str(level.label());
         }
-        if let Some(commit) = self.played_at() {
+        if let Basis::Proof {
+            commit,
+            recorded_at,
+            ..
+        } = &self.basis
+        {
             line.push_str(" at ");
             line.push_str(commit.short());
+            line.push_str(", ");
+            line.push_str(&recorded_at.ago(now));
         }
         if let Some(owed) = self.owed() {
             line.push_str(" · ");
@@ -120,6 +138,7 @@ pub fn criterion_status(proofs: &[Proof]) -> CriterionStatus {
             basis: Basis::Proof {
                 proof: proof.id(),
                 commit: proof.commit().clone(),
+                recorded_at: proof.recorded_at(),
             },
         },
         None => CriterionStatus {
@@ -162,13 +181,19 @@ mod tests {
             covers: vec![RepoPath::parse("src/a.rs")?],
             author: Actor::agent("claude")?,
         };
-        Proof::accept(ProofId::new(id), proposal, IntentKind::Feature)
+        Proof::accept(ProofId::new(id), proposal, IntentKind::Feature, day(id))
+    }
+
+    /// Proof `n` is recorded on day `n`.
+    fn day(n: u64) -> Moment {
+        Moment::from_unix_seconds(1_800_000_000 + n * 86_400)
     }
 
     fn decided_by(id: u64, at: char) -> Result<Basis, Error> {
         Ok(Basis::Proof {
             proof: ProofId::new(id),
             commit: sha(at)?,
+            recorded_at: day(id),
         })
     }
 
@@ -181,21 +206,30 @@ mod tests {
         assert_eq!(status.level(), None);
         assert_eq!(status.basis(), &Basis::NoProof);
         assert_eq!(status.played_at(), None);
+        assert_eq!(status.recorded_at(), None);
         assert_eq!(status.owed().as_deref(), Some("No proof yet."));
     }
 
     #[test]
-    fn the_summary_line_uses_plain_words_and_says_the_commit() -> Result<(), Error> {
+    fn the_summary_line_says_the_commit_and_the_age_in_plain_words() -> Result<(), Error> {
         let done = [proof(1, 'a', DONE, Level::T2)?];
         assert_eq!(
-            criterion_status(&done).summary(),
-            "Done · Tested at aaaaaaa"
+            criterion_status(&done).summary(day(13)),
+            "Done · Tested at aaaaaaa, 12 days ago"
         );
-        assert_eq!(criterion_status(&[]).summary(), "To do · No proof yet.");
+        // Played a moment ago, it still says so: the age is never left out.
+        assert_eq!(
+            criterion_status(&done).summary(day(1)),
+            "Done · Tested at aaaaaaa, just now"
+        );
+        assert_eq!(
+            criterion_status(&[]).summary(day(13)),
+            "To do · No proof yet."
+        );
         let broken = [proof(1, 'b', Verdict::Broken, Level::T2)?];
         assert_eq!(
-            criterion_status(&broken).summary(),
-            "Broken · Tested at bbbbbbb · A failing case is confirmed."
+            criterion_status(&broken).summary(day(3)),
+            "Broken · Tested at bbbbbbb, 2 days ago · A failing case is confirmed."
         );
         Ok(())
     }
@@ -208,6 +242,7 @@ mod tests {
         assert_eq!(status.level(), Some(Level::T2));
         assert_eq!(status.basis(), &decided_by(1, 'a')?);
         assert_eq!(status.played_at(), Some(&sha('a')?));
+        assert_eq!(status.recorded_at(), Some(day(1)));
         assert_eq!(status.owed(), None);
         Ok(())
     }

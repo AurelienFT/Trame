@@ -8,8 +8,8 @@ use super::{
 };
 use crate::store::StoreError;
 use crate::{
-    Actor, CommitSha, CriterionId, Evidence, IntentKind, Level, Proof, ProofId, ProofProposal,
-    RepoPath, Verdict,
+    Actor, CommitSha, CriterionId, Evidence, IntentKind, Level, Moment, Proof, ProofId,
+    ProofProposal, RepoPath, Verdict,
 };
 
 /// The kind of the intent a criterion belongs to.
@@ -95,17 +95,23 @@ pub(super) fn attach_proof(
 ) -> Result<Proof, StoreError> {
     let kind = kind_of(conn, proposal.criterion)?;
     let id = ProofId::new(next_id(conn, "proofs")?);
-    let proof = Proof::accept(id, proposal, kind)?;
+    // The store's clock dates the proof, to the second, so that the proof
+    // returned here equals the one read back later.
+    let now: i64 = conn.query_row("SELECT CAST(strftime('%s', 'now') AS INTEGER)", [], |row| {
+        row.get(0)
+    })?;
+    let proof = Proof::accept(id, proposal, kind, Moment::from_unix_seconds(from_db(now)?))?;
     conn.execute(
-        "INSERT INTO proofs (id, criterion, commit_sha, verdict, claimed_level, author)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO proofs (id, criterion, commit_sha, verdict, claimed_level, author, recorded_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, strftime('%Y-%m-%dT%H:%M:%fZ', ?7, 'unixepoch'))",
         params![
             to_db(id.get())?,
             to_db(proof.criterion().get())?,
             proof.commit().as_str(),
             proof.verdict().code(),
             proof.claimed_level().code(),
-            actor_id(conn, proof.author())?
+            actor_id(conn, proof.author())?,
+            now
         ],
     )?;
     for evidence in proof.evidence() {
@@ -139,7 +145,8 @@ pub(super) fn load_proof(conn: &Connection, id: ProofId) -> Result<Proof, StoreE
     let raw = to_db(id.get())?;
     let head = conn
         .query_row(
-            "SELECT p.criterion, p.commit_sha, p.verdict, p.claimed_level, a.kind, a.name
+            "SELECT p.criterion, p.commit_sha, p.verdict, p.claimed_level, a.kind, a.name,
+                    CAST(strftime('%s', p.recorded_at) AS INTEGER)
              FROM proofs p JOIN actors a ON a.id = p.author WHERE p.id = ?1",
             [raw],
             |row| {
@@ -149,17 +156,19 @@ pub(super) fn load_proof(conn: &Connection, id: ProofId) -> Result<Proof, StoreE
                     row.get::<_, String>(2)?,
                     row.get::<_, String>(3)?,
                     actor_columns(row, 4)?,
+                    row.get::<_, i64>(6)?,
                 ))
             },
         )
         .optional()?;
-    let Some((criterion, commit, verdict, claimed, (kind, name))) = head else {
+    let Some((criterion, commit, verdict, claimed, (kind, name), recorded_at)) = head else {
         return Err(StoreError::NotFound {
             what: "proof",
             id: id.get(),
         });
     };
     let criterion = CriterionId::new(from_db(criterion)?);
+    let recorded_at = Moment::from_unix_seconds(from_db(recorded_at)?);
     let intent_kind = kind_of(conn, criterion)?;
     let verdict = Verdict::ALL
         .into_iter()
@@ -210,7 +219,8 @@ pub(super) fn load_proof(conn: &Connection, id: ProofId) -> Result<Proof, StoreE
                     covers,
                     author,
                 };
-                proof = Some(Proof::accept(id, proposal, intent_kind).map_err(corrupt)?);
+                proof =
+                    Some(Proof::accept(id, proposal, intent_kind, recorded_at).map_err(corrupt)?);
             }
             (Some(proof), _) => {
                 let by = actor_from(&actor_kind, actor_name)?;

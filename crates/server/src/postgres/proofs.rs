@@ -1,8 +1,8 @@
 //! Proofs and their evidence.
 
 use trame_core::{
-    Actor, CommitSha, CriterionId, Evidence, IntentKind, Level, Proof, ProofId, ProofProposal,
-    RepoPath, StoreError, Verdict,
+    Actor, CommitSha, CriterionId, Evidence, IntentKind, Level, Moment, Proof, ProofId,
+    ProofProposal, RepoPath, StoreError, Verdict,
 };
 
 use super::intents::intent_kind_from;
@@ -93,12 +93,19 @@ fn insert_evidence(
 pub(super) fn attach_proof(tx: &mut Tx<'_>, proposal: ProofProposal) -> Result<Proof, StoreError> {
     let kind = kind_of(tx, proposal.criterion)?;
     let id = ProofId::new(tx.next_id("proofs")?);
-    let proof = Proof::accept(id, proposal, kind)?;
+    // The database's clock dates the proof, to the second, so that the
+    // proof returned here equals the one read back later.
+    let now: i64 = match tx.one("SELECT floor(extract(epoch FROM now()))::bigint", &[])? {
+        Some(row) => get(&row, 0)?,
+        None => return Err(StoreError::Corrupt("the database gave no time".into())),
+    };
+    let proof = Proof::accept(id, proposal, kind, Moment::from_unix_seconds(from_db(now)?))?;
     let (project, raw) = (tx.project, to_db(id.get())?);
     let author = tx.actor_id(proof.author())?;
     tx.run(
-        "INSERT INTO proofs (project, id, criterion, commit_sha, verdict, claimed_level, author)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO proofs
+             (project, id, criterion, commit_sha, verdict, claimed_level, author, recorded_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, to_timestamp($8::bigint))",
         &[
             &project,
             &raw,
@@ -107,6 +114,7 @@ pub(super) fn attach_proof(tx: &mut Tx<'_>, proposal: ProofProposal) -> Result<P
             &proof.verdict().code(),
             &proof.claimed_level().code(),
             &author,
+            &now,
         ],
     )?;
     for evidence in proof.evidence() {
@@ -139,7 +147,8 @@ pub(super) fn raise_proof(
 pub(super) fn load_proof(tx: &mut Tx<'_>, id: ProofId) -> Result<Proof, StoreError> {
     let (project, raw) = (tx.project, to_db(id.get())?);
     let head = tx.one(
-        "SELECT p.criterion, p.commit_sha, p.verdict, p.claimed_level, a.kind, a.name
+        "SELECT p.criterion, p.commit_sha, p.verdict, p.claimed_level, a.kind, a.name,
+                floor(extract(epoch FROM p.recorded_at))::bigint
          FROM proofs p JOIN actors a ON a.id = p.author
          WHERE p.project = $1 AND p.id = $2",
         &[&project, &raw],
@@ -154,6 +163,8 @@ pub(super) fn load_proof(tx: &mut Tx<'_>, id: ProofId) -> Result<Proof, StoreErr
     let (commit, verdict, claimed): (String, String, String) =
         (get(&head, 1)?, get(&head, 2)?, get(&head, 3)?);
     let author = actor_at(&head, 4)?;
+    let recorded: i64 = get(&head, 6)?;
+    let recorded_at = Moment::from_unix_seconds(from_db(recorded)?);
     let intent_kind = kind_of(tx, criterion)?;
     let verdict = Verdict::ALL
         .into_iter()
@@ -201,7 +212,7 @@ pub(super) fn load_proof(tx: &mut Tx<'_>, id: ProofId) -> Result<Proof, StoreErr
         covers,
         author,
     };
-    let mut proof = Proof::accept(id, proposal, intent_kind).map_err(corrupt)?;
+    let mut proof = Proof::accept(id, proposal, intent_kind, recorded_at).map_err(corrupt)?;
     for row in rows {
         proof
             .raise(evidence_at(row)?, &actor_at(row, 3)?, intent_kind)
