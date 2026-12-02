@@ -4,12 +4,12 @@
 - Date: 2026-11-30 (proposed and accepted by Aurélien)
 - Scope: how the local first slice is built so that the next version, a
   hosted web app, can be reached without rewriting it
-- Amended by decision 0005: the session reaches Trame through the local
+- Amended by decision 0005: the session reaches Tramed through the local
   binary, not through a remote MCP server
 
 ## Context
 
-The first slice runs on one machine: a SQLite file in `.trame/`, a CLI, an
+The first slice runs on one machine: a SQLite file in `.tramed/`, a CLI, an
 MCP server and hooks. The version after it is an online web app, with a
 server that several people and agents share. Nothing hosted is built now,
 but choices made now decide how expensive that step is.
@@ -19,7 +19,7 @@ Two things Aurélien fixed on 2026-11-30:
 - **The first released version (v1) is always online.** The local SQLite
   store is how this slice is built and tested, not a mode v1 ships.
 - **All AI work runs with the user's own Claude subscription, without an API
-  key.** People who build with Claude Code already work this way; Trame must
+  key.** People who build with Claude Code already work this way; Tramed must
   fit into that workflow. This is a hard constraint and could block the
   product if the architecture ignored it.
 
@@ -40,13 +40,13 @@ a merge later. So identifiers do not need to be globally unique: the server
 allocates them. A project started locally during this slice goes online by a
 one-time import of its facts.
 
-### Trame never calls a model
+### Tramed never calls a model
 
 Every use of a model happens inside the user's own Claude Code session,
-under their own login. Trame's server stores state and serves the web app.
+under their own login. Tramed's server stores state and serves the web app.
 It holds no model credentials and asks for none.
 
-What Trame gives the session, all of which run inside it:
+What Tramed gives the session, all of which run inside it:
 
 | Surface | Used for |
 | --- | --- |
@@ -70,11 +70,11 @@ What was checked in the Claude Code documentation on 2026-11-30:
 
 ### What this rules out, unless Anthropic approves it
 
-Because of that last point, Trame must not start Claude on the user's behalf
-with their subscription. That covers a Trame server running agents, a Trame
+Because of that last point, Tramed must not start Claude on the user's behalf
+with their subscription. That covers a Tramed server running agents, a Tramed
 daemon that spawns `claude` for the user, and anything built on the Agent
 SDK with a subscription login. A user running `claude` themselves, with
-Trame's plugin installed, is the supported path.
+Tramed's plugin installed, is the supported path.
 
 Consequence for the product: **the web app cannot start an agent by
 itself.** A button such as "run this step" can prepare the work and show the
@@ -89,7 +89,7 @@ may watch and report, it may not launch agents on a subscription.
 
 | Rule | Why | State |
 | --- | --- | --- |
-| The domain types in `trame-core` build for the browser, without any native dependency. | A web UI (Dioxus) and the server share them. | Done in this change: SQLite is behind the `sqlite` cargo feature, and CI checks the build for `wasm32-unknown-unknown`. |
+| The domain types in `tramed-core` build for the browser, without any native dependency. | A web UI (Dioxus) and the server share them. | Done in this change: SQLite is behind the `sqlite` cargo feature, and CI checks the build for `wasm32-unknown-unknown`. |
 | Nothing outside a store depends on SQL or on a file path. | So a network-backed store can replace SQLite. | Holds today; `Store` is the only way in. |
 | Identifiers are local to one store. Never print them as if they were global, never put them in a URL scheme meant to outlive the store. | On import the server assigns its own. | Holds today. |
 | The store records when each fact was written. | A hosted history needs it; adding it later would leave old facts without a date. | Holds today (`recorded_at`), not yet exposed. |
@@ -123,20 +123,20 @@ Every machine keeps a full local copy and exchanges facts with the server.
 ### B. Build the server first and skip local storage
 
 - For: one storage to write.
-- Against: `npx trame init` would need an account and a network. It breaks
-  the goal of this slice, which is to use Trame on Trame as early as
+- Against: `npx tramed init` would need an account and a network. It breaks
+  the goal of this slice, which is to use Tramed on Tramed as early as
   possible.
 - Verdict: rejected.
 
 ### C. Move SQLite to its own crate instead of a cargo feature
 
-- For: `trame-core` has no optional parts.
+- For: `tramed-core` has no optional parts.
 - Against: one more crate for one file, and CLAUDE.md places storage in
   `core`.
 - Verdict: a feature is enough today. Revisit if `core` gains a second
   backend.
 
-### D. Run agents on Trame's server
+### D. Run agents on Tramed's server
 
 - For: agents can run unattended, started from the web app, in parallel.
 - Against: needs model credentials. With an API key it breaks the hard
@@ -146,12 +146,12 @@ Every machine keeps a full local copy and exchanges facts with the server.
 
 ## Consequences
 
-- `trame-core` with default features is what the CLI and MCP server use. A
+- `tramed-core` with default features is what the CLI and MCP server use. A
   browser build turns the `sqlite` feature off.
-- CI now also checks `trame-core` for `wasm32-unknown-unknown`. A native-only
+- CI now also checks `tramed-core` for `wasm32-unknown-unknown`. A native-only
   dependency added to the domain types by mistake fails the build.
 - Identifiers stay short numbers, which are pleasant in a terminal
-  (`trame intent show 3`).
+  (`tramed intent show 3`).
 - The MCP server, the hooks and the plugin are the product's main surface,
   not an add-on. The first slice already builds the first two.
 
@@ -164,5 +164,5 @@ Every machine keeps a full local copy and exchanges facts with the server.
    Claude Code. Asking Anthropic for approval is left for later and nothing
    may depend on it.
 3. **What the local SQLite store becomes in v1.** Answered: it stays as the
-   backend for tests and for developing Trame itself. It is not offered to
+   backend for tests and for developing Tramed itself. It is not offered to
    users as a mode.

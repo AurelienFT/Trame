@@ -1,7 +1,7 @@
 # Before publishing the landing page
 
 The page reproduces the design as it was drawn. Several things in it are
-placeholders, point nowhere, or promise more than Trame does today. Go
+placeholders, point nowhere, or promise more than Tramed does today. Go
 through this list before the page goes online, and tick each item in the
 pull request that fixes it. Line numbers refer to `index.html`.
 
@@ -40,17 +40,17 @@ new wording, and the pricing choice it implies.
 - [ ] **The free Solo plan is an assumption.** The page kept "Free on your
       own" and moved the free plan online. Confirm that a free plan for one
       person exists, or change the heading and the plan.
-- [x] **Hosted runners.** The plan was removed: Trame never calls a model
+- [x] **Hosted runners.** The plan was removed: Tramed never calls a model
       and does not start agents on the user's behalf.
-- [ ] **"Bring your own agent subscription. Trame never resells tokens."**
+- [ ] **"Bring your own agent subscription. Tramed never resells tokens."**
       True to the constraint, but check the wording against Anthropic's
       terms: a third party may not offer claude.ai login for its product
       without approval.
 
 ## 4. Statements the product does not back yet
 
-- [ ] **`npx trame init`** (lines 47, 167, 370). The CLI is not published on
-      npm. Today it runs with `cargo run -p trame-cli -- init`.
+- [ ] **`npx tramed init`** (lines 47, 167, 370). The CLI is not published on
+      npm. Today it runs with `cargo run -p tramed-cli -- init`.
 - [ ] **"Works with Claude Code, Codex, Cursor, your own agent, or no agent
       at all"** (hero note), **"Any agent, or none"** (feature card), **"Any
       agent, or by hand"** (compare table) and the illustrations that show
@@ -101,5 +101,6 @@ new wording, and the pricing choice it implies.
       and focus styles were not reviewed.
 - [ ] **Legal notices.** Company details and any notice required where the
       company is registered.
-- [ ] **Product name.** "Trame" is a working name (CLAUDE.md). Confirm the
-      name and check the trademark and the domain before publishing.
+- [ ] **Product name.** The name is Tramed and the domain `tramed.app`,
+      chosen on 2026-12-03 (it was Trame before). The trademark is not
+      checked.

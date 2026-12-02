@@ -1,22 +1,22 @@
-//! The `trame-server` binary.
+//! The `tramed-server` binary.
 //!
 //! Configuration, from the environment:
 //!
-//! - `TRAME_DATABASE_URL`: the Postgres database, for example
-//!   `postgres://trame:trame@127.0.0.1:4003/postgres`. Required.
-//! - `TRAME_PORT`: the port to listen on. Defaults to 4002.
-//! - `TRAME_SIGN_IN_CODES`: how a sign-in code reaches a person. Required.
-//!   - `email`: sent by email over SMTP. Needs `TRAME_SMTP_URL`
+//! - `TRAMED_DATABASE_URL`: the Postgres database, for example
+//!   `postgres://tramed:tramed@127.0.0.1:4003/postgres`. Required.
+//! - `TRAMED_PORT`: the port to listen on. Defaults to 4002.
+//! - `TRAMED_SIGN_IN_CODES`: how a sign-in code reaches a person. Required.
+//!   - `email`: sent by email over SMTP. Needs `TRAMED_SMTP_URL`
 //!     (`smtps://user:password@smtp.example.org`, or
-//!     `smtp://…?tls=required`) and `TRAME_EMAIL_FROM`
-//!     (`Trame <sign-in@example.org>`).
+//!     `smtp://…?tls=required`) and `TRAMED_EMAIL_FROM`
+//!     (`Tramed <sign-in@example.org>`).
 //!   - `log`: written to this process's log instead. For development only:
 //!     whoever reads the log can sign in as anyone.
-//! - `TRAME_HOST`: the address to listen on. Defaults to `127.0.0.1`, this
+//! - `TRAMED_HOST`: the address to listen on. Defaults to `127.0.0.1`, this
 //!   machine only. The server has no TLS: listen on another address only
 //!   inside a container or behind a proxy that is itself reachable from
 //!   this machine only, or that adds TLS.
-//! - `TRAME_COOKIES`: set to `plain-http` to let a browser's session cookie
+//! - `TRAMED_COOKIES`: set to `plain-http` to let a browser's session cookie
 //!   travel without TLS. For development with a browser that does not take
 //!   `127.0.0.1` for safe. Without it the cookie is marked `Secure`.
 
@@ -24,10 +24,10 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use trame_server::accounts::{LogMailer, Mailer};
-use trame_server::email::SmtpMailer;
-use trame_server::http::{App, Cookies};
-use trame_server::postgres::Database;
+use tramed_server::accounts::{LogMailer, Mailer};
+use tramed_server::email::SmtpMailer;
+use tramed_server::http::{App, Cookies};
+use tramed_server::postgres::Database;
 
 const DEFAULT_PORT: u16 = 4002;
 
@@ -35,58 +35,58 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("trame-server: {error}");
+            eprintln!("tramed-server: {error}");
             ExitCode::FAILURE
         }
     }
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let url = std::env::var("TRAME_DATABASE_URL")
-        .map_err(|_| "set TRAME_DATABASE_URL to the Postgres database to use")?;
-    let port = match std::env::var("TRAME_PORT") {
+    let url = std::env::var("TRAMED_DATABASE_URL")
+        .map_err(|_| "set TRAMED_DATABASE_URL to the Postgres database to use")?;
+    let port = match std::env::var("TRAMED_PORT") {
         Ok(port) => port
             .parse()
-            .map_err(|_| format!("TRAME_PORT must be a port number, not `{port}`"))?,
+            .map_err(|_| format!("TRAMED_PORT must be a port number, not `{port}`"))?,
         Err(_) => DEFAULT_PORT,
     };
 
-    let host: IpAddr = match std::env::var("TRAME_HOST") {
+    let host: IpAddr = match std::env::var("TRAMED_HOST") {
         Ok(host) => host
             .parse()
-            .map_err(|_| format!("TRAME_HOST must be an IP address, not `{host}`"))?,
+            .map_err(|_| format!("TRAMED_HOST must be an IP address, not `{host}`"))?,
         Err(_) => IpAddr::V4(Ipv4Addr::LOCALHOST),
     };
-    let cookies = match std::env::var("TRAME_COOKIES").as_deref() {
+    let cookies = match std::env::var("TRAMED_COOKIES").as_deref() {
         Ok("plain-http") => Cookies::PlainHttp,
         Ok(other) => {
-            return Err(format!("TRAME_COOKIES can only be `plain-http`, not `{other}`").into());
+            return Err(format!("TRAMED_COOKIES can only be `plain-http`, not `{other}`").into());
         }
         Err(_) => Cookies::Secure,
     };
 
-    let mailer: Arc<dyn Mailer> = match std::env::var("TRAME_SIGN_IN_CODES").as_deref() {
+    let mailer: Arc<dyn Mailer> = match std::env::var("TRAMED_SIGN_IN_CODES").as_deref() {
         Ok("log") => {
             eprintln!(
-                "trame-server: sign-in codes are written to this log. For development only: \
+                "tramed-server: sign-in codes are written to this log. For development only: \
                  whoever reads it can sign in as anyone"
             );
             Arc::new(LogMailer)
         }
         Ok("email") => {
-            let url = std::env::var("TRAME_SMTP_URL").map_err(|_| {
-                "set TRAME_SMTP_URL to the SMTP server that sends the sign-in codes, for \
+            let url = std::env::var("TRAMED_SMTP_URL").map_err(|_| {
+                "set TRAMED_SMTP_URL to the SMTP server that sends the sign-in codes, for \
                  example smtps://user:password@smtp.example.org"
             })?;
-            let from = std::env::var("TRAME_EMAIL_FROM").map_err(|_| {
-                "set TRAME_EMAIL_FROM to the address the sign-in codes come from, for example \
-                 Trame <sign-in@example.org>"
+            let from = std::env::var("TRAMED_EMAIL_FROM").map_err(|_| {
+                "set TRAMED_EMAIL_FROM to the address the sign-in codes come from, for example \
+                 Tramed <sign-in@example.org>"
             })?;
             Arc::new(SmtpMailer::new(&url, &from)?)
         }
         _ => {
             return Err(
-                "set TRAME_SIGN_IN_CODES to `email` to send sign-in codes by email, or to \
+                "set TRAMED_SIGN_IN_CODES to `email` to send sign-in codes by email, or to \
                  `log` to write them to this server's log, for development only"
                     .into(),
             );
@@ -114,10 +114,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
     runtime.block_on(async {
         let listener = tokio::net::TcpListener::bind(address).await?;
-        eprintln!("trame-server: listening on http://{address}, {reach}");
-        trame_server::http::serve(listener, app, asked_to_stop()).await
+        eprintln!("tramed-server: listening on http://{address}, {reach}");
+        tramed_server::http::serve(listener, app, asked_to_stop()).await
     })?;
-    eprintln!("trame-server: stopped, every request received was answered");
+    eprintln!("tramed-server: stopped, every request received was answered");
     Ok(())
 }
 
@@ -140,7 +140,7 @@ async fn asked_to_stop() {
     }
     #[cfg(not(unix))]
     interrupted().await;
-    eprintln!("trame-server: asked to stop, finishing the requests in progress");
+    eprintln!("tramed-server: asked to stop, finishing the requests in progress");
 }
 
 async fn interrupted() {

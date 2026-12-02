@@ -1,8 +1,8 @@
-# Trame configuration. Commit this file; it is reviewed like code.
+# Tramed configuration. Commit this file; it is reviewed like code.
 #
 # Autonomy zones set stricter rules for parts of the repository.
-# They are described in docs/decisions/0002-autonomy-zones.md of the Trame
-# project. This version of Trame does not enforce them yet.
+# They are described in docs/decisions/0002-autonomy-zones.md of the Tramed
+# project. This version of Tramed does not enforce them yet.
 #
 # [[zone]]
 # name = "payments"

@@ -3,7 +3,7 @@
 .git
 .github
 .claude
-.trame
+.tramed
 target
 crates/*/target
 landing

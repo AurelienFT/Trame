@@ -1,6 +1,6 @@
 //! Accounts and credentials in Postgres.
 
-use trame_core::StoreError;
+use tramed_core::StoreError;
 
 use super::{Database, backend, from_db, get, to_db};
 use crate::accounts::{

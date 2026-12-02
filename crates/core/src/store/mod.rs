@@ -1,4 +1,4 @@
-//! Storage. The [`Store`] trait is what the rest of Trame talks to; the
+//! Storage. The [`Store`] trait is what the rest of Tramed talks to; the
 //! domain logic never sees SQL. `SqliteStore` is the local backend
 //! (decision 0001), behind the `sqlite` cargo feature. A hosted version
 //! implements the same trait on a server (decision 0004).
@@ -34,7 +34,7 @@ pub enum StoreError {
         /// The identifier that was looked up.
         id: u64,
     },
-    /// The database was written by a newer version of Trame.
+    /// The database was written by a newer version of Tramed.
     SchemaTooNew {
         /// Schema version found in the database.
         found: u32,
@@ -54,8 +54,8 @@ impl fmt::Display for StoreError {
             Self::NotFound { what, id } => write!(f, "no {what} with id {id}"),
             Self::SchemaTooNew { found, supported } => write!(
                 f,
-                "the database uses schema version {found}, this version of Trame only \
-                 understands up to {supported}; update Trame"
+                "the database uses schema version {found}, this version of Tramed only \
+                 understands up to {supported}; update Tramed"
             ),
             Self::Corrupt(detail) => write!(f, "stored data is not valid: {detail}"),
             Self::Backend(e) => write!(f, "storage failed: {e}"),

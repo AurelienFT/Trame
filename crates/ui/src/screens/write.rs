@@ -5,7 +5,7 @@
 //! None of this is offered on the sample project.
 
 use dioxus::prelude::*;
-use trame_core::IntentId;
+use tramed_core::IntentId;
 
 use crate::app::{Go, Route, use_project, use_snapshot};
 use crate::components::Rich;

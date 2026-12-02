@@ -1,4 +1,4 @@
-# Trame landing page
+# Tramed landing page
 
 A static page: `index.html` and `styles.css`. No build step, no framework, no
 JavaScript, no tracking. It sits outside the Cargo workspace.

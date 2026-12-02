@@ -58,7 +58,7 @@ fn Wide() -> Element {
             Handoff {
                 title: "Draft the criteria in your own Claude Code",
                 prompt: text,
-                note: "By hand: `trame intent propose`, then `trame intent criterion`.",
+                note: "By hand: `tramed intent propose`, then `tramed intent criterion`.",
                 on_close: move |_| prompt.set(None),
             }
         }

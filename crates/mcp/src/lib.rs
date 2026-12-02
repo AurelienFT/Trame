@@ -1,9 +1,9 @@
-//! Trame's MCP server: the tools an agent calls from inside the user's own
-//! Claude Code session. Trame itself never calls a model (decision 0004).
+//! Tramed's MCP server: the tools an agent calls from inside the user's own
+//! Claude Code session. Tramed itself never calls a model (decision 0004).
 //!
 //! Three layers, so the transport can change without touching the tools:
 //!
-//! - [`tools`]: what each tool does, against a [`trame_core::Store`].
+//! - [`tools`]: what each tool does, against a [`tramed_core::Store`].
 //! - [`protocol`]: the MCP messages (JSON-RPC 2.0), one message in, at most
 //!   one out.
 //! - [`serve`]: the stdio transport, one JSON message per line.
@@ -15,7 +15,7 @@ pub mod tools;
 
 use std::io::{BufRead, Write};
 
-use trame_core::{CommitSha, RepoPath, Store};
+use tramed_core::{CommitSha, RepoPath, Store};
 
 pub use protocol::Session;
 

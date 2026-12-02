@@ -7,12 +7,12 @@
 //! The domain's errors name fields and kinds of object with `&'static str`.
 //! Text received from a server is not static, so this module knows the
 //! names the domain uses and maps received text back to them. A name it
-//! does not know (a newer server, or not a Trame server) becomes a backend
+//! does not know (a newer server, or not a Tramed server) becomes a backend
 //! failure that carries the server's message: nothing is lost, only the
 //! type.
 
 use serde::{Deserialize, Serialize};
-use trame_core::{CriterionId, Error, IntentId, RunId, StepId, StoreError};
+use tramed_core::{CriterionId, Error, IntentId, RunId, StepId, StoreError};
 
 use crate::Level;
 

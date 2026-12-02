@@ -1,7 +1,7 @@
 //! The first page: sign in, then choose a project.
 
 use dioxus::prelude::*;
-use trame_api::account::Person;
+use tramed_api::account::Person;
 
 use crate::app::{Route, SAMPLE};
 use crate::data::server::{self, Trouble};
@@ -16,7 +16,7 @@ pub fn Home() -> Element {
         main { class: "main home",
             div { class: "brand",
                 span { class: "brand-mark", aria_hidden: "true" }
-                span { class: "brand-name", "trame" }
+                span { class: "brand-name", "tramed" }
             }
             match state {
                 None => rsx! {
@@ -29,7 +29,7 @@ pub fn Home() -> Element {
                     SignIn { on_signed_in: move |()| me.restart() }
                 },
                 Some(Err(trouble)) => rsx! {
-                    h1 { class: "page-title", "Trame cannot be reached" }
+                    h1 { class: "page-title", "Tramed cannot be reached" }
                     p { class: "page-lead", role: "alert", "{trouble}" }
                     button {
                         r#type: "button",
@@ -47,7 +47,7 @@ pub fn Home() -> Element {
                     },
                     "Look at the sample project"
                 }
-                ". It is made-up data, to show what Trame looks like."
+                ". It is made-up data, to show what Tramed looks like."
             }
         }
     }
@@ -110,7 +110,7 @@ fn SignIn(on_signed_in: EventHandler<()>) -> Element {
         match step() {
             Step::Email => rsx! {
                 p { class: "page-lead",
-                    "Type your email address. Trame sends you a code to sign in: there is no password."
+                    "Type your email address. Tramed sends you a code to sign in: there is no password."
                 }
                 form { class: "home-form", onsubmit: ask,
                     label { class: "label", r#for: "email", "Email address" }

@@ -1,5 +1,5 @@
 //! A whole project on the wire, to move one started on a machine to the
-//! server. The same rows as [`trame_core::archive`], with dates as seconds
+//! server. The same rows as [`tramed_core::archive`], with dates as seconds
 //! since 1970.
 //!
 //! Like the other wire types these enforce nothing. The server's store
@@ -7,8 +7,8 @@
 //! that breaks a rule.
 
 use serde::{Deserialize, Serialize};
-use trame_core::Moment;
-use trame_core::archive as core;
+use tramed_core::Moment;
+use tramed_core::archive as core;
 
 /// Creates a project from what a local database holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

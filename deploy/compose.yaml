@@ -1,5 +1,5 @@
-# Runs Trame on one machine that is reachable from the internet, with HTTPS.
-# See docs/deploy.md. For looking at Trame on your own machine, use the
+# Runs Tramed on one machine that is reachable from the internet, with HTTPS.
+# See docs/deploy.md. For looking at Tramed on your own machine, use the
 # compose.yaml at the repository root instead.
 #
 #   cp deploy/env.example deploy/.env      # then fill it in
@@ -8,7 +8,7 @@
 # Only the proxy is reachable from outside (ports 80 and 443). The app, the
 # server and Postgres are reachable from each other only.
 
-name: trame-production
+name: tramed-production
 
 services:
   # Takes HTTPS from the internet and gets its certificate by itself. Port
@@ -16,7 +16,7 @@ services:
   proxy:
     image: caddy:2.10-alpine
     environment:
-      TRAME_SITE: ${TRAME_SITE:?set TRAME_SITE in deploy/.env}
+      TRAMED_SITE: ${TRAMED_SITE:?set TRAMED_SITE in deploy/.env}
     ports:
       - "80:80"
       - "443:443"
@@ -49,10 +49,10 @@ services:
       context: ..
       dockerfile: docker/server.Dockerfile
     environment:
-      TRAME_DATABASE_URL: postgres://trame:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/trame
-      TRAME_SIGN_IN_CODES: email
-      TRAME_SMTP_URL: ${TRAME_SMTP_URL:?set TRAME_SMTP_URL in deploy/.env}
-      TRAME_EMAIL_FROM: ${TRAME_EMAIL_FROM:?set TRAME_EMAIL_FROM in deploy/.env}
+      TRAMED_DATABASE_URL: postgres://tramed:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/tramed
+      TRAMED_SIGN_IN_CODES: email
+      TRAMED_SMTP_URL: ${TRAMED_SMTP_URL:?set TRAMED_SMTP_URL in deploy/.env}
+      TRAMED_EMAIL_FROM: ${TRAMED_EMAIL_FROM:?set TRAMED_EMAIL_FROM in deploy/.env}
     # Asks the server's own health route, which asks the database. The image
     # has no HTTP client, so bash opens the connection itself.
     healthcheck:
@@ -79,15 +79,15 @@ services:
   postgres:
     image: postgres:18-alpine
     environment:
-      POSTGRES_USER: trame
+      POSTGRES_USER: tramed
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
-      POSTGRES_DB: trame
+      POSTGRES_DB: tramed
     volumes:
       # Every account and every project. Removing this volume erases them:
       # `docker compose down` keeps it, `docker compose down -v` does not.
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U trame -d trame"]
+      test: ["CMD-SHELL", "pg_isready -U tramed -d tramed"]
       interval: 5s
       timeout: 3s
       retries: 12

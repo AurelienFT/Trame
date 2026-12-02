@@ -4,7 +4,7 @@
 [application]
 
 [web.app]
-title = "Trame"
+title = "Tramed"
 
 [web.watcher]
 # Deep links such as /intents/3 are routes of the app, not files.

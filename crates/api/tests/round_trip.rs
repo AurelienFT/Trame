@@ -3,8 +3,8 @@
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use trame_api::InvalidData;
-use trame_core::{
+use tramed_api::InvalidData;
+use tramed_core::{
     Actor, CommitSha, CriterionId, DecisionId, Error, Evidence, IntentId, IntentKind, Level,
     PlanId, ProofId, ProofProposal, RepoPath, RunId, SignalId, StepId, Verdict,
 };
@@ -12,7 +12,7 @@ use trame_core::{
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
-const RECORDED: trame_core::Moment = trame_core::Moment::from_unix_seconds(1_800_000_000);
+const RECORDED: tramed_core::Moment = tramed_core::Moment::from_unix_seconds(1_800_000_000);
 
 fn ada() -> Result<Actor, Error> {
     Actor::person("Ada")
@@ -46,8 +46,8 @@ where
     Ok(D::try_from(serde_json::from_str::<W>(json)?))
 }
 
-fn approved_intent() -> Result<trame_core::Intent, Error> {
-    let mut intent = trame_core::Intent::propose(
+fn approved_intent() -> Result<tramed_core::Intent, Error> {
+    let mut intent = tramed_core::Intent::propose(
         IntentId::new(3),
         IntentKind::Fix,
         "Guests can check out",
@@ -86,48 +86,48 @@ fn test_evidence() -> Evidence {
 #[test]
 fn actors_of_every_kind_round_trip() -> TestResult {
     for actor in [ada()?, claude()?, Actor::integration("ci")?] {
-        assert_eq!(round_trip::<trame_api::Actor, _>(&actor)?, actor);
+        assert_eq!(round_trip::<tramed_api::Actor, _>(&actor)?, actor);
     }
     Ok(())
 }
 
 #[test]
 fn a_signal_round_trips() -> TestResult {
-    let signal = trame_core::Signal::file(SignalId::new(4), "Checkout is slow", claude()?)?;
-    assert_eq!(round_trip::<trame_api::Signal, _>(&signal)?, signal);
+    let signal = tramed_core::Signal::file(SignalId::new(4), "Checkout is slow", claude()?)?;
+    assert_eq!(round_trip::<tramed_api::Signal, _>(&signal)?, signal);
     Ok(())
 }
 
 #[test]
 fn a_decision_round_trips() -> TestResult {
-    let decision = trame_core::Decision::record(
+    let decision = tramed_core::Decision::record(
         DecisionId::new(2),
         "Storage",
         "Postgres on the server",
         "A second SQL backend tests the trait",
         ada()?,
     )?;
-    assert_eq!(round_trip::<trame_api::Decision, _>(&decision)?, decision);
+    assert_eq!(round_trip::<tramed_api::Decision, _>(&decision)?, decision);
     Ok(())
 }
 
 #[test]
 fn a_pending_intent_without_criteria_round_trips() -> TestResult {
-    let intent = trame_core::Intent::propose(
+    let intent = tramed_core::Intent::propose(
         IntentId::new(1),
         IntentKind::Chore,
         "Tidy the CI",
         "It is slow",
         ada()?,
     )?;
-    assert_eq!(round_trip::<trame_api::Intent, _>(&intent)?, intent);
+    assert_eq!(round_trip::<tramed_api::Intent, _>(&intent)?, intent);
     Ok(())
 }
 
 #[test]
 fn an_approved_intent_round_trips_with_its_criteria_and_approver() -> TestResult {
     let intent = approved_intent()?;
-    let back = round_trip::<trame_api::Intent, _>(&intent)?;
+    let back = round_trip::<tramed_api::Intent, _>(&intent)?;
     assert_eq!(back, intent);
     assert!(back.is_approved());
     Ok(())
@@ -137,7 +137,7 @@ fn an_approved_intent_round_trips_with_its_criteria_and_approver() -> TestResult
 fn an_intent_waiting_again_after_a_new_criterion_round_trips_as_pending() -> TestResult {
     let mut intent = approved_intent()?;
     intent.propose_criterion(CriterionId::new(9), "Added later", claude()?)?;
-    let back = round_trip::<trame_api::Intent, _>(&intent)?;
+    let back = round_trip::<tramed_api::Intent, _>(&intent)?;
     assert_eq!(back, intent);
     assert!(!back.is_approved());
     Ok(())
@@ -145,35 +145,35 @@ fn an_intent_waiting_again_after_a_new_criterion_round_trips_as_pending() -> Tes
 
 #[test]
 fn a_plan_round_trips_with_its_dependencies() -> TestResult {
-    let plan = trame_core::Plan::new(
+    let plan = tramed_core::Plan::new(
         PlanId::new(5),
         IntentId::new(3),
         claude()?,
         vec![
-            trame_core::Step::new(StepId::new(11), "Form", [])?,
-            trame_core::Step::new(StepId::new(12), "Email", [StepId::new(11)])?,
-            trame_core::Step::new(StepId::new(13), "Docs", [StepId::new(11), StepId::new(12)])?,
+            tramed_core::Step::new(StepId::new(11), "Form", [])?,
+            tramed_core::Step::new(StepId::new(12), "Email", [StepId::new(11)])?,
+            tramed_core::Step::new(StepId::new(13), "Docs", [StepId::new(11), StepId::new(12)])?,
         ],
     )?;
-    assert_eq!(round_trip::<trame_api::Plan, _>(&plan)?, plan);
+    assert_eq!(round_trip::<tramed_api::Plan, _>(&plan)?, plan);
     Ok(())
 }
 
 #[test]
 fn a_step_draft_round_trips() -> TestResult {
-    let draft = trame_core::StepDraft {
+    let draft = tramed_core::StepDraft {
         title: "Email".to_owned(),
         depends_on: vec![0, 2],
     };
-    let json = serde_json::to_string(&trame_api::StepDraft::from(&draft))?;
-    let back: trame_core::StepDraft = serde_json::from_str::<trame_api::StepDraft>(&json)?.into();
+    let json = serde_json::to_string(&tramed_api::StepDraft::from(&draft))?;
+    let back: tramed_core::StepDraft = serde_json::from_str::<tramed_api::StepDraft>(&json)?.into();
     assert_eq!(back, draft);
     Ok(())
 }
 
 #[test]
 fn a_run_round_trips_at_every_stage() -> TestResult {
-    let bare = trame_core::Run::start(RunId::new(2), claude()?);
+    let bare = tramed_core::Run::start(RunId::new(2), claude()?);
     let assigned = bare
         .clone()
         .for_work(IntentId::new(3), Some(StepId::new(11)))
@@ -181,9 +181,9 @@ fn a_run_round_trips_at_every_stage() -> TestResult {
         .in_session("session-abc")?;
     let without_step = bare.clone().for_work(IntentId::new(3), None);
     let ended = assigned.clone().end("the session ended")?;
-    let by_hand = trame_core::Run::start(RunId::new(6), ada()?).on_branch("fix/typo")?;
+    let by_hand = tramed_core::Run::start(RunId::new(6), ada()?).on_branch("fix/typo")?;
     for run in [bare, assigned, without_step, ended, by_hand] {
-        assert_eq!(round_trip::<trame_api::Run, _>(&run)?, run);
+        assert_eq!(round_trip::<tramed_api::Run, _>(&run)?, run);
     }
     Ok(())
 }
@@ -192,7 +192,7 @@ fn a_run_round_trips_at_every_stage() -> TestResult {
 fn a_proof_proposal_round_trips() -> TestResult {
     let proposal = proposal(test_evidence(), Level::T2)?;
     assert_eq!(
-        round_trip::<trame_api::ProofProposal, _>(&proposal)?,
+        round_trip::<tramed_api::ProofProposal, _>(&proposal)?,
         proposal
     );
     Ok(())
@@ -215,26 +215,26 @@ fn a_proof_round_trips_with_every_kind_of_first_evidence() -> TestResult {
     ];
     for evidence in evidence {
         let level = evidence.supports();
-        let proof = trame_core::Proof::accept(
+        let proof = tramed_core::Proof::accept(
             ProofId::new(9),
             proposal(evidence, level)?,
             IntentKind::Fix,
             RECORDED,
         )?;
-        assert_eq!(round_trip::<trame_api::Proof, _>(&proof)?, proof);
+        assert_eq!(round_trip::<tramed_api::Proof, _>(&proof)?, proof);
     }
     Ok(())
 }
 
 #[test]
 fn a_proof_keeps_the_granted_level_when_the_author_claimed_more() -> TestResult {
-    let proof = trame_core::Proof::accept(
+    let proof = tramed_core::Proof::accept(
         ProofId::new(9),
         proposal(test_evidence(), Level::T4)?,
         IntentKind::Feature,
         RECORDED,
     )?;
-    let back = round_trip::<trame_api::Proof, _>(&proof)?;
+    let back = round_trip::<tramed_api::Proof, _>(&proof)?;
     assert_eq!(back.claimed_level(), Level::T4);
     assert_eq!(back.level(), Level::T2);
     assert_eq!(back, proof);
@@ -243,7 +243,7 @@ fn a_proof_keeps_the_granted_level_when_the_author_claimed_more() -> TestResult 
 
 #[test]
 fn a_raised_proof_round_trips_with_who_raised_it() -> TestResult {
-    let mut proof = trame_core::Proof::accept(
+    let mut proof = tramed_core::Proof::accept(
         ProofId::new(9),
         proposal(test_evidence(), Level::T2)?,
         IntentKind::Fix,
@@ -263,7 +263,7 @@ fn a_raised_proof_round_trips_with_who_raised_it() -> TestResult {
         &ada()?,
         IntentKind::Fix,
     )?;
-    let back = round_trip::<trame_api::Proof, _>(&proof)?;
+    let back = round_trip::<tramed_api::Proof, _>(&proof)?;
     assert_eq!(back, proof);
     assert_eq!(back.level(), Level::T4);
     assert_eq!(back.raised_by(), [checker()?, ada()?]);
@@ -274,7 +274,7 @@ fn a_raised_proof_round_trips_with_who_raised_it() -> TestResult {
 
 #[test]
 fn an_intent_has_this_json_shape() -> TestResult {
-    let json = serde_json::to_value(trame_api::Intent::from(&approved_intent()?))?;
+    let json = serde_json::to_value(tramed_api::Intent::from(&approved_intent()?))?;
     let expected = serde_json::json!({
         "id": 3,
         "kind": "fix",
@@ -295,7 +295,7 @@ fn an_intent_has_this_json_shape() -> TestResult {
 
 #[test]
 fn a_proof_has_this_json_shape() -> TestResult {
-    let mut proof = trame_core::Proof::accept(
+    let mut proof = tramed_core::Proof::accept(
         ProofId::new(9),
         proposal(test_evidence(), Level::T2)?,
         IntentKind::Feature,
@@ -308,7 +308,7 @@ fn a_proof_has_this_json_shape() -> TestResult {
         &checker()?,
         IntentKind::Feature,
     )?;
-    let json = serde_json::to_value(trame_api::Proof::from(&proof))?;
+    let json = serde_json::to_value(tramed_api::Proof::from(&proof))?;
     let expected = serde_json::json!({
         "id": 9,
         "criterion": 7,
@@ -331,8 +331,8 @@ fn a_proof_has_this_json_shape() -> TestResult {
 
 #[test]
 fn a_run_leaves_out_what_is_not_known() -> TestResult {
-    let run = trame_core::Run::start(RunId::new(2), claude()?);
-    let json = serde_json::to_value(trame_api::Run::from(&run))?;
+    let run = tramed_core::Run::start(RunId::new(2), claude()?);
+    let json = serde_json::to_value(tramed_api::Run::from(&run))?;
     let expected = serde_json::json!({
         "id": 2,
         "author": { "kind": "agent", "name": "claude-code" }
@@ -345,7 +345,7 @@ fn a_run_leaves_out_what_is_not_known() -> TestResult {
 fn a_field_this_version_does_not_know_is_ignored() -> TestResult {
     let json =
         r#"{"id":4,"summary":"Slow","source":{"kind":"person","name":"Ada"},"added_later":true}"#;
-    let signal: trame_core::Signal = receive::<trame_api::Signal, _>(json)??;
+    let signal: tramed_core::Signal = receive::<tramed_api::Signal, _>(json)??;
     assert_eq!(signal.summary(), "Slow");
     Ok(())
 }
@@ -355,23 +355,23 @@ fn a_field_this_version_does_not_know_is_ignored() -> TestResult {
 #[test]
 fn an_unknown_code_is_not_decoded() {
     let actor = r#"{"kind":"robot","name":"x"}"#;
-    assert!(serde_json::from_str::<trame_api::Actor>(actor).is_err());
+    assert!(serde_json::from_str::<tramed_api::Actor>(actor).is_err());
     let evidence = r#"{"kind":"hunch","note":"x"}"#;
-    assert!(serde_json::from_str::<trame_api::Evidence>(evidence).is_err());
-    assert!(serde_json::from_str::<trame_api::Level>(r#""T9""#).is_err());
-    assert!(serde_json::from_str::<trame_api::Verdict>(r#""done""#).is_err());
+    assert!(serde_json::from_str::<tramed_api::Evidence>(evidence).is_err());
+    assert!(serde_json::from_str::<tramed_api::Level>(r#""T9""#).is_err());
+    assert!(serde_json::from_str::<tramed_api::Verdict>(r#""done""#).is_err());
 }
 
 #[test]
 fn an_empty_text_is_refused() -> TestResult {
     let actor = r#"{"kind":"person","name":"  "}"#;
     assert_eq!(
-        receive::<trame_api::Actor, trame_core::Actor>(actor)?,
+        receive::<tramed_api::Actor, tramed_core::Actor>(actor)?,
         Err(InvalidData::Rule(Error::EmptyField("actor name")))
     );
     let signal = r#"{"id":1,"summary":"","source":{"kind":"person","name":"Ada"}}"#;
     assert_eq!(
-        receive::<trame_api::Signal, trame_core::Signal>(signal)?,
+        receive::<tramed_api::Signal, tramed_core::Signal>(signal)?,
         Err(InvalidData::Rule(Error::EmptyField("summary")))
     );
     Ok(())
@@ -392,7 +392,7 @@ const ONE_CRITERION: &str =
 fn an_intent_approved_by_an_agent_is_refused() -> TestResult {
     let json = intent_json(ONE_CRITERION, r#"{"kind":"agent","name":"claude"}"#);
     assert_eq!(
-        receive::<trame_api::Intent, trame_core::Intent>(&json)?,
+        receive::<tramed_api::Intent, tramed_core::Intent>(&json)?,
         Err(InvalidData::Rule(Error::NotAPerson {
             action: "approve an intent"
         }))
@@ -404,7 +404,7 @@ fn an_intent_approved_by_an_agent_is_refused() -> TestResult {
 fn an_intent_approved_without_criteria_is_refused() -> TestResult {
     let json = intent_json("[]", r#"{"kind":"person","name":"Ada"}"#);
     assert_eq!(
-        receive::<trame_api::Intent, trame_core::Intent>(&json)?,
+        receive::<tramed_api::Intent, tramed_core::Intent>(&json)?,
         Err(InvalidData::Rule(Error::NoCriteria))
     );
     Ok(())
@@ -418,7 +418,7 @@ fn an_intent_with_the_same_criterion_twice_is_refused() -> TestResult {
     );
     let json = intent_json(&twice, "null");
     assert_eq!(
-        receive::<trame_api::Intent, trame_core::Intent>(&json)?,
+        receive::<tramed_api::Intent, tramed_core::Intent>(&json)?,
         Err(InvalidData::Rule(Error::DuplicateCriterion(
             CriterionId::new(7)
         )))
@@ -436,12 +436,12 @@ fn a_plan_with_a_cycle_or_a_missing_dependency_is_refused() -> TestResult {
     let cycle =
         plan(r#"[{"id":1,"title":"A","depends_on":[2]},{"id":2,"title":"B","depends_on":[1]}]"#);
     assert_eq!(
-        receive::<trame_api::Plan, trame_core::Plan>(&cycle)?,
+        receive::<tramed_api::Plan, tramed_core::Plan>(&cycle)?,
         Err(InvalidData::Rule(Error::DependencyCycle(StepId::new(1))))
     );
     let missing = plan(r#"[{"id":1,"title":"A","depends_on":[9]}]"#);
     assert_eq!(
-        receive::<trame_api::Plan, trame_core::Plan>(&missing)?,
+        receive::<tramed_api::Plan, tramed_core::Plan>(&missing)?,
         Err(InvalidData::Rule(Error::UnknownDependency {
             step: StepId::new(1),
             dependency: StepId::new(9)
@@ -454,7 +454,7 @@ fn a_plan_with_a_cycle_or_a_missing_dependency_is_refused() -> TestResult {
 fn a_run_with_a_step_but_no_intent_is_refused() -> TestResult {
     let json = r#"{"id":2,"author":{"kind":"agent","name":"claude"},"step":11}"#;
     assert!(matches!(
-        receive::<trame_api::Run, trame_core::Run>(json)?,
+        receive::<tramed_api::Run, tramed_core::Run>(json)?,
         Err(InvalidData::Inconsistent(_))
     ));
     Ok(())
@@ -464,7 +464,7 @@ fn a_run_with_a_step_but_no_intent_is_refused() -> TestResult {
 fn a_run_with_an_empty_branch_is_refused() -> TestResult {
     let json = r#"{"id":2,"author":{"kind":"agent","name":"claude"},"branch":" "}"#;
     assert_eq!(
-        receive::<trame_api::Run, trame_core::Run>(json)?,
+        receive::<tramed_api::Run, tramed_core::Run>(json)?,
         Err(InvalidData::Rule(Error::EmptyField("branch")))
     );
     Ok(())
@@ -483,8 +483,8 @@ fn proof_json(commit: &str, level: &str, evidence: &str, raised_by: &str, covers
 const TEST: &str = r#"{"kind":"test","name":"t"}"#;
 const REPRODUCTION: &str = r#"{"kind":"reproduction","report":"r"}"#;
 
-fn receive_proof(json: &str) -> Result<Result<trame_core::Proof, InvalidData>, serde_json::Error> {
-    receive::<trame_api::Proof, trame_core::Proof>(json)
+fn receive_proof(json: &str) -> Result<Result<tramed_core::Proof, InvalidData>, serde_json::Error> {
+    receive::<tramed_api::Proof, tramed_core::Proof>(json)
 }
 
 #[test]
@@ -574,7 +574,7 @@ fn a_proof_proposal_with_a_bad_commit_is_refused() -> TestResult {
     let json = r#"{"criterion":7,"commit":"nope","verdict":"owed","claimed_level":"T0",
         "evidence":{"kind":"claim","note":"n"},"author":{"kind":"agent","name":"claude"}}"#;
     assert_eq!(
-        receive::<trame_api::ProofProposal, trame_core::ProofProposal>(json)?,
+        receive::<tramed_api::ProofProposal, tramed_core::ProofProposal>(json)?,
         Err(InvalidData::Rule(Error::InvalidCommitSha(
             "nope".to_owned()
         )))
@@ -586,35 +586,35 @@ fn a_proof_proposal_with_a_bad_commit_is_refused() -> TestResult {
 
 /// A snapshot as a store gives it: one approved intent with two criteria,
 /// the first one tested.
-fn recorded_snapshot() -> Result<trame_core::snapshot::Snapshot, Box<dyn std::error::Error>> {
-    use trame_core::snapshot::{IntentEntry, Snapshot};
-    let proof = trame_core::Proof::accept(
+fn recorded_snapshot() -> Result<tramed_core::snapshot::Snapshot, Box<dyn std::error::Error>> {
+    use tramed_core::snapshot::{IntentEntry, Snapshot};
+    let proof = tramed_core::Proof::accept(
         ProofId::new(9),
         proposal(test_evidence(), Level::T2)?,
         IntentKind::Fix,
         RECORDED,
     )?;
-    let run = trame_core::Run::start(RunId::new(4), claude()?).in_session("s1")?;
+    let run = tramed_core::Run::start(RunId::new(4), claude()?).in_session("s1")?;
     Ok(Snapshot::recorded(
         "storefront",
         vec![IntentEntry::recorded(approved_intent()?, None)],
         vec![proof],
         vec![run],
-        vec![trame_core::Decision::record(
+        vec![tramed_core::Decision::record(
             DecisionId::new(1),
             "Storage",
             "Postgres",
             "Shared",
             claude()?,
         )?],
-        vec![trame_core::Signal::file(SignalId::new(2), "Slow", ada()?)?],
+        vec![tramed_core::Signal::file(SignalId::new(2), "Slow", ada()?)?],
     ))
 }
 
 #[test]
 fn a_recorded_snapshot_round_trips_with_what_is_absent_still_absent() -> TestResult {
     let snapshot = recorded_snapshot()?;
-    let back = round_trip::<trame_api::snapshot::Snapshot, _>(&snapshot)?;
+    let back = round_trip::<tramed_api::snapshot::Snapshot, _>(&snapshot)?;
     assert_eq!(back, snapshot);
     assert_eq!(back.proposals, None);
     assert_eq!(back.intents[0].origin, None);
@@ -624,7 +624,7 @@ fn a_recorded_snapshot_round_trips_with_what_is_absent_still_absent() -> TestRes
 
 #[test]
 fn a_snapshot_states_each_criterion_with_the_commit_and_date_of_its_proof() -> TestResult {
-    let wire = trame_api::snapshot::Snapshot::from(&recorded_snapshot()?);
+    let wire = tramed_api::snapshot::Snapshot::from(&recorded_snapshot()?);
     assert_eq!(
         serde_json::to_value(&wire.criteria)?,
         serde_json::json!([
@@ -642,11 +642,11 @@ fn a_snapshot_states_each_criterion_with_the_commit_and_date_of_its_proof() -> T
 
 #[test]
 fn a_snapshot_whose_states_do_not_follow_from_its_proofs_is_refused() -> TestResult {
-    let honest = trame_api::snapshot::Snapshot::from(&recorded_snapshot()?);
+    let honest = tramed_api::snapshot::Snapshot::from(&recorded_snapshot()?);
 
     // A criterion without proof stated as done.
     let mut overstated = honest.clone();
-    overstated.criteria[1].verdict = trame_api::Verdict::Established;
+    overstated.criteria[1].verdict = tramed_api::Verdict::Established;
     // A proof stated as played at another commit, or at another date.
     let mut moved = honest.clone();
     if let Some(decided) = moved.criteria[0].decided_by.as_mut() {
@@ -662,7 +662,7 @@ fn a_snapshot_whose_states_do_not_follow_from_its_proofs_is_refused() -> TestRes
 
     for wrong in [overstated, moved, younger, silent] {
         assert_eq!(
-            trame_core::snapshot::Snapshot::try_from(wrong),
+            tramed_core::snapshot::Snapshot::try_from(wrong),
             Err(InvalidData::Inconsistent(
                 "the states of the criteria do not follow from the proofs"
             ))
@@ -675,8 +675,8 @@ fn a_snapshot_whose_states_do_not_follow_from_its_proofs_is_refused() -> TestRes
 /// it leaves out when empty is read back as empty.
 #[test]
 fn an_archive_survives_the_wire() -> TestResult {
-    use trame_core::archive as core;
-    use trame_core::{Archive, Moment};
+    use tramed_core::archive as core;
+    use tramed_core::{Archive, Moment};
 
     let who = |name: &str| core::Who {
         kind: "person".into(),
@@ -768,14 +768,14 @@ fn an_archive_survives_the_wire() -> TestResult {
         }],
     };
 
-    let wire = trame_api::archive::Archive::from(archive.clone());
+    let wire = tramed_api::archive::Archive::from(archive.clone());
     let json = serde_json::to_string(&wire)?;
-    let back: trame_api::archive::Archive = serde_json::from_str(&json)?;
+    let back: tramed_api::archive::Archive = serde_json::from_str(&json)?;
     assert_eq!(Archive::from(back), archive);
     // Dates travel as seconds since 1970.
     assert!(json.contains(r#""recorded_at":1700000000"#));
 
-    let empty: trame_api::archive::Archive = serde_json::from_str("{}")?;
+    let empty: tramed_api::archive::Archive = serde_json::from_str("{}")?;
     assert!(Archive::from(empty).is_empty());
     Ok(())
 }

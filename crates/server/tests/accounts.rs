@@ -11,12 +11,12 @@ mod common;
 use std::sync::Arc;
 
 use serde_json::json;
-use trame_client::HttpStore;
-use trame_core::{
+use tramed_client::HttpStore;
+use tramed_core::{
     Actor, Approval, CommitSha, Evidence, IntentKind, Level, ProofProposal, Store, StoreError,
     Verdict,
 };
-use trame_server::accounts::{Accounts, Caller, Digest};
+use tramed_server::accounts::{Accounts, Caller, Digest};
 
 use common::{Server, TestDb, TestResult, code_of, raw};
 
@@ -26,7 +26,7 @@ use common::{Server, TestDb, TestResult, code_of, raw};
 fn a_person_signs_in_with_the_code_sent_to_their_address() -> TestResult {
     let server = Server::start()?;
     let session = server.sign_in("  Ada@Example.org ")?;
-    assert!(session.starts_with("trame_session_"));
+    assert!(session.starts_with("tramed_session_"));
 
     let (status, me) = server.me(&session)?;
     assert_eq!(status, 200);
@@ -74,7 +74,7 @@ fn a_sign_in_code_works_once_and_an_unknown_one_never() -> TestResult {
     );
     assert!(answer.get("secret").is_none());
 
-    let (status, answer) = server.confirm("trame_code_guess")?;
+    let (status, answer) = server.confirm("tramed_code_guess")?;
     assert_eq!(
         (status, code_of(&answer)),
         (422, &json!("sign_in_code_refused"))
@@ -122,7 +122,7 @@ fn without_a_valid_credential_nothing_is_answered() -> TestResult {
         ("GET", "/v1/me".to_owned()),
         ("POST", "/v1/sign-out".to_owned()),
     ];
-    for credential in [None, Some("trame_token_guess"), Some("")] {
+    for credential in [None, Some("tramed_token_guess"), Some("")] {
         for (method, path) in &routes {
             let (status, answer) = raw(credential, method, &server.url(path), None)?;
             assert_eq!(
@@ -153,7 +153,7 @@ fn a_session_creates_tokens_and_a_token_cannot() -> TestResult {
     let server = Server::start()?;
     let session = server.sign_in("ada@example.org")?;
     let token = server.token(&session)?;
-    assert!(token.starts_with("trame_token_"));
+    assert!(token.starts_with("tramed_token_"));
 
     let (_, me) = server.me(&token)?;
     assert_eq!(me["signed_in_with"], "token");
@@ -302,7 +302,7 @@ fn an_intent_is_approved_from_a_session_and_never_with_a_token() -> TestResult {
 // --- On Postgres -------------------------------------------------------------
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn the_same_journey_works_with_accounts_in_postgres_which_holds_no_secret() -> TestResult {
     let db = TestDb::migrated("journey")?;
     let server = Server::on(Arc::new(db.database()?))?;
@@ -327,7 +327,7 @@ fn the_same_journey_works_with_accounts_in_postgres_which_holds_no_secret() -> T
     let token = server.token(&session)?;
     assert_eq!(server.me(&token)?.1["signed_in_with"], "token");
     assert_eq!(server.me(&session)?.1["signed_in_with"], "session");
-    assert_eq!(server.me("trame_token_guess")?.0, 401);
+    assert_eq!(server.me("tramed_token_guess")?.0, 401);
 
     let project = server.new_project(&session)?;
     let signal = server
@@ -357,7 +357,7 @@ fn the_same_journey_works_with_accounts_in_postgres_which_holds_no_secret() -> T
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn a_code_and_a_session_stop_working_when_they_are_too_old() -> TestResult {
     let db = TestDb::migrated("expiry")?;
     let server = Server::on(Arc::new(db.database()?))?;
@@ -403,7 +403,7 @@ fn a_code_and_a_session_stop_working_when_they_are_too_old() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn no_credential_in_postgres_is_believed_on_its_word() -> TestResult {
     let db = TestDb::migrated("kinds")?;
     let database = db.database()?;

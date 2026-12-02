@@ -1,4 +1,4 @@
-//! Where a project's Trame files live, and `trame init`.
+//! Where a project's Tramed files live, and `tramed init`.
 //!
 //! This is the only place that knows where a project is kept. Commands get
 //! a `Store` from here and never touch SQLite, paths or the network
@@ -10,27 +10,27 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use trame_client::{HttpStore, Server};
-use trame_core::{SqliteStore, Store};
+use tramed_client::{HttpStore, Server};
+use tramed_core::{SqliteStore, Store};
 
 use crate::error::CliError;
 use crate::{config, credentials};
 
 /// Directory for local state, at the repository root. Not committed.
-const STATE_DIR: &str = ".trame";
+const STATE_DIR: &str = ".tramed";
 /// The database file inside [`STATE_DIR`].
-const DATABASE: &str = "trame.db";
+const DATABASE: &str = "tramed.db";
 /// Project configuration, at the repository root. Committed.
-const CONFIG: &str = "trame.toml";
+const CONFIG: &str = "tramed.toml";
 /// The line added to `.gitignore`.
-const IGNORE_LINE: &str = ".trame/";
+const IGNORE_LINE: &str = ".tramed/";
 
 const CONFIG_TEMPLATE: &str = "\
-# Trame configuration. Commit this file; it is reviewed like code.
+# Tramed configuration. Commit this file; it is reviewed like code.
 #
 # Autonomy zones set stricter rules for parts of the repository.
-# They are described in docs/decisions/0002-autonomy-zones.md of the Trame
-# project. This version of Trame does not enforce them yet.
+# They are described in docs/decisions/0002-autonomy-zones.md of the Tramed
+# project. This version of Tramed does not enforce them yet.
 #
 # [[zone]]
 # name = \"payments\"
@@ -59,16 +59,16 @@ pub fn find_root(start: &Path) -> Result<PathBuf, CliError> {
         })
 }
 
-/// What `trame init` did.
+/// What `tramed init` did.
 #[derive(Debug, PartialEq, Eq)]
 pub struct InitReport {
     /// The repository root.
     pub root: PathBuf,
     /// The database did not exist and was created.
     pub created_database: bool,
-    /// `trame.toml` did not exist and was created.
+    /// `tramed.toml` did not exist and was created.
     pub created_config: bool,
-    /// `.trame/` was added to `.gitignore`.
+    /// `.tramed/` was added to `.gitignore`.
     pub updated_gitignore: bool,
 }
 
@@ -83,11 +83,11 @@ impl fmt::Display for InitReport {
         if !self.changed_something() {
             return writeln!(
                 f,
-                "Trame is already set up in {}. Nothing changed.",
+                "Tramed is already set up in {}. Nothing changed.",
                 self.root.display()
             );
         }
-        writeln!(f, "Trame is set up in {}.", self.root.display())?;
+        writeln!(f, "Tramed is set up in {}.", self.root.display())?;
         if self.created_database {
             writeln!(f, "  created  {STATE_DIR}/{DATABASE}")?;
         }
@@ -104,7 +104,7 @@ impl fmt::Display for InitReport {
     }
 }
 
-/// Sets up Trame in the repository that contains `start`. Safe to run again:
+/// Sets up Tramed in the repository that contains `start`. Safe to run again:
 /// it only adds what is missing and never overwrites.
 pub fn init(start: &Path) -> Result<InitReport, CliError> {
     let root = find_root(start)?;
@@ -154,8 +154,8 @@ impl Patience {
 /// the store. Commands use the store through the `Store` trait only.
 ///
 /// This is where the backend is chosen. A repository connected to a server
-/// (`[server]` in `trame.toml`) uses the project kept there. Otherwise it
-/// uses the local database, which is how Trame itself is developed.
+/// (`[server]` in `tramed.toml`) uses the project kept there. Otherwise it
+/// uses the local database, which is how Tramed itself is developed.
 pub fn open(start: &Path, patience: Patience) -> Result<(PathBuf, Box<dyn Store>), CliError> {
     let root = find_root(start)?;
     if let Some(link) = config::link(&root)? {
@@ -275,11 +275,11 @@ pub fn connect(start: &Path, server: &str, choice: &Choice) -> Result<(String, b
                         ));
                     }
                     text.push_str(&format!(
-                        "Connect to one with `trame init --server {address} --project <number>`.\n"
+                        "Connect to one with `tramed init --server {address} --project <number>`.\n"
                     ));
                 }
                 text.push_str(&format!(
-                    "Start a new one with `trame init --server {address} --new <name>`.\n"
+                    "Start a new one with `tramed init --server {address} --new <name>`.\n"
                 ));
                 return Ok((text, false));
             }
@@ -297,7 +297,7 @@ pub fn connect(start: &Path, server: &str, choice: &Choice) -> Result<(String, b
     let mut text = format!(
         "This repository is connected to project {} \"{}\" of {address}.\n  \
          updated  {}\nCommit {}: whoever clones the repository works on the same project, \
-         after their own `trame login`.\n",
+         after their own `tramed login`.\n",
         project.id,
         project.name,
         config::FILE,
@@ -343,7 +343,7 @@ fn ignore_state_dir(root: &Path) -> Result<bool, CliError> {
 pub(crate) mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    use trame_core::Actor;
+    use tramed_core::Actor;
 
     use super::*;
 
@@ -356,7 +356,7 @@ pub(crate) mod tests {
         pub(crate) fn new() -> std::io::Result<Self> {
             static NEXT: AtomicU32 = AtomicU32::new(0);
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
-            let dir = std::env::temp_dir().join(format!("trame-cli-{}-{n}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("tramed-cli-{}-{n}", std::process::id()));
             fs::create_dir_all(&dir)?;
             // Resolve symlinks (macOS temp dirs) so paths compare equal.
             Ok(Self(dir.canonicalize()?))
@@ -393,14 +393,14 @@ pub(crate) mod tests {
                 updated_gitignore: true,
             }
         );
-        assert!(repo.path().join(".trame/trame.db").is_file());
+        assert!(repo.path().join(".tramed/tramed.db").is_file());
         assert_eq!(
-            fs::read_to_string(repo.path().join("trame.toml"))?,
+            fs::read_to_string(repo.path().join("tramed.toml"))?,
             CONFIG_TEMPLATE
         );
         assert_eq!(
             fs::read_to_string(repo.path().join(".gitignore"))?,
-            ".trame/\n"
+            ".tramed/\n"
         );
         Ok(())
     }
@@ -409,7 +409,7 @@ pub(crate) mod tests {
     fn the_database_created_by_init_is_usable() -> TestResult {
         let repo = TempDir::repo()?;
         init(repo.path())?;
-        let mut store = SqliteStore::open(repo.path().join(".trame/trame.db"))?;
+        let mut store = SqliteStore::open(repo.path().join(".tramed/tramed.db"))?;
         store.file_signal("it works", &Actor::person("Ada")?)?;
         assert_eq!(store.signals()?.len(), 1);
         Ok(())
@@ -419,19 +419,19 @@ pub(crate) mod tests {
     fn running_init_again_changes_nothing_and_keeps_the_data() -> TestResult {
         let repo = TempDir::repo()?;
         init(repo.path())?;
-        let database = repo.path().join(".trame/trame.db");
+        let database = repo.path().join(".tramed/tramed.db");
         SqliteStore::open(&database)?.file_signal("keep me", &Actor::person("Ada")?)?;
-        fs::write(repo.path().join("trame.toml"), "# mine\n")?;
+        fs::write(repo.path().join("tramed.toml"), "# mine\n")?;
 
         let again = init(repo.path())?;
         assert!(!again.changed_something());
         assert_eq!(
-            fs::read_to_string(repo.path().join("trame.toml"))?,
+            fs::read_to_string(repo.path().join("tramed.toml"))?,
             "# mine\n"
         );
         assert_eq!(
             fs::read_to_string(repo.path().join(".gitignore"))?,
-            ".trame/\n"
+            ".tramed/\n"
         );
         assert_eq!(SqliteStore::open(&database)?.signals()?.len(), 1);
         assert!(again.to_string().contains("already set up"));
@@ -445,8 +445,8 @@ pub(crate) mod tests {
         fs::create_dir_all(&deep)?;
         let report = init(&deep)?;
         assert_eq!(report.root, repo.path());
-        assert!(repo.path().join("trame.toml").is_file());
-        assert!(!deep.join("trame.toml").exists());
+        assert!(repo.path().join("tramed.toml").is_file());
+        assert!(!deep.join("tramed.toml").exists());
         Ok(())
     }
 
@@ -474,14 +474,20 @@ pub(crate) mod tests {
         assert!(init(repo.path())?.updated_gitignore);
         assert_eq!(
             fs::read_to_string(repo.path().join(".gitignore"))?,
-            "/target\n.trame/\n"
+            "/target\n.tramed/\n"
         );
         Ok(())
     }
 
     #[test]
     fn an_existing_ignore_rule_in_any_spelling_is_not_duplicated() -> TestResult {
-        for rule in [".trame", ".trame/", "/.trame", "/.trame/", "  /.trame/  "] {
+        for rule in [
+            ".tramed",
+            ".tramed/",
+            "/.tramed",
+            "/.tramed/",
+            "  /.tramed/  ",
+        ] {
             let repo = TempDir::repo()?;
             let before = format!("/target\n{rule}\n");
             fs::write(repo.path().join(".gitignore"), &before)?;
@@ -494,7 +500,10 @@ pub(crate) mod tests {
     #[test]
     fn a_similar_looking_rule_does_not_count() -> TestResult {
         let repo = TempDir::repo()?;
-        fs::write(repo.path().join(".gitignore"), ".trame-cache/\n# .trame/\n")?;
+        fs::write(
+            repo.path().join(".gitignore"),
+            ".tramed-cache/\n# .tramed/\n",
+        )?;
         assert!(init(repo.path())?.updated_gitignore);
         Ok(())
     }
@@ -507,7 +516,7 @@ pub(crate) mod tests {
             Err(CliError::NotInitialised { .. })
         ));
         init(repo.path())?;
-        let (root, mut store) = open(&repo.path().join(".trame"), Patience::Command)?;
+        let (root, mut store) = open(&repo.path().join(".tramed"), Patience::Command)?;
         assert_eq!(root, repo.path());
         store.file_signal("s", &Actor::person("Ada")?)?;
         assert_eq!(store.signals()?.len(), 1);
@@ -519,11 +528,11 @@ pub(crate) mod tests {
         let repo = TempDir::repo()?;
         let text = init(repo.path())?.to_string();
         for expected in [
-            "Trame is set up in",
-            "created  .trame/trame.db",
-            "created  trame.toml",
-            "updated  .gitignore (added .trame/)",
-            "Commit trame.toml and .gitignore.",
+            "Tramed is set up in",
+            "created  .tramed/tramed.db",
+            "created  tramed.toml",
+            "updated  .gitignore (added .tramed/)",
+            "Commit tramed.toml and .gitignore.",
         ] {
             assert!(text.contains(expected), "missing {expected:?} in:\n{text}");
         }

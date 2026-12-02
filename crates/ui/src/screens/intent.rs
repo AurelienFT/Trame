@@ -1,7 +1,7 @@
 //! An intent's page: criteria and their proof, the plan, the decisions.
 
 use dioxus::prelude::*;
-use trame_core::{CriterionId, IntentId, Verdict};
+use tramed_core::{CriterionId, IntentId, Verdict};
 
 use crate::app::{Go, use_loaded_at, use_notice, use_snapshot};
 use crate::components::{Handoff, ItemList, Rich, VerdictTag};

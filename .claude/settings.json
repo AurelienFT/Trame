@@ -4,7 +4,7 @@
       {
         "hooks": [
           {
-            "command": "trame hook session-end",
+            "command": "tramed hook session-end",
             "type": "command"
           }
         ]
@@ -14,7 +14,7 @@
       {
         "hooks": [
           {
-            "command": "trame hook session-start",
+            "command": "tramed hook session-start",
             "type": "command"
           }
         ]

@@ -1,7 +1,7 @@
 //! An organisation's people: who is in, inviting someone, removing someone.
 
 use dioxus::prelude::*;
-use trame_api::organisation::{Member, Membership, Role};
+use tramed_api::organisation::{Member, Membership, Role};
 
 use crate::app::Route;
 use crate::data::server::{self, Trouble};
@@ -87,7 +87,7 @@ fn People(organisation: u64, opened: Opened) -> Element {
                     email.set(String::new());
                     trouble.set(None);
                     said.set(Some(format!(
-                        "{address} is in. Trame did not write to them: tell them to sign in \
+                        "{address} is in. Tramed did not write to them: tell them to sign in \
                          with that address."
                     )));
                 }

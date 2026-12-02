@@ -1,8 +1,10 @@
-# Trame
+# Tramed
 
-Working name. Tagline: **Ship what you meant.**
+Tagline: **Ship what you meant.** The domain is `tramed.app`. The project was
+called Trame until 2026-12-03 (`docs/decisions/0009-the-name-is-tramed.md`);
+the GitHub repository still is.
 
-Trame is an agent-first project tool that is just as good by hand. It follows
+Tramed is an agent-first project tool that is just as good by hand. It follows
 every feature from the first sentence to production and shows the evidence
 before anything ships, whether an agent wrote the code or a person did.
 It is not an issue tracker and not an agent runner: it connects intent to proof.
@@ -44,13 +46,13 @@ and `cargo test --workspace` must pass. Paste the result in the Proof section.
 - Rust, one Cargo workspace. The UI will be Dioxus (one codebase for web,
   desktop and mobile). Dioxus is still 0.x: check its current docs, do not
   rely on memory for APIs or versions. The same goes for every crate you add.
-- The local CLI is distributed later through npm so that `npx trame init`
+- The local CLI is distributed later through npm so that `npx tramed init`
   works. During development, `cargo run` is enough.
 
 | Crate | Role | In the first slice |
 | --- | --- | --- |
 | `core` | Work graph, memory, proofs. No UI or network dependency | Yes |
-| `cli` | The `trame` binary | Yes |
+| `cli` | The `tramed` binary | Yes |
 | `mcp` | MCP server that agents talk to | Yes |
 | `daemon` | Long-running local process | Later |
 | `server` | The hosted API and its Postgres store; backs the binary and the web app | Second slice |
@@ -119,16 +121,16 @@ The UI uses plain words only. Internal codes never appear in user-facing text.
 
 ## Product constraints
 
-- **Trame never calls a model.** All AI work runs in the user's own Claude
+- **Tramed never calls a model.** All AI work runs in the user's own Claude
   Code session, with their own Claude subscription. Never require an API key
-  and never design a feature where a Trame process (server, daemon, CLI)
-  starts an agent or calls a model on the user's behalf. Trame reaches the
+  and never design a feature where a Tramed process (server, daemon, CLI)
+  starts an agent or calls a model on the user's behalf. Tramed reaches the
   session through an MCP server, hooks, skills and subagents, shipped as one
   plugin. See `docs/decisions/0004-local-now-hosted-next.md`.
 - **v1 is always online.** The local SQLite store is for building and testing
   this slice. Write CLI and MCP code against the `Store` trait, never against
   SQLite directly. There is no offline mode.
-- **The binary sets up; hooks and the web app do the work.** The `trame`
+- **The binary sets up; hooks and the web app do the work.** The `tramed`
   binary is a setup tool, like `gh` or `glab`. After setup the agent's hooks
   record the work and the web app is where a person reads and approves.
   The CLI may offer the same actions but is never the required path. See
@@ -137,7 +139,7 @@ The UI uses plain words only. Internal codes never appear in user-facing text.
   integrated. Never write `core`, the server or the domain model so that
   they assume which agent is on the other side.
 - **Everything a person does can be done in the web app.** People who are not
-  developers use Trame too. No action a person takes may need a terminal or
+  developers use Tramed too. No action a person takes may need a terminal or
   a repository. An action exists in the server's API first; the app and the
   CLI are two ways to call it.
 
@@ -152,7 +154,7 @@ Out, do not build yet: any UI, triage and deduplication of signals, multi-agent
 runners and races, team sync, the web and mobile apps, production integrations,
 external proof providers, npm packaging.
 
-The goal of this slice is that Trame can be used to build Trame.
+The goal of this slice is that Tramed can be used to build Tramed.
 
 ## Scope of the second slice
 
@@ -165,7 +167,7 @@ sync, and for the CI report and the alerts that decision 0007 brings in.
 
 ## Open decisions: propose in a PR, do not decide alone
 
-- **Storage.** Proposed default: SQLite in a local `.trame/` directory, plus a
+- **Storage.** Proposed default: SQLite in a local `.tramed/` directory, plus a
   readable Markdown export of decisions committed to the repo. Write this up as
   a short decision record in the first PR and wait for approval before building
   on it.

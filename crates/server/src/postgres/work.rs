@@ -1,6 +1,6 @@
 //! Plans and runs.
 
-use trame_core::{
+use tramed_core::{
     Actor, Error, IntentId, Plan, PlanId, Run, RunId, Step, StepDraft, StepId, StoreError,
 };
 

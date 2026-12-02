@@ -4,7 +4,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use trame_core::StoreError;
+use tramed_core::StoreError;
 
 /// A command failed.
 #[derive(Debug)]
@@ -23,7 +23,7 @@ pub enum CliError {
     },
     /// The project's state could not be read or written.
     Store(StoreError),
-    /// `trame init` has not been run in this repository.
+    /// `tramed init` has not been run in this repository.
     NotInitialised {
         /// The repository root.
         root: PathBuf,
@@ -49,7 +49,7 @@ pub enum CliError {
     /// person's files are.
     NoHome,
     /// The server gave no answer to use, outside a project.
-    Server(trame_client::Failure),
+    Server(tramed_client::Failure),
     /// The repository could not be connected to an online project.
     Connect(String),
     /// A configuration file exists but cannot be used as it is.
@@ -66,19 +66,19 @@ impl fmt::Display for CliError {
         match self {
             Self::NotInGitRepository { start } => write!(
                 f,
-                "{} is not inside a git repository. Trame ties every proof to a commit, \
+                "{} is not inside a git repository. Tramed ties every proof to a commit, \
                  so run `git init` first.",
                 start.display()
             ),
             Self::Io { path, source } => write!(f, "{}: {source}", path.display()),
-            Self::Store(e) => match trame_client::Failure::behind(e) {
+            Self::Store(e) => match tramed_client::Failure::behind(e) {
                 Some(failure) => write!(f, "{}", in_words(failure)),
                 None => write!(f, "{e}"),
             },
             Self::NotSignedIn { server } => write!(
                 f,
                 "this repository is connected to {server} and you are not signed in to it \
-                 on this machine. Run `trame login`."
+                 on this machine. Run `tramed login`."
             ),
             Self::NoServer => write!(
                 f,
@@ -88,13 +88,13 @@ impl fmt::Display for CliError {
             Self::NoHome => write!(
                 f,
                 "there is nowhere to keep your sign-in on this machine. Set \
-                 TRAME_CONFIG_DIR to a directory of yours."
+                 TRAMED_CONFIG_DIR to a directory of yours."
             ),
             Self::Server(failure) => write!(f, "{}", in_words(failure)),
             Self::Connect(reason) => write!(f, "{reason}"),
             Self::NotInitialised { root } => write!(
                 f,
-                "Trame is not set up in {}. Run `trame init` first.",
+                "Tramed is not set up in {}. Run `tramed init` first.",
                 root.display()
             ),
             Self::NoIdentity => write!(
@@ -117,13 +117,13 @@ impl fmt::Display for CliError {
 }
 
 /// What the server said, with what the person can do about it.
-fn in_words(failure: &trame_client::Failure) -> String {
-    use trame_api::Problem;
-    use trame_client::Failure;
+fn in_words(failure: &tramed_client::Failure) -> String {
+    use tramed_api::Problem;
+    use tramed_client::Failure;
     match failure {
         Failure::Refused(refusal) => match &refusal.error {
             Problem::NotSignedIn => "the server does not accept your sign-in: it was ended, or \
-                                     never made. Run `trame login`."
+                                     never made. Run `tramed login`."
                 .to_owned(),
             Problem::NeedsSession { action } => format!(
                 "only a person signed in themselves in the web app can {action}. It cannot \
@@ -135,8 +135,8 @@ fn in_words(failure: &trame_client::Failure) -> String {
     }
 }
 
-impl From<trame_client::Failure> for CliError {
-    fn from(failure: trame_client::Failure) -> Self {
+impl From<tramed_client::Failure> for CliError {
+    fn from(failure: tramed_client::Failure) -> Self {
         Self::Server(failure)
     }
 }
@@ -169,8 +169,8 @@ impl From<StoreError> for CliError {
 
 #[cfg(test)]
 mod tests {
-    use trame_api::{Problem, Refusal};
-    use trame_client::Failure;
+    use tramed_api::{Problem, Refusal};
+    use tramed_client::Failure;
 
     use super::*;
 
@@ -179,9 +179,9 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_sign_in_says_to_run_trame_login() {
+    fn a_refused_sign_in_says_to_run_tramed_login() {
         let text = CliError::Store(refused(Problem::NotSignedIn)).to_string();
-        assert!(text.contains("Run `trame login`"), "{text}");
+        assert!(text.contains("Run `tramed login`"), "{text}");
     }
 
     #[test]

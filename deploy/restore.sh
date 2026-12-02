@@ -1,7 +1,7 @@
 #!/bin/sh
 # Replaces the whole database with the content of a backup.
 #
-#   deploy/restore.sh deploy/backups/trame-20261203T020000Z.dump
+#   deploy/restore.sh deploy/backups/tramed-20261203T020000Z.dump
 #
 # Everything recorded since that backup is lost. The server is stopped
 # while the database is replaced, and started again after.
@@ -22,10 +22,10 @@ read -r answer
 compose stop server
 # The backup is checked before anything is removed.
 compose exec -T postgres pg_restore --list > /dev/null < "$file"
-compose exec -T postgres dropdb --username trame --force trame
-compose exec -T postgres createdb --username trame trame
+compose exec -T postgres dropdb --username tramed --force tramed
+compose exec -T postgres createdb --username tramed tramed
 # One transaction: the backup is restored whole or not at all.
 compose exec -T postgres \
-    pg_restore --username trame --dbname trame --single-transaction --exit-on-error < "$file"
+    pg_restore --username tramed --dbname tramed --single-transaction --exit-on-error < "$file"
 compose start server
 echo "restore: done"

@@ -1,6 +1,6 @@
 //! Intents, their criteria and their approvals.
 
-use trame_core::{Actor, CriterionId, Intent, IntentId, IntentKind, StoreError};
+use tramed_core::{Actor, CriterionId, Intent, IntentId, IntentKind, StoreError};
 
 use super::{Tx, actor_at, corrupt, from_db, get, to_db};
 

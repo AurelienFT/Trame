@@ -1,5 +1,5 @@
 [package]
-name = "trame-core"
+name = "tramed-core"
 description = "Work graph, memory and proofs. No UI or network dependency."
 version.workspace = true
 edition.workspace = true

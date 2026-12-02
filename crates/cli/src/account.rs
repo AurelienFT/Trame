@@ -1,4 +1,4 @@
-//! `trame login`, `trame logout` and `trame whoami`.
+//! `tramed login`, `tramed logout` and `tramed whoami`.
 //!
 //! Signing in happens once per machine, in a terminal, outside any agent
 //! session. The person receives a code by email and types it here; the
@@ -9,13 +9,13 @@
 
 use std::io::{BufRead, Write};
 
-use trame_client::Server;
+use tramed_client::Server;
 
 use crate::credentials;
 use crate::error::CliError;
 
-/// What the token made by `trame login` is called on the server.
-const TOKEN_LABEL: &str = "trame command-line tool";
+/// What the token made by `tramed login` is called on the server.
+const TOKEN_LABEL: &str = "tramed command-line tool";
 
 fn terminal(source: std::io::Error) -> CliError {
     CliError::Io {

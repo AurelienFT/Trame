@@ -1,4 +1,4 @@
-//! The `trame` binary.
+//! The `tramed` binary.
 
 mod account;
 mod claude_code;
@@ -14,7 +14,7 @@ use std::io::{BufRead, IsTerminal, Read, Write};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use trame_core::{IntentId, IntentKind, Moment};
+use tramed_core::{IntentId, IntentKind, Moment};
 
 use error::CliError;
 use git::Git;
@@ -22,7 +22,7 @@ use project::Patience;
 
 /// Ship what you meant.
 #[derive(Debug, Parser)]
-#[command(name = "trame", version)]
+#[command(name = "tramed", version)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -30,11 +30,11 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Set up Trame in the current git repository. With `--server`,
+    /// Set up Tramed in the current git repository. With `--server`,
     /// connect the repository to a project kept on that server.
     Init {
         /// The server's address. Without it the project is kept on this
-        /// machine only, which is how Trame itself is developed.
+        /// machine only, which is how Tramed itself is developed.
         #[arg(long)]
         server: Option<String>,
         /// Connect to this existing project.
@@ -86,11 +86,11 @@ enum Command {
 
 #[derive(Debug, Subcommand)]
 enum ClaudeCodeCommand {
-    /// Add the Trame MCP server and session hooks to this repository's
+    /// Add the Tramed MCP server and session hooks to this repository's
     /// Claude Code configuration.
     Install {
-        /// How Claude Code should run Trame.
-        #[arg(long, default_value = "trame")]
+        /// How Claude Code should run Tramed.
+        #[arg(long, default_value = "tramed")]
         command: String,
     },
 }
@@ -212,7 +212,7 @@ fn run_intent(command: IntentCommand) -> Result<ExitCode, CliError> {
 }
 
 /// Runs a hook. A hook must never get in the way of the session it is
-/// attached to: outside a Trame project it does nothing, it waits for the
+/// attached to: outside a Tramed project it does nothing, it waits for the
 /// server a few seconds at most, and any failure is said without failing.
 /// Nothing is kept to be sent later (decision 0005).
 fn run_hook(command: HookCommand) {
@@ -234,7 +234,7 @@ fn run_hook(command: HookCommand) {
         let input = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
         match command {
             HookCommand::SessionStart => {
-                let branch = trame_mcp::Repository::branch(&Git::new(&root));
+                let branch = tramed_mcp::Repository::branch(&Git::new(&root));
                 hook::session_start(store.as_mut(), branch.as_deref(), &input)
             }
             HookCommand::SessionEnd => hook::session_end(store.as_mut(), &input).map(|()| None),
@@ -244,10 +244,10 @@ fn run_hook(command: HookCommand) {
         Ok(Some(context)) => println!("{context}"),
         Ok(None) => {}
         Err(e) => {
-            let notice = format!("Trame: this session is not recorded: {e}");
+            let notice = format!("Tramed: this session is not recorded: {e}");
             eprintln!("{notice}");
             // What a starting session prints is added to its context: the
-            // agent is told too, so it does not count on Trame's tools.
+            // agent is told too, so it does not count on Tramed's tools.
             if matches!(command, HookCommand::SessionStart) {
                 println!("{notice}");
             }
@@ -320,7 +320,7 @@ fn run(cli: Cli) -> Result<ExitCode, CliError> {
             let git = Git::new(&root);
             let stdin = std::io::stdin().lock();
             let stdout = std::io::stdout().lock();
-            trame_mcp::serve(stdin, stdout, store.as_mut(), &git).map_err(|source| {
+            tramed_mcp::serve(stdin, stdout, store.as_mut(), &git).map_err(|source| {
                 CliError::Io {
                     path: "standard input/output".into(),
                     source,

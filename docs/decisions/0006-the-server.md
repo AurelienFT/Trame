@@ -5,13 +5,13 @@
   the same day, see "Questions, answered")
 - Scope: the hosted server that every user's CLI, agent hooks and web app
   talk to; how it is built, in which order, and what has to be decided first
-- Trame intent: 2
+- Tramed intent: 2
 
 ## Context
 
 Decisions 0004 and 0005 fixed the frame: v1 is always online, there is no
-offline mode, the `trame` binary sets a project up, the agent's hooks record
-the work, and the web app is where a person reads and acts. Trame never
+offline mode, the `tramed` binary sets a project up, the agent's hooks record
+the work, and the web app is where a person reads and acts. Tramed never
 calls a model and must work with several agents.
 
 On 2026-11-30 Aurélien added: **people who are not developers must be able
@@ -20,7 +20,7 @@ terminal or a repository.
 
 What exists today:
 
-- `trame-core`: the domain types, their rules, and the `Store` trait with
+- `tramed-core`: the domain types, their rules, and the `Store` trait with
   one backend, `SqliteStore`. The schema itself refuses `UPDATE` and `DELETE`
   (decision 0003).
 - The CLI, the MCP server and the hooks, all written against `dyn Store`.
@@ -36,7 +36,7 @@ user is, and give the app the actions it lacks.
 ### 1. One server, one API, three kinds of client
 
 ```
-agent session ── hooks, MCP ──▶ trame binary ──┐
+agent session ── hooks, MCP ──▶ tramed binary ──┐
                                                ├──▶ server ──▶ storage
 person ──────── browser ──────▶ web app ───────┘
 ```
@@ -47,12 +47,12 @@ exists in the API first**; the app and the CLI are two ways to call it. This
 is what keeps "everything can be done in the app" true over time: there is
 no second path to forget.
 
-The server uses `trame-core` for every rule. A write goes through the domain
+The server uses `tramed-core` for every rule. A write goes through the domain
 types on the server, whatever the client sent.
 
 ### 2. What crosses the network
 
-`trame-core` has no dependency and must keep building for the browser.
+`tramed-core` has no dependency and must keep building for the browser.
 Deriving a decoder on the domain types would also let a client build an
 object without going through the constructors that check the rules.
 
@@ -74,7 +74,7 @@ both backends. That suite is the proof that the server keeps the rules.
 **Postgres.** Decided by Aurélien: a second SQL backend, different from the
 first, is what tests that the `Store` trait does not depend on one database.
 
-- A `PostgresStore` implements `Store`. It lives outside `trame-core`, which
+- A `PostgresStore` implements `Store`. It lives outside `tramed-core`, which
   keeps no network dependency: in the `server` crate, or in a crate of its
   own if the server grows a second user of it.
 - One Postgres database holds every project. "One store holds one project"
@@ -87,7 +87,7 @@ first, is what tests that the `Store` trait does not depend on one database.
 - The shared suite of store tests runs against both backends. In CI the
   Postgres tests run against a real Postgres. Without one they must not
   pass silently: they are reported as not run.
-- `SqliteStore` stays for tests and for working on Trame itself.
+- `SqliteStore` stays for tests and for working on Tramed itself.
 - The accounts, organisations, projects and tokens live in the same
   Postgres database.
 
@@ -100,10 +100,10 @@ the backend, with the driver's current documentation in hand.
 Today the caller declares its actor. On the server the caller never does.
 
 - **Sign-in.** A person signs in in the browser, with GitHub or with a link
-  sent by email. Non-developers use Trame, so GitHub cannot be the only
+  sent by email. Non-developers use Tramed, so GitHub cannot be the only
   way. Signing in with an Anthropic account was asked for "if it exists":
   see "Signing in with an Anthropic account" below.
-- **The binary.** `trame login` opens the browser; the person confirms; the
+- **The binary.** `tramed login` opens the browser; the person confirms; the
   binary receives a token and keeps it in the machine's keychain, never in
   the repository.
 - **Two kinds of credential.** A browser session acts as a *person*. A
@@ -112,8 +112,8 @@ Today the caller declares its actor. On the server the caller never does.
   example "claude-code") or as work done by hand, on behalf of that user.
 - **Approval needs a browser session**, for now. Approving an intent is refused with
   a binary token. This is the first time "only a person approves" is
-  actually enforced: today an agent can run `trame intent approve` itself.
-  `trame intent approve 3` in a terminal then opens the approval page.
+  actually enforced: today an agent can run `tramed intent approve` itself.
+  `tramed intent approve 3` in a terminal then opens the approval page.
 
 Around the store: user, organisation, project, membership. Kept minimal in
 v1: a member can do everything in the organisation's projects, an owner can
@@ -124,8 +124,8 @@ also invite and remove people. Finer roles and autonomy zones (decision
 
 A non-developer can create a project in the app and write signals and
 intents before any code exists. A developer connects a repository later
-with `trame init`, which signs in if needed, lets them pick the project,
-writes its address in `trame.toml` (committed, so a teammate who clones is
+with `tramed init`, which signs in if needed, lets them pick the project,
+writes its address in `tramed.toml` (committed, so a teammate who clones is
 connected to the same project) and installs the agent's hooks.
 
 In v1 a project has zero or one repository.
@@ -167,11 +167,11 @@ Each one is reviewable in one sitting and leaves `main` working.
 | 5 | `server` crate: the API for one project, no sign-in, listening on this machine only; `client` crate with `HttpStore` | The shared suite passes over HTTP |
 | 6 | Accounts, sign-in, sessions, tokens; the actor comes from the credential; approval needs a browser session | A client cannot declare itself a person |
 | 7 | Organisations, projects, membership | Two people share a project; a stranger cannot read it |
-| 8 | Binary: `trame login`, `trame init` connects to a project, `trame.toml` carries the address; hooks never block | An agent session writes to the server |
+| 8 | Binary: `tramed login`, `tramed init` connects to a project, `tramed.toml` carries the address; hooks never block | An agent session writes to the server |
 | 9 | App: sign-in and the real snapshot | The app shows a real project |
 | 10 | App: the write actions | A non-developer does everything without a terminal |
 | 11 | Deployment: container, configuration, backups | The server runs somewhere real |
-| 12 | Import of a project started locally | Trame's own project moves from SQLite to Postgres |
+| 12 | Import of a project started locally | Tramed's own project moves from SQLite to Postgres |
 
 ## Signing in with an Anthropic account
 
@@ -183,7 +183,7 @@ Checked on 2026-11-30 with two web searches, not with a prototype.
   applications".
 - Anthropic documents OAuth apps on its developer platform. From the search
   results they are tied to API accounts and billing, which is not what
-  Trame's users have: they use a subscription. This was not read in detail.
+  Tramed's users have: they use a subscription. This was not read in detail.
 
 So it is not built. Sign-in is written so that a provider can be added, and
 this is checked again before pull request 6.
@@ -195,7 +195,7 @@ lets a product bill API usage to their Claude organization. It has no scope
 that identifies a person, no identity token and no user-info endpoint, and
 the one who approves must be an admin or billing member of an organization
 that pays Anthropic directly. It is not a way to sign a person in, and it
-is about API billing, which Trame never uses. Still not built.
+is about API billing, which Tramed never uses. Still not built.
 
 ## Pull request 6, as built
 
@@ -209,7 +209,7 @@ that Aurélien has to choose and create.
   from the credential; approval needs a session.
 - **6b:** GitHub sign-in.
 - **6c, done before deployment:** real email, over SMTP
-  (`TRAME_SIGN_IN_CODES=email`, `TRAME_SMTP_URL`, `TRAME_EMAIL_FROM`).
+  (`TRAMED_SIGN_IN_CODES=email`, `TRAMED_SMTP_URL`, `TRAMED_EMAIL_FROM`).
   Aurélien chose SMTP on 2026-12-02 so that the mail provider can change
   without a change in the code. The connection must be encrypted unless the
   mail server is on the same machine. The code is in the message and in no
@@ -262,23 +262,23 @@ deleting an organisation or a project, moving a project.
 ## Pull request 8, as built
 
 - **The backend is chosen in one place**, `project::open` in the CLI. A
-  repository whose `trame.toml` has a `[server]` section (address and
+  repository whose `tramed.toml` has a `[server]` section (address and
   project number) uses that project; any other uses the local database, as
   before. The commands, the MCP server and the hooks did not change.
-- **`trame login`** signs in in the terminal: the person types the code
+- **`tramed login`** signs in in the terminal: the person types the code
   they received by email. The binary exchanges it for a session, creates a
   token with it, ends the session and keeps the token. This replaces
-  "`trame login` opens the browser" until the app has a page to confirm
+  "`tramed login` opens the browser" until the app has a page to confirm
   on (pull request 9 or 10).
 - **The token is kept in a file of the person's**, readable by them only:
-  `~/.config/trame/credentials.toml`. **Not in the machine's keychain**, as
+  `~/.config/tramed/credentials.toml`. **Not in the machine's keychain**, as
   this record first said: that needs a dependency per operating system and
   does not exist on a server without a desktop. To decide; the file is what
-  `gh`, `glab` and `cargo` fall back to. `TRAME_TOKEN` is read first, for
+  `gh`, `glab` and `cargo` fall back to. `TRAMED_TOKEN` is read first, for
   machines where nobody can sign in by hand.
-- **`trame init --server <address>`** connects the repository: it lists
+- **`tramed init --server <address>`** connects the repository: it lists
   the projects the person can reach, connects to one (`--project`) or
-  starts one (`--new`). Without `--server`, `trame init` still sets up the
+  starts one (`--new`). Without `--server`, `tramed init` still sets up the
   local database: there is no hosted address to default to before pull
   request 11.
 - **A hook waits three seconds at most** for each answer, never fails, and
@@ -306,7 +306,7 @@ Answered by Aurélien on 2026-12-03:
 As built, in two pull requests:
 
 - **12a, the server's side.** `SqliteStore::archive()` reads a whole local
-  database as plain rows (`trame_core::archive`).
+  database as plain rows (`tramed_core::archive`).
   `POST /v1/organisations/{id}/projects/import` takes them and a name, and
   makes a new project. Any member can, with a session or a token, as for an
   empty project.
@@ -323,7 +323,7 @@ As built, in two pull requests:
   to an account, like every author today.
 - Dates are kept to the second.
 - **12b, the binary's side:** the command that sends the local database,
-  the line in the app that says a project was moved, and moving Trame's
+  the line in the app that says a project was moved, and moving Tramed's
   own project once the server runs somewhere real.
 
 ## Questions, answered

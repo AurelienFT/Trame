@@ -2,7 +2,7 @@
 //!
 //! One route per operation of the [`Store`] trait, under
 //! `/v1/projects/{project}`, and the routes to sign in. Bodies are JSON, in
-//! the types of `trame-api`. Every write goes through the store, which goes
+//! the types of `tramed-api`. Every write goes through the store, which goes
 //! through the domain types: the server refuses what the local store
 //! refuses, with the same error.
 //!
@@ -19,7 +19,7 @@
 //! A project belongs to an organisation and only its members reach it
 //! ([`crate::organisations`]). To anyone else it does not exist.
 //!
-//! There is no TLS yet, so the `trame-server` binary only listens on the
+//! There is no TLS yet, so the `tramed-server` binary only listens on the
 //! machine it runs on.
 //!
 //! Store calls are synchronous. Each request runs on a blocking thread, so
@@ -37,8 +37,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use trame_api::{InvalidData, Problem, Refusal, account, archive, organisation, request};
-use trame_core::{
+use tramed_api::{InvalidData, Problem, Refusal, account, archive, organisation, request};
+use tramed_core::{
     Archive, CriterionId, IntentId, PlanId, ProofId, RunId, StepId, Store, StoreError,
 };
 
@@ -237,10 +237,10 @@ fn bearer(headers: &HeaderMap) -> Option<String> {
 }
 
 /// The name of the cookie a browser's session is kept in.
-const SESSION_COOKIE: &str = "trame_session";
+const SESSION_COOKIE: &str = "tramed_session";
 
 /// The header a page sets on a write that has no JSON body.
-const DELIBERATE: &str = "x-trame-request";
+const DELIBERATE: &str = "x-tramed-request";
 
 fn cookie(headers: &HeaderMap) -> Option<String> {
     headers
@@ -281,7 +281,7 @@ pub fn session_cookie(secret: Option<&str>, cookies: Cookies) -> Option<HeaderVa
 
 /// Refuses a write that rides on a browser's cookie without having been
 /// built on purpose by the page: it must carry a JSON body or the
-/// `x-trame-request` header. A form on another site can send neither.
+/// `x-tramed-request` header. A form on another site can send neither.
 ///
 /// `SameSite=Strict` already keeps the cookie out of such a request. This
 /// is the second lock, for a browser that would not honour it.
@@ -300,7 +300,7 @@ pub async fn deliberate_writes(request: Request, next: Next) -> Response {
         return Failure::Refused(Refusal::new(
             Problem::NotAllowed,
             "a request from a browser that changes something must be sent as JSON, or carry \
-             the `x-trame-request` header",
+             the `x-tramed-request` header",
         ))
         .into_response();
     }
@@ -445,7 +445,7 @@ impl IntoResponse for Failure {
         };
         if let (Problem::Internal, Self::Store(error)) = (&refusal.error, &self) {
             // The caller is not told why; whoever runs the server is.
-            eprintln!("trame-server: {error}");
+            eprintln!("tramed-server: {error}");
         }
         (status, Json(refusal)).into_response()
     }
@@ -532,7 +532,7 @@ macro_rules! body {
 struct Nothing {}
 
 /// Sends a sign-in code. The answer is the same whether or not the address
-/// has an account: asking does not tell who uses Trame.
+/// has an account: asking does not tell who uses Tramed.
 async fn start_sign_in(State(app): State<App>, body: Body<account::StartSignIn>) -> Response {
     let body = body!(body);
     blocking(move || {
@@ -629,7 +629,7 @@ async fn health(State(app): State<App>) -> Response {
         Ok(Ok(())) => Json(Health { status: "ok" }).into_response(),
         // Why the storage does not answer stays in the server's log.
         Ok(Err(error)) => {
-            eprintln!("trame-server: health: {error}");
+            eprintln!("tramed-server: health: {error}");
             unavailable()
         }
         Err(_) => unavailable(),
@@ -668,7 +668,7 @@ async fn me(State(app): State<App>, headers: HeaderMap) -> Response {
     .await
 }
 
-/// Creates a token for the `trame` binary. Only a person signed in
+/// Creates a token for the `tramed` binary. Only a person signed in
 /// themselves can: a token cannot make more tokens.
 async fn issue_token(
     State(app): State<App>,
@@ -929,8 +929,8 @@ async fn snapshot(State(app): State<App>, headers: HeaderMap, project: InPath<u6
             }));
         };
         let store = app.projects.open(project)?;
-        let snapshot = trame_core::snapshot::Snapshot::from_store(&found.name, store.as_ref())?;
-        Ok(trame_api::snapshot::Snapshot::from(&snapshot))
+        let snapshot = tramed_core::snapshot::Snapshot::from_store(&found.name, store.as_ref())?;
+        Ok(tramed_api::snapshot::Snapshot::from(&snapshot))
     })
     .await
 }
@@ -939,7 +939,7 @@ async fn snapshot(State(app): State<App>, headers: HeaderMap, project: InPath<u6
 
 async fn signals(State(app): State<App>, headers: HeaderMap, project: InPath<u64>) -> Response {
     on_project(app, &headers, path!(project), |store, _| {
-        Ok(each::<_, trame_api::Signal>(&store.signals()?))
+        Ok(each::<_, tramed_api::Signal>(&store.signals()?))
     })
     .await
 }
@@ -953,14 +953,14 @@ async fn file_signal(
     let (project, body) = (path!(project), body!(body));
     on_project(app, &headers, project, move |store, caller| {
         let signal = store.file_signal(&body.summary, &acting(caller, body.source.try_into()?)?)?;
-        Ok(trame_api::Signal::from(&signal))
+        Ok(tramed_api::Signal::from(&signal))
     })
     .await
 }
 
 async fn decisions(State(app): State<App>, headers: HeaderMap, project: InPath<u64>) -> Response {
     on_project(app, &headers, path!(project), |store, _| {
-        Ok(each::<_, trame_api::Decision>(&store.decisions()?))
+        Ok(each::<_, tramed_api::Decision>(&store.decisions()?))
     })
     .await
 }
@@ -979,7 +979,7 @@ async fn record_decision(
             &body.reason,
             &acting(caller, body.by.try_into()?)?,
         )?;
-        Ok(trame_api::Decision::from(&decision))
+        Ok(tramed_api::Decision::from(&decision))
     })
     .await
 }
@@ -988,7 +988,7 @@ async fn record_decision(
 
 async fn intents(State(app): State<App>, headers: HeaderMap, project: InPath<u64>) -> Response {
     on_project(app, &headers, path!(project), |store, _| {
-        Ok(each::<_, trame_api::Intent>(&store.intents()?))
+        Ok(each::<_, tramed_api::Intent>(&store.intents()?))
     })
     .await
 }
@@ -1007,7 +1007,7 @@ async fn propose_intent(
             &body.reason,
             &acting(caller, body.by.try_into()?)?,
         )?;
-        Ok(trame_api::Intent::from(&intent))
+        Ok(tramed_api::Intent::from(&intent))
     })
     .await
 }
@@ -1015,7 +1015,7 @@ async fn propose_intent(
 async fn intent(State(app): State<App>, headers: HeaderMap, path: InPath<(u64, u64)>) -> Response {
     let (project, intent) = path!(path);
     on_project(app, &headers, project, move |store, _| {
-        Ok(trame_api::Intent::from(
+        Ok(tramed_api::Intent::from(
             &store.intent(IntentId::new(intent))?,
         ))
     })
@@ -1035,7 +1035,7 @@ async fn propose_criterion(
             &body.statement,
             &acting(caller, body.by.try_into()?)?,
         )?;
-        Ok(trame_api::Intent::from(&intent))
+        Ok(tramed_api::Intent::from(&intent))
     })
     .await
 }
@@ -1052,7 +1052,7 @@ async fn approve_intent(
             IntentId::new(intent),
             &in_session(caller, body.by.try_into()?, "approve an intent")?,
         )?;
-        Ok(trame_api::Intent::from(&intent))
+        Ok(tramed_api::Intent::from(&intent))
     })
     .await
 }
@@ -1066,7 +1066,7 @@ async fn plans_for(
 ) -> Response {
     let (project, intent) = path!(path);
     on_project(app, &headers, project, move |store, _| {
-        Ok(each::<_, trame_api::Plan>(
+        Ok(each::<_, tramed_api::Plan>(
             &store.plans_for(IntentId::new(intent))?,
         ))
     })
@@ -1081,13 +1081,13 @@ async fn write_plan(
 ) -> Response {
     let ((project, intent), body) = (path!(path), body!(body));
     on_project(app, &headers, project, move |store, caller| {
-        let steps: Vec<trame_core::StepDraft> = body.steps.into_iter().map(Into::into).collect();
+        let steps: Vec<tramed_core::StepDraft> = body.steps.into_iter().map(Into::into).collect();
         let plan = store.write_plan(
             IntentId::new(intent),
             &acting(caller, body.author.try_into()?)?,
             &steps,
         )?;
-        Ok(trame_api::Plan::from(&plan))
+        Ok(tramed_api::Plan::from(&plan))
     })
     .await
 }
@@ -1095,7 +1095,7 @@ async fn write_plan(
 async fn plan(State(app): State<App>, headers: HeaderMap, path: InPath<(u64, u64)>) -> Response {
     let (project, plan) = path!(path);
     on_project(app, &headers, project, move |store, _| {
-        Ok(trame_api::Plan::from(&store.plan(PlanId::new(plan))?))
+        Ok(tramed_api::Plan::from(&store.plan(PlanId::new(plan))?))
     })
     .await
 }
@@ -1104,7 +1104,7 @@ async fn plan(State(app): State<App>, headers: HeaderMap, path: InPath<(u64, u64
 
 async fn runs(State(app): State<App>, headers: HeaderMap, project: InPath<u64>) -> Response {
     on_project(app, &headers, path!(project), |store, _| {
-        Ok(each::<_, trame_api::Run>(&store.runs()?))
+        Ok(each::<_, tramed_api::Run>(&store.runs()?))
     })
     .await
 }
@@ -1122,7 +1122,7 @@ async fn start_run(
             body.branch.as_deref(),
             body.session.as_deref(),
         )?;
-        Ok(trame_api::Run::from(&run))
+        Ok(tramed_api::Run::from(&run))
     })
     .await
 }
@@ -1130,7 +1130,7 @@ async fn start_run(
 async fn run(State(app): State<App>, headers: HeaderMap, path: InPath<(u64, u64)>) -> Response {
     let (project, run) = path!(path);
     on_project(app, &headers, project, move |store, _| {
-        Ok(trame_api::Run::from(&store.run(RunId::new(run))?))
+        Ok(tramed_api::Run::from(&store.run(RunId::new(run))?))
     })
     .await
 }
@@ -1148,7 +1148,7 @@ async fn assign_run(
             IntentId::new(body.intent),
             body.step.map(StepId::new),
         )?;
-        Ok(trame_api::Run::from(&run))
+        Ok(tramed_api::Run::from(&run))
     })
     .await
 }
@@ -1161,7 +1161,7 @@ async fn end_run(
 ) -> Response {
     let ((project, run), body) = (path!(path), body!(body));
     on_project(app, &headers, project, move |store, _| {
-        Ok(trame_api::Run::from(
+        Ok(tramed_api::Run::from(
             &store.end_run(RunId::new(run), &body.reason)?,
         ))
     })
@@ -1175,7 +1175,7 @@ async fn resume_run(
 ) -> Response {
     let (project, run) = path!(path);
     on_project(app, &headers, project, move |store, _| {
-        Ok(trame_api::Run::from(&store.resume_run(RunId::new(run))?))
+        Ok(tramed_api::Run::from(&store.resume_run(RunId::new(run))?))
     })
     .await
 }
@@ -1202,7 +1202,7 @@ async fn run_for_session(
         Ok(store
             .run_for_session(&session)?
             .as_ref()
-            .map(trame_api::Run::from))
+            .map(tramed_api::Run::from))
     })
     .await
 }
@@ -1213,12 +1213,12 @@ async fn attach_proof(
     State(app): State<App>,
     headers: HeaderMap,
     project: InPath<u64>,
-    body: Body<trame_api::ProofProposal>,
+    body: Body<tramed_api::ProofProposal>,
 ) -> Response {
     let (project, mut body) = (path!(project), body!(body));
     on_project(app, &headers, project, move |store, caller| {
         body.author = (&acting(caller, body.author.try_into()?)?).into();
-        Ok(trame_api::Proof::from(
+        Ok(tramed_api::Proof::from(
             &store.attach_proof(body.try_into()?)?,
         ))
     })
@@ -1228,7 +1228,7 @@ async fn attach_proof(
 async fn proof(State(app): State<App>, headers: HeaderMap, path: InPath<(u64, u64)>) -> Response {
     let (project, proof) = path!(path);
     on_project(app, &headers, project, move |store, _| {
-        Ok(trame_api::Proof::from(&store.proof(ProofId::new(proof))?))
+        Ok(tramed_api::Proof::from(&store.proof(ProofId::new(proof))?))
     })
     .await
 }
@@ -1246,7 +1246,7 @@ async fn raise_proof(
             body.evidence.into(),
             &acting(caller, body.by.try_into()?)?,
         )?;
-        Ok(trame_api::Proof::from(&proof))
+        Ok(tramed_api::Proof::from(&proof))
     })
     .await
 }
@@ -1258,7 +1258,7 @@ async fn proofs_for(
 ) -> Response {
     let (project, criterion) = path!(path);
     on_project(app, &headers, project, move |store, _| {
-        Ok(each::<_, trame_api::Proof>(
+        Ok(each::<_, tramed_api::Proof>(
             &store.proofs_for(CriterionId::new(criterion))?,
         ))
     })

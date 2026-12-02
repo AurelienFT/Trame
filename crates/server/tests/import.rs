@@ -6,13 +6,13 @@ use std::sync::Arc;
 
 use common::{Down, Failure, Server, TestDb, TestResult, code_of, raw};
 use serde_json::Value;
-use trame_api::archive::ImportProject;
-use trame_core::store::suite::fill;
-use trame_core::{
+use tramed_api::archive::ImportProject;
+use tramed_core::store::suite::fill;
+use tramed_core::{
     Actor, Approval, Archive, Decision, Intent, IntentId, Moment, Plan, Proof, ProofId, Run,
     Signal, SqliteStore, Store, StoreError,
 };
-use trame_server::testing::{in_memory, serve};
+use tramed_server::testing::{in_memory, serve};
 
 /// Long before any test runs, so a date the server set would not match.
 const LONG_AGO: Moment = Moment::from_unix_seconds(1_700_000_000);
@@ -141,7 +141,7 @@ fn an_imported_project_holds_what_the_local_one_held_in_memory() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn an_imported_project_holds_what_the_local_one_held_in_postgres() -> TestResult {
     let db = TestDb::migrated("import")?;
     an_imported_project_holds_what_the_local_one_held(&Server::on(Arc::new(db.database()?))?)
@@ -216,7 +216,7 @@ fn an_archive_that_breaks_a_rule_makes_no_project_in_memory() -> TestResult {
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn an_archive_that_breaks_a_rule_makes_no_project_in_postgres() -> TestResult {
     let db = TestDb::migrated("import_refused")?;
     an_archive_that_breaks_a_rule_makes_no_project(&Server::on(Arc::new(db.database()?))?)

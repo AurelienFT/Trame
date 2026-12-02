@@ -49,17 +49,17 @@ pub struct Intent {
     pub approved_by: Option<Actor>,
 }
 
-impl From<trame_core::IntentKind> for IntentKind {
-    fn from(kind: trame_core::IntentKind) -> Self {
+impl From<tramed_core::IntentKind> for IntentKind {
+    fn from(kind: tramed_core::IntentKind) -> Self {
         match kind {
-            trame_core::IntentKind::Feature => Self::Feature,
-            trame_core::IntentKind::Fix => Self::Fix,
-            trame_core::IntentKind::Chore => Self::Chore,
+            tramed_core::IntentKind::Feature => Self::Feature,
+            tramed_core::IntentKind::Fix => Self::Fix,
+            tramed_core::IntentKind::Chore => Self::Chore,
         }
     }
 }
 
-impl From<IntentKind> for trame_core::IntentKind {
+impl From<IntentKind> for tramed_core::IntentKind {
     fn from(kind: IntentKind) -> Self {
         match kind {
             IntentKind::Feature => Self::Feature,
@@ -69,8 +69,8 @@ impl From<IntentKind> for trame_core::IntentKind {
     }
 }
 
-impl From<&trame_core::Intent> for Intent {
-    fn from(intent: &trame_core::Intent) -> Self {
+impl From<&tramed_core::Intent> for Intent {
+    fn from(intent: &tramed_core::Intent) -> Self {
         Self {
             id: intent.id().get(),
             kind: intent.kind().into(),
@@ -87,14 +87,14 @@ impl From<&trame_core::Intent> for Intent {
                 })
                 .collect(),
             approved_by: match intent.approval() {
-                trame_core::Approval::Pending => None,
-                trame_core::Approval::Approved { by } => Some(by.into()),
+                tramed_core::Approval::Pending => None,
+                tramed_core::Approval::Approved { by } => Some(by.into()),
             },
         }
     }
 }
 
-impl TryFrom<Intent> for trame_core::Intent {
+impl TryFrom<Intent> for tramed_core::Intent {
     type Error = InvalidData;
 
     /// Replays the intent: proposed, then each criterion, then the approval.
@@ -102,7 +102,7 @@ impl TryFrom<Intent> for trame_core::Intent {
     /// criteria, is refused here as it would be on the server.
     fn try_from(intent: Intent) -> Result<Self, InvalidData> {
         let mut rebuilt = Self::propose(
-            trame_core::IntentId::new(intent.id),
+            tramed_core::IntentId::new(intent.id),
             intent.kind.into(),
             intent.title,
             intent.reason,
@@ -110,7 +110,7 @@ impl TryFrom<Intent> for trame_core::Intent {
         )?;
         for criterion in intent.criteria {
             rebuilt.propose_criterion(
-                trame_core::CriterionId::new(criterion.id),
+                tramed_core::CriterionId::new(criterion.id),
                 criterion.statement,
                 criterion.proposed_by.try_into()?,
             )?;

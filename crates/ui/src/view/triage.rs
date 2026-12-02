@@ -1,7 +1,7 @@
 //! What the Triage screen shows: proposals grouped from signals, waiting
 //! for a person. Nothing becomes work until a person accepts it.
 
-use trame_core::Level;
+use tramed_core::Level;
 
 use super::{count, distinct_names};
 use crate::data::{Channel, Proposal, ProposalKind, SignalEntry, Snapshot, Zone};
@@ -126,7 +126,7 @@ pub fn rows(snapshot: &Snapshot, filter: Filter) -> Vec<Row> {
         .map(|(index, proposal)| {
             let last = if proposal.dismissed_before > 0 {
                 format!(
-                    "Trame suggests dismissing: seen and dismissed {}",
+                    "Tramed suggests dismissing: seen and dismissed {}",
                     times(proposal.dismissed_before)
                 )
             } else {
@@ -222,7 +222,7 @@ pub fn detail(snapshot: &Snapshot, index: usize) -> Option<Detail> {
         title: proposal.title.clone(),
         summary: proposal.summary.clone(),
         signals_title: if entries.len() > 1 {
-            "Why Trame grouped these"
+            "Why Tramed grouped these"
         } else {
             "Where it comes from"
         },
@@ -263,7 +263,7 @@ pub fn selected(rows: &[Row], picked: Option<usize>) -> Option<usize> {
 mod tests {
     use super::*;
     use crate::data::sample;
-    use trame_core::Error;
+    use tramed_core::Error;
 
     #[test]
     fn the_header_matches_the_sample() -> Result<(), Error> {
@@ -294,7 +294,7 @@ mod tests {
                 "Audit finding · 1 signal · External audit",
                 "Chore · 2 signals merged · Codex, Cursor",
                 "Feature · 1 signal · Maya",
-                "Chore · 7 signals merged · Trame suggests dismissing: seen and dismissed twice",
+                "Chore · 7 signals merged · Tramed suggests dismissing: seen and dismissed twice",
             ]
         );
         Ok(())
@@ -334,7 +334,7 @@ mod tests {
         let d = detail(&snapshot, 0).ok_or(Error::NoCriteria)?;
         assert_eq!(d.label, "Proposed intent · Fix");
         assert_eq!(d.short_label, "Proposed fix · 4 signals merged");
-        assert_eq!(d.signals_title, "Why Trame grouped these");
+        assert_eq!(d.signals_title, "Why Tramed grouped these");
         let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
         assert_eq!(
             d.signals,

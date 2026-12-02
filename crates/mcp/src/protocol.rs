@@ -1,8 +1,8 @@
-//! The MCP messages Trame answers: `initialize`, `ping`, `tools/list` and
+//! The MCP messages Tramed answers: `initialize`, `ping`, `tools/list` and
 //! `tools/call`, as JSON-RPC 2.0.
 
 use serde_json::{Value, json};
-use trame_core::{Actor, Store};
+use tramed_core::{Actor, Store};
 
 use crate::{Repository, tools};
 
@@ -16,9 +16,9 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
 const INSTRUCTIONS: &str = "\
-Trame connects what was meant to what was shipped. An intent is a feature or \
+Tramed connects what was meant to what was shipped. An intent is a feature or \
 fix with its reason and checkable criteria. Only a person approves an intent: \
-never try to approve one yourself; ask the person to run `trame intent approve \
+never try to approve one yourself; ask the person to run `tramed intent approve \
 <id>` in a terminal. Call read_memory at the start of a task to see intents, \
 criteria and past decisions. File a signal when you notice something that \
 could become work but is outside your current task. When you start work on an \
@@ -124,7 +124,7 @@ impl Session {
         json!({
             "protocolVersion": version,
             "capabilities": { "tools": {} },
-            "serverInfo": { "name": "trame", "version": env!("CARGO_PKG_VERSION") },
+            "serverInfo": { "name": "tramed", "version": env!("CARGO_PKG_VERSION") },
             "instructions": INSTRUCTIONS,
         })
     }

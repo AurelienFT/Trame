@@ -14,15 +14,15 @@ keep_days=${KEEP_DAYS:-14}
 
 mkdir -p "$directory"
 chmod 700 "$directory"
-file="$directory/trame-$(date -u +%Y%m%dT%H%M%SZ).dump"
+file="$directory/tramed-$(date -u +%Y%m%dT%H%M%SZ).dump"
 
 # Written under another name first: a copy that stopped half-way never
 # looks like a backup.
 umask 077
 docker compose -f "$here/compose.yaml" exec -T postgres \
-    pg_dump --username trame --dbname trame --format custom > "$file.part"
+    pg_dump --username tramed --dbname tramed --format custom > "$file.part"
 test -s "$file.part"
 mv "$file.part" "$file"
 
-find "$directory" -name 'trame-*.dump' -mtime "+$keep_days" -delete
+find "$directory" -name 'tramed-*.dump' -mtime "+$keep_days" -delete
 echo "$file"

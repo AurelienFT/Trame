@@ -1,6 +1,6 @@
 [package]
-name = "trame-client"
-description = "The `Store` trait over HTTP: how the `trame` binary reaches the server."
+name = "tramed-client"
+description = "The `Store` trait over HTTP: how the `tramed` binary reaches the server."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,8 +12,8 @@ workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-trame-api = { path = "../api" }
-trame-core.workspace = true
+tramed-api = { path = "../api" }
+tramed-core.workspace = true
 # A small blocking HTTP client, which suits the synchronous `Store` trait and
-# the short-lived `trame` processes. No TLS yet: see the crate documentation.
+# the short-lived `tramed` processes. No TLS yet: see the crate documentation.
 ureq = { version = "3", default-features = false, features = ["json"] }

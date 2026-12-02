@@ -11,7 +11,7 @@ use std::time::Duration;
 use lettre::message::Mailbox;
 use lettre::message::header::ContentType;
 use lettre::{Message, SmtpTransport, Transport};
-use trame_core::StoreError;
+use tramed_core::StoreError;
 
 use crate::accounts::{CODE_MINUTES, Mailer};
 
@@ -37,18 +37,18 @@ impl std::fmt::Display for BadEmailSetup {
         match self {
             Self::Url(why) => write!(
                 f,
-                "TRAME_SMTP_URL is not the address of an SMTP server ({why}). It looks like \
+                "TRAMED_SMTP_URL is not the address of an SMTP server ({why}). It looks like \
                  smtps://user:password@smtp.example.org"
             ),
             Self::NotEncrypted => write!(
                 f,
-                "TRAME_SMTP_URL would send the password and the sign-in codes without \
+                "TRAMED_SMTP_URL would send the password and the sign-in codes without \
                  encryption. Use smtps://…, or smtp://…?tls=required"
             ),
             Self::Sender(why) => write!(
                 f,
-                "TRAME_EMAIL_FROM is not an email address ({why}). It looks like \
-                 Trame <sign-in@example.org>"
+                "TRAMED_EMAIL_FROM is not an email address ({why}). It looks like \
+                 Tramed <sign-in@example.org>"
             ),
         }
     }
@@ -79,7 +79,7 @@ pub struct SmtpMailer {
 impl SmtpMailer {
     /// A mailer that sends through the server at `url`
     /// (`smtps://user:password@host`, or `smtp://…?tls=required`), from
-    /// `from` (`Trame <sign-in@example.org>`).
+    /// `from` (`Tramed <sign-in@example.org>`).
     ///
     /// Nothing is sent or connected here: a wrong password shows when the
     /// first code is asked for.
@@ -108,10 +108,10 @@ fn message(from: &Mailbox, to: &str, code: &str) -> Result<Message, StoreError> 
     Message::builder()
         .from(from.clone())
         .to(to)
-        .subject("Your Trame sign-in code")
+        .subject("Your Tramed sign-in code")
         .header(ContentType::TEXT_PLAIN)
         .body(format!(
-            "Here is your code to sign in to Trame:\n\
+            "Here is your code to sign in to Tramed:\n\
              \n\
              {code}\n\
              \n\
@@ -178,23 +178,26 @@ mod tests {
             panic!("a sender that is not an address was accepted");
         };
         assert!(
-            sender.to_string().starts_with("TRAME_EMAIL_FROM"),
+            sender.to_string().starts_with("TRAMED_EMAIL_FROM"),
             "{sender}"
         );
-        assert!(SmtpMailer::new("smtps://u:p@smtp.example.org", "Trame <in@example.org>").is_ok());
+        assert!(SmtpMailer::new("smtps://u:p@smtp.example.org", "Tramed <in@example.org>").is_ok());
     }
 
     #[test]
     fn the_message_carries_the_code_and_says_what_to_do_with_it() -> Result<(), StoreError> {
-        let from: Mailbox = "Trame <sign-in@example.org>"
+        let from: Mailbox = "Tramed <sign-in@example.org>"
             .parse()
             .map_err(|_| StoreError::Backend("bad test sender".into()))?;
-        let message = message(&from, "ada@example.org", "trame_code_abc123")?;
+        let message = message(&from, "ada@example.org", "tramed_code_abc123")?;
         let text = String::from_utf8_lossy(&message.formatted()).into_owned();
         assert!(text.contains("To: ada@example.org"), "{text}");
-        assert!(text.contains("From: Trame <sign-in@example.org>"), "{text}");
-        assert!(text.contains("Subject: Your Trame sign-in code"), "{text}");
-        assert!(text.contains("trame_code_abc123"), "{text}");
+        assert!(
+            text.contains("From: Tramed <sign-in@example.org>"),
+            "{text}"
+        );
+        assert!(text.contains("Subject: Your Tramed sign-in code"), "{text}");
+        assert!(text.contains("tramed_code_abc123"), "{text}");
         assert!(text.contains("It works once, for 15 minutes."), "{text}");
         Ok(())
     }

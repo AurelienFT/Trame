@@ -116,18 +116,18 @@ pub struct Proof {
     pub recorded_at: u64,
 }
 
-impl From<trame_core::Verdict> for Verdict {
-    fn from(verdict: trame_core::Verdict) -> Self {
+impl From<tramed_core::Verdict> for Verdict {
+    fn from(verdict: tramed_core::Verdict) -> Self {
         match verdict {
-            trame_core::Verdict::Established => Self::Established,
-            trame_core::Verdict::Owed => Self::Owed,
-            trame_core::Verdict::Invalid => Self::Invalid,
-            trame_core::Verdict::Broken => Self::Broken,
+            tramed_core::Verdict::Established => Self::Established,
+            tramed_core::Verdict::Owed => Self::Owed,
+            tramed_core::Verdict::Invalid => Self::Invalid,
+            tramed_core::Verdict::Broken => Self::Broken,
         }
     }
 }
 
-impl From<Verdict> for trame_core::Verdict {
+impl From<Verdict> for tramed_core::Verdict {
     fn from(verdict: Verdict) -> Self {
         match verdict {
             Verdict::Established => Self::Established,
@@ -138,19 +138,19 @@ impl From<Verdict> for trame_core::Verdict {
     }
 }
 
-impl From<trame_core::Level> for Level {
-    fn from(level: trame_core::Level) -> Self {
+impl From<tramed_core::Level> for Level {
+    fn from(level: tramed_core::Level) -> Self {
         match level {
-            trame_core::Level::T0 => Self::T0,
-            trame_core::Level::T1 => Self::T1,
-            trame_core::Level::T2 => Self::T2,
-            trame_core::Level::T3 => Self::T3,
-            trame_core::Level::T4 => Self::T4,
+            tramed_core::Level::T0 => Self::T0,
+            tramed_core::Level::T1 => Self::T1,
+            tramed_core::Level::T2 => Self::T2,
+            tramed_core::Level::T3 => Self::T3,
+            tramed_core::Level::T4 => Self::T4,
         }
     }
 }
 
-impl From<Level> for trame_core::Level {
+impl From<Level> for tramed_core::Level {
     fn from(level: Level) -> Self {
         match level {
             Level::T0 => Self::T0,
@@ -162,27 +162,27 @@ impl From<Level> for trame_core::Level {
     }
 }
 
-impl From<&trame_core::Evidence> for Evidence {
-    fn from(evidence: &trame_core::Evidence) -> Self {
+impl From<&tramed_core::Evidence> for Evidence {
+    fn from(evidence: &tramed_core::Evidence) -> Self {
         match evidence.clone() {
-            trame_core::Evidence::Claim { note } => Self::Claim { note },
-            trame_core::Evidence::CodeCitation {
+            tramed_core::Evidence::Claim { note } => Self::Claim { note },
+            tramed_core::Evidence::CodeCitation {
                 location,
                 explanation,
             } => Self::CodeCitation {
                 location,
                 explanation,
             },
-            trame_core::Evidence::Test { name } => Self::Test { name },
-            trame_core::Evidence::Reproduction { report } => Self::Reproduction { report },
-            trame_core::Evidence::FixConfirmed { failing_test } => {
+            tramed_core::Evidence::Test { name } => Self::Test { name },
+            tramed_core::Evidence::Reproduction { report } => Self::Reproduction { report },
+            tramed_core::Evidence::FixConfirmed { failing_test } => {
                 Self::FixConfirmed { failing_test }
             }
         }
     }
 }
 
-impl From<Evidence> for trame_core::Evidence {
+impl From<Evidence> for tramed_core::Evidence {
     /// Evidence is checked when a proof accepts it, not before.
     fn from(evidence: Evidence) -> Self {
         match evidence {
@@ -201,15 +201,15 @@ impl From<Evidence> for trame_core::Evidence {
     }
 }
 
-fn paths(covers: Vec<String>) -> Result<Vec<trame_core::RepoPath>, InvalidData> {
+fn paths(covers: Vec<String>) -> Result<Vec<tramed_core::RepoPath>, InvalidData> {
     covers
         .iter()
-        .map(|path| trame_core::RepoPath::parse(path).map_err(InvalidData::from))
+        .map(|path| tramed_core::RepoPath::parse(path).map_err(InvalidData::from))
         .collect()
 }
 
-impl From<&trame_core::ProofProposal> for ProofProposal {
-    fn from(proposal: &trame_core::ProofProposal) -> Self {
+impl From<&tramed_core::ProofProposal> for ProofProposal {
+    fn from(proposal: &tramed_core::ProofProposal) -> Self {
         Self {
             criterion: proposal.criterion.get(),
             commit: proposal.commit.as_str().to_owned(),
@@ -226,15 +226,15 @@ impl From<&trame_core::ProofProposal> for ProofProposal {
     }
 }
 
-impl TryFrom<ProofProposal> for trame_core::ProofProposal {
+impl TryFrom<ProofProposal> for tramed_core::ProofProposal {
     type Error = InvalidData;
 
     /// Checks the commit and the paths. The evidence is checked when the
     /// host accepts the proposal.
     fn try_from(proposal: ProofProposal) -> Result<Self, InvalidData> {
         Ok(Self {
-            criterion: trame_core::CriterionId::new(proposal.criterion),
-            commit: trame_core::CommitSha::parse(&proposal.commit)?,
+            criterion: tramed_core::CriterionId::new(proposal.criterion),
+            commit: tramed_core::CommitSha::parse(&proposal.commit)?,
             verdict: proposal.verdict.into(),
             claimed_level: proposal.claimed_level.into(),
             evidence: proposal.evidence.into(),
@@ -244,8 +244,8 @@ impl TryFrom<ProofProposal> for trame_core::ProofProposal {
     }
 }
 
-impl From<&trame_core::Proof> for Proof {
-    fn from(proof: &trame_core::Proof) -> Self {
+impl From<&tramed_core::Proof> for Proof {
+    fn from(proof: &tramed_core::Proof) -> Self {
         Self {
             id: proof.id().get(),
             criterion: proof.criterion().get(),
@@ -266,7 +266,7 @@ impl From<&trame_core::Proof> for Proof {
     }
 }
 
-impl TryFrom<Proof> for trame_core::Proof {
+impl TryFrom<Proof> for tramed_core::Proof {
     type Error = InvalidData;
 
     /// Replays the proof: accepted with its first piece of evidence, then
@@ -286,11 +286,11 @@ impl TryFrom<Proof> for trame_core::Proof {
             .iter()
             .any(|evidence| matches!(evidence, Evidence::FixConfirmed { .. }))
         {
-            trame_core::IntentKind::Fix
+            tramed_core::IntentKind::Fix
         } else {
-            trame_core::IntentKind::Feature
+            tramed_core::IntentKind::Feature
         };
-        let mut evidence = proof.evidence.into_iter().map(trame_core::Evidence::from);
+        let mut evidence = proof.evidence.into_iter().map(tramed_core::Evidence::from);
         let Some(first) = evidence.next() else {
             return Err(InvalidData::Inconsistent("a proof has no evidence"));
         };
@@ -299,9 +299,9 @@ impl TryFrom<Proof> for trame_core::Proof {
                 "a proof does not say who added each later piece of evidence",
             ));
         }
-        let proposal = trame_core::ProofProposal {
-            criterion: trame_core::CriterionId::new(proof.criterion),
-            commit: trame_core::CommitSha::parse(&proof.commit)?,
+        let proposal = tramed_core::ProofProposal {
+            criterion: tramed_core::CriterionId::new(proof.criterion),
+            commit: tramed_core::CommitSha::parse(&proof.commit)?,
             verdict: proof.verdict.into(),
             claimed_level: proof.claimed_level.into(),
             evidence: first,
@@ -309,10 +309,10 @@ impl TryFrom<Proof> for trame_core::Proof {
             author: proof.author.try_into()?,
         };
         let mut rebuilt = Self::accept(
-            trame_core::ProofId::new(proof.id),
+            tramed_core::ProofId::new(proof.id),
             proposal,
             kind,
-            trame_core::Moment::from_unix_seconds(proof.recorded_at),
+            tramed_core::Moment::from_unix_seconds(proof.recorded_at),
         )?;
         for (later, by) in evidence.zip(proof.raised_by) {
             rebuilt.raise(later, &by.try_into()?, kind)?;

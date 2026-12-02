@@ -1,8 +1,8 @@
-# Running Trame for real
+# Running Tramed for real
 
-How to put Trame on one machine that people reach from the internet, with
+How to put Tramed on one machine that people reach from the internet, with
 HTTPS, and how to keep its data. The choices behind this are in
-[decision 0008](decisions/0008-where-trame-runs.md). To look at Trame on
+[decision 0008](decisions/0008-where-tramed-runs.md). To look at Tramed on
 your own machine instead, see [local-deploy.md](local-deploy.md).
 
 ## What you need
@@ -26,10 +26,10 @@ Fill in `deploy/.env`:
 
 | Setting | What it is |
 | --- | --- |
-| `TRAME_SITE` | The name people type, without `https://` |
+| `TRAMED_SITE` | The name people type, without `https://` |
 | `POSTGRES_PASSWORD` | The database's password: `openssl rand -hex 24` |
-| `TRAME_SMTP_URL` | The mail server, `smtps://user:password@host` |
-| `TRAME_EMAIL_FROM` | Who the codes come from, `Trame <sign-in@example.org>` |
+| `TRAMED_SMTP_URL` | The mail server, `smtps://user:password@host` |
+| `TRAMED_EMAIL_FROM` | Who the codes come from, `Tramed <sign-in@example.org>` |
 
 Then:
 
@@ -38,7 +38,7 @@ docker compose -f deploy/compose.yaml up --build -d
 ```
 
 The first build compiles the server and the app; count several minutes.
-When it is done, open `https://<TRAME_SITE>`, type your email address, and
+When it is done, open `https://<TRAMED_SITE>`, type your email address, and
 use the code you receive. The first person to sign in is a person like any
 other: there is no administrator account.
 
@@ -47,7 +47,7 @@ Compose refuses to start while a setting is missing, and says which.
 ## Checking that it runs
 
 ```sh
-curl https://<TRAME_SITE>/v1/health          # {"status":"ok"}
+curl https://<TRAMED_SITE>/v1/health          # {"status":"ok"}
 docker compose -f deploy/compose.yaml ps     # server and postgres: healthy
 docker compose -f deploy/compose.yaml logs server
 ```
@@ -75,12 +75,12 @@ docker compose -f deploy/compose.yaml up --build -d
 
 The server brings the database up to date when it starts. It finishes the
 requests it has received before stopping; for the few seconds until the
-new one answers, people see "Trame is restarting".
+new one answers, people see "Tramed is restarting".
 
 ## Backups
 
 ```sh
-deploy/backup.sh                 # writes deploy/backups/trame-<date>.dump
+deploy/backup.sh                 # writes deploy/backups/tramed-<date>.dump
 ```
 
 Each run writes the whole database to one file and removes the files older
@@ -98,7 +98,7 @@ up for you.
 ## Restoring
 
 ```sh
-deploy/restore.sh deploy/backups/trame-20261203T020000Z.dump
+deploy/restore.sh deploy/backups/tramed-20261203T020000Z.dump
 ```
 
 It asks you to type `restore`, stops the server, replaces the whole
@@ -118,11 +118,11 @@ docker compose -f deploy/compose.yaml down       # keeps the data
 
 ## What is not known
 
-- **Whether the hosting provider's name can get a certificate.**
+- **Whether a hosting provider's own name can get a certificate.**
   Certificate authorities limit how many they issue under one registered
-  domain, and that name is shared with the provider's other customers. If
-  the proxy's log (`logs proxy`) shows the request refused, use a domain
-  of your own and change `TRAME_SITE`.
+  domain, and that name is shared with the provider's other customers.
+  With a domain of your own (Tramed's is `tramed.app`) this does not
+  arise.
 - **How much memory the build needs.** Not measured. If the build is
   killed on a small machine, that is the likely reason.
 - **Nothing watches the machine.** No alert when `/v1/health` stops

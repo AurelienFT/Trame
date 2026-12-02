@@ -1,4 +1,4 @@
--- Trame's Postgres schema, version 1.
+-- Tramed's Postgres schema, version 1.
 --
 -- One database holds every project. Each fact carries its project, and its
 -- number is counted inside that project: (project, id) is the key. Every

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# Builds the Trame app (crates/ui, Dioxus) for the web and serves the static
+# Builds the Tramed app (crates/ui, Dioxus) for the web and serves the static
 # bundle with nginx. The build context is the repository root, because the
 # app depends on crates/core.
 
@@ -45,10 +45,10 @@ COPY crates crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     set -eux; \
-    rm -rf target/dx/trame-ui/release/web/public; \
+    rm -rf target/dx/tramed-ui/release/web/public; \
     (cd crates/ui && dx build --web --release); \
     mkdir -p /out; \
-    cp -r target/dx/trame-ui/release/web/public/. /out/; \
+    cp -r target/dx/tramed-ui/release/web/public/. /out/; \
     test -f /out/index.html
 
 FROM nginx:1.29-alpine

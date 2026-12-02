@@ -69,10 +69,10 @@ pub struct DecidedBy {
     pub recorded_at: u64,
 }
 
-fn decided_by(status: &trame_core::CriterionStatus) -> Option<DecidedBy> {
+fn decided_by(status: &tramed_core::CriterionStatus) -> Option<DecidedBy> {
     match status.basis() {
-        trame_core::Basis::NoProof => None,
-        trame_core::Basis::Proof {
+        tramed_core::Basis::NoProof => None,
+        tramed_core::Basis::Proof {
             proof,
             commit,
             recorded_at,
@@ -84,7 +84,7 @@ fn decided_by(status: &trame_core::CriterionStatus) -> Option<DecidedBy> {
     }
 }
 
-fn states(snapshot: &trame_core::snapshot::Snapshot) -> Vec<CriterionState> {
+fn states(snapshot: &tramed_core::snapshot::Snapshot) -> Vec<CriterionState> {
     snapshot
         .intents
         .iter()
@@ -101,10 +101,10 @@ fn states(snapshot: &trame_core::snapshot::Snapshot) -> Vec<CriterionState> {
         .collect()
 }
 
-impl From<&trame_core::snapshot::Snapshot> for Snapshot {
+impl From<&tramed_core::snapshot::Snapshot> for Snapshot {
     /// Keeps the recorded facts and derives the criteria's states. Facts a
     /// server does not record are left behind.
-    fn from(snapshot: &trame_core::snapshot::Snapshot) -> Self {
+    fn from(snapshot: &tramed_core::snapshot::Snapshot) -> Self {
         Self {
             name: snapshot.project.name.clone(),
             intents: snapshot
@@ -132,7 +132,7 @@ impl From<&trame_core::snapshot::Snapshot> for Snapshot {
     }
 }
 
-impl TryFrom<Snapshot> for trame_core::snapshot::Snapshot {
+impl TryFrom<Snapshot> for tramed_core::snapshot::Snapshot {
     type Error = InvalidData;
 
     /// Rebuilds the domain's snapshot: recorded facts as sent, everything
@@ -142,7 +142,7 @@ impl TryFrom<Snapshot> for trame_core::snapshot::Snapshot {
     fn try_from(wire: Snapshot) -> Result<Self, InvalidData> {
         let mut intents = Vec::with_capacity(wire.intents.len());
         for entry in wire.intents {
-            intents.push(trame_core::snapshot::IntentEntry::recorded(
+            intents.push(tramed_core::snapshot::IntentEntry::recorded(
                 entry.intent.try_into()?,
                 entry.plan.map(TryInto::try_into).transpose()?,
             ));

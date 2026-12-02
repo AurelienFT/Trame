@@ -1,9 +1,9 @@
-//! What crosses the network between Trame's server and its clients
+//! What crosses the network between Tramed's server and its clients
 //! (decision 0006).
 //!
 //! The types here are plain data: every field is public and they can be
 //! encoded and decoded. They enforce nothing. The rules live in
-//! `trame-core`, whose types cannot be built without passing through them.
+//! `tramed-core`, whose types cannot be built without passing through them.
 //!
 //! So each wire type converts both ways:
 //!
@@ -45,7 +45,7 @@ pub use signal::Signal;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvalidData {
     /// A rule of the domain refused it.
-    Rule(trame_core::Error),
+    Rule(tramed_core::Error),
     /// The parts of the object contradict each other.
     Inconsistent(&'static str),
 }
@@ -68,8 +68,8 @@ impl std::error::Error for InvalidData {
     }
 }
 
-impl From<trame_core::Error> for InvalidData {
-    fn from(error: trame_core::Error) -> Self {
+impl From<tramed_core::Error> for InvalidData {
+    fn from(error: tramed_core::Error) -> Self {
         Self::Rule(error)
     }
 }

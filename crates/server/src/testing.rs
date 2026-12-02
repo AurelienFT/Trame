@@ -1,7 +1,7 @@
 //! A server that keeps everything on this machine, for tests.
 //!
 //! Behind the `testing` feature. The server's own tests use it, and so do
-//! the tests of the `trame` binary, which need a server to talk to without
+//! the tests of the `tramed` binary, which need a server to talk to without
 //! needing Postgres. Nothing here is for real use: accounts and
 //! organisations live in memory and are gone with the process.
 
@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use trame_core::{Archive, Moment, SqliteStore, Store, StoreError};
+use tramed_core::{Archive, Moment, SqliteStore, Store, StoreError};
 
 use crate::accounts::{Accounts, Caller, Digest, Mailer, Person, first_name_for};
 use crate::http::{App, Projects};
@@ -29,7 +29,7 @@ impl SqliteProjects {
     pub fn new() -> std::io::Result<Self> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("trame-http-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tramed-http-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         Ok(Self {
             dir,

@@ -1,4 +1,4 @@
-# 0008. Where Trame runs: one machine, Docker Compose
+# 0008. Where Tramed runs: one machine, Docker Compose
 
 - Status: **Accepted** for the three answers Aurélien gave on 2026-12-02.
   The choices the agent made to build on them are listed under "To
@@ -6,7 +6,7 @@
 - Date: 2026-12-03
 - Scope: how the hosted server of decision 0006 is put on the internet.
   Pull request 11 of that decision.
-- Trame intent: 2
+- Tramed intent: 2
 
 ## Context
 
@@ -21,7 +21,13 @@ them where people can reach them, without losing what they record.
    platform.
 2. **Sign-in codes: any SMTP provider** (pull request 47).
 3. **Address: the name the hosting provider gives the machine.** No domain
-   of Trame's own for now.
+   of Tramed's own for now.
+
+Changed on 2026-12-03: Aurélien took the domain `tramed.app`, and the
+project was renamed to match (decision 0009). Answer 3 no longer holds, and
+with a domain of its own the doubt below about a certificate for a
+provider's machine name goes away. Which name under `tramed.app` serves the
+app, and which the landing page, is not said yet.
 
 ## What follows from them
 
@@ -31,7 +37,7 @@ Everything is in `deploy/`, and `docs/deploy.md` says how to use it.
   80 and 443 and gets its certificate by itself. Behind it: the app's
   nginx, which serves the app's files and passes `/v1` to the server; the
   server; Postgres. None of these three is published on a port.
-- **The name is a setting** (`TRAME_SITE`), so moving to a domain later is
+- **The name is a setting** (`TRAMED_SITE`), so moving to a domain later is
   one line and a restart.
 - **Secrets are in `deploy/.env`**, on the machine, never in the
   repository: the database's password and the mail provider's address
@@ -40,13 +46,13 @@ Everything is in `deploy/`, and `docs/deploy.md` says how to use it.
 - **Backups are a script run by the machine's own scheduler**
   (`deploy/backup.sh`): one file per run, the last 14 days kept.
   `deploy/restore.sh` puts one back, whole or not at all. Sending the
-  files to another machine is left to whoever runs Trame.
+  files to another machine is left to whoever runs Tramed.
 - **The server says whether it works** (`GET /v1/health`): it answers, and
   so does its database. No credential, no detail. Docker uses it to wait
   for the server, and anything outside can watch it.
 - **The server stops cleanly.** Asked to stop, it takes no new request and
   answers those it has. An update costs a few seconds during which the
-  proxy answers "Trame is restarting".
+  proxy answers "Tramed is restarting".
 - **A limit per network, at the proxy.** Asking for a sign-in code: 5 a
   minute after a first 10. The rest of the API: 30 a second after a first
   60. Above, the answer is a refusal the app and the binary can read

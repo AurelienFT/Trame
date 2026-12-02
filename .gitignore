@@ -1,5 +1,5 @@
 /target
-/.trame/
+/.tramed/
 # Working copies made by Claude Code agents.
 /.claude/worktrees/
 # Local state of the Cloudflare CLI.

@@ -1,7 +1,7 @@
 //! Organisations, members and the projects of an organisation in Postgres.
 
 use postgres::Row;
-use trame_core::{Moment, StoreError};
+use tramed_core::{Moment, StoreError};
 
 use super::{Database, backend, from_db, get, to_db};
 use crate::organisations::{

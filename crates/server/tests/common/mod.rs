@@ -6,14 +6,14 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use trame_client::HttpStore;
-use trame_core::{Archive, Store, StoreError};
-use trame_server::accounts::{Accounts, Caller, Digest, Person};
-use trame_server::http::{App, Projects};
-use trame_server::organisations::{Organisations, ProjectInfo};
-use trame_server::postgres::Database;
+use tramed_client::HttpStore;
+use tramed_core::{Archive, Store, StoreError};
+use tramed_server::accounts::{Accounts, Caller, Digest, Person};
+use tramed_server::http::{App, Projects};
+use tramed_server::organisations::{Organisations, ProjectInfo};
+use tramed_server::postgres::Database;
 #[allow(unused_imports)]
-pub use trame_server::testing::{InMemoryOrganisations, Outbox, SqliteProjects, serve};
+pub use tramed_server::testing::{InMemoryOrganisations, Outbox, SqliteProjects, serve};
 
 pub type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -132,7 +132,7 @@ pub struct Server {
 impl Server {
     /// A server that keeps everything in memory and in SQLite files.
     pub fn start() -> Result<Self, Failure> {
-        let (app, outbox) = trame_server::testing::in_memory()?;
+        let (app, outbox) = tramed_server::testing::in_memory()?;
         Ok(Self {
             address: serve(app)?,
             outbox,
@@ -249,7 +249,7 @@ pub fn code_of(answer: &Value) -> &Value {
     &answer["error"]["code"]
 }
 
-/// A Postgres database of its own, with the Trame schema, dropped at the
+/// A Postgres database of its own, with the Tramed schema, dropped at the
 /// end of the test.
 pub struct TestDb {
     admin_url: String,
@@ -259,12 +259,12 @@ pub struct TestDb {
 
 impl TestDb {
     pub fn migrated(tag: &str) -> Result<Self, Failure> {
-        let admin_url = std::env::var("TRAME_TEST_POSTGRES_URL")
-            .map_err(|_| "set TRAME_TEST_POSTGRES_URL to run the Postgres tests")?;
+        let admin_url = std::env::var("TRAMED_TEST_POSTGRES_URL")
+            .map_err(|_| "set TRAMED_TEST_POSTGRES_URL to run the Postgres tests")?;
         let Some((server, _)) = admin_url.rsplit_once('/') else {
-            return Err("TRAME_TEST_POSTGRES_URL must end with a database name".into());
+            return Err("TRAMED_TEST_POSTGRES_URL must end with a database name".into());
         };
-        let name = format!("trame_test_{tag}_{}", std::process::id());
+        let name = format!("tramed_test_{tag}_{}", std::process::id());
         postgres::Client::connect(&admin_url, postgres::NoTls)?
             .batch_execute(&format!("CREATE DATABASE {name}"))?;
         let db = Self {

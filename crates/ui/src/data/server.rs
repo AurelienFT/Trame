@@ -1,16 +1,16 @@
-//! The Trame server, as the app reaches it.
+//! The Tramed server, as the app reaches it.
 //!
 //! In a browser the API is on the page's own address, under `/v1`, and the
 //! session is a cookie the browser keeps and this code never sees
 //! (decision 0007). Nothing here stores a secret.
 
-use trame_api::account::{FinishSignIn, Me, Person, SignedInBrowser, StartSignIn};
-use trame_api::organisation::{
+use tramed_api::account::{FinishSignIn, Me, Person, SignedInBrowser, StartSignIn};
+use tramed_api::organisation::{
     ByEmail, Member, Membership, NewOrganisation, NewProject, Organisation, Project,
 };
-use trame_api::request::{ApproveIntent, FileSignal, ProposeCriterion, ProposeIntent};
-use trame_api::{Actor, ActorKind, IntentKind, Problem, Refusal};
-use trame_core::Moment;
+use tramed_api::request::{ApproveIntent, FileSignal, ProposeCriterion, ProposeIntent};
+use tramed_api::{Actor, ActorKind, IntentKind, Problem, Refusal};
+use tramed_core::Moment;
 
 use super::Snapshot;
 
@@ -35,7 +35,7 @@ impl std::fmt::Display for Trouble {
             Self::Refused(why) => write!(f, "{}", sentence(why)),
             Self::Unreachable => write!(
                 f,
-                "The Trame server cannot be reached. Check your connection and try again."
+                "The Tramed server cannot be reached. Check your connection and try again."
             ),
             Self::Unreadable => write!(
                 f,
@@ -181,7 +181,7 @@ pub async fn sign_out() -> Result<(), Trouble> {
     // A write without a body says it was built on purpose.
     let sent = reqwest::Client::new()
         .post(url("/v1/sign-out")?)
-        .header("x-trame-request", "1")
+        .header("x-tramed-request", "1")
         .send()
         .await;
     read::<Nothing>(sent).await.map(drop)
@@ -268,7 +268,7 @@ pub async fn file_signal(project: u64, summary: &str) -> Result<(), Trouble> {
         summary: summary.trim().to_owned(),
         source: myself(),
     };
-    post::<_, trame_api::Signal>(&format!("/v1/projects/{project}/signals"), &body)
+    post::<_, tramed_api::Signal>(&format!("/v1/projects/{project}/signals"), &body)
         .await
         .map(drop)
 }
@@ -286,7 +286,7 @@ pub async fn propose_intent(
         reason: reason.trim().to_owned(),
         by: myself(),
     };
-    post::<_, trame_api::Intent>(&format!("/v1/projects/{project}/intents"), &body)
+    post::<_, tramed_api::Intent>(&format!("/v1/projects/{project}/intents"), &body)
         .await
         .map(|intent| intent.id)
 }
@@ -298,19 +298,19 @@ pub async fn propose_criterion(project: u64, intent: u64, statement: &str) -> Re
         by: myself(),
     };
     let path = format!("/v1/projects/{project}/intents/{intent}/criteria");
-    post::<_, trame_api::Intent>(&path, &body).await.map(drop)
+    post::<_, tramed_api::Intent>(&path, &body).await.map(drop)
 }
 
 /// Approves an intent, as the person signed in. Only a person can.
 pub async fn approve_intent(project: u64, intent: u64) -> Result<(), Trouble> {
     let body = ApproveIntent { by: myself() };
     let path = format!("/v1/projects/{project}/intents/{intent}/approval");
-    post::<_, trame_api::Intent>(&path, &body).await.map(drop)
+    post::<_, tramed_api::Intent>(&path, &body).await.map(drop)
 }
 
 /// One project, as the server holds it now.
 pub async fn snapshot(project: u64) -> Result<Snapshot, Trouble> {
-    let wire: trame_api::snapshot::Snapshot =
+    let wire: tramed_api::snapshot::Snapshot =
         get(&format!("/v1/projects/{project}/snapshot")).await?;
     // The states are derived again here and compared with the server's.
     Snapshot::try_from(wire).map_err(|_| Trouble::Unreadable)

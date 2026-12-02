@@ -8,8 +8,8 @@ mod common;
 use std::sync::Arc;
 
 use serde_json::Value;
-use trame_core::snapshot::{RunState, Snapshot};
-use trame_core::{
+use tramed_core::snapshot::{RunState, Snapshot};
+use tramed_core::{
     Actor, CommitSha, Evidence, IntentKind, Level, ProofProposal, RepoPath, StepDraft, Store,
     Verdict, criterion_status,
 };
@@ -26,7 +26,7 @@ fn the_snapshot_is_what_the_store_holds_and_what_a_client_derives(server: &Serve
     let ada = server.sign_in("ada@example.org")?;
     let organisation = server.new_organisation(&ada, "Analytical Engines")?;
     let project =
-        trame_client::HttpStore::create_project(&server.address, &ada, organisation, "engine")?;
+        tramed_client::HttpStore::create_project(&server.address, &ada, organisation, "engine")?;
     let path = format!("/v1/projects/{project}/snapshot");
 
     // An empty project has a snapshot too: it needs no repository.
@@ -116,7 +116,7 @@ fn the_snapshot_is_what_the_store_holds_and_what_a_client_derives(server: &Serve
 
     // A client rebuilds the domain's snapshot from the answer. It is the
     // one built from the store directly, which is what the binary reads.
-    let wire: trame_api::snapshot::Snapshot = serde_json::from_value(answer.clone())?;
+    let wire: tramed_api::snapshot::Snapshot = serde_json::from_value(answer.clone())?;
     let snapshot = Snapshot::try_from(wire)?;
     assert_eq!(snapshot, Snapshot::from_store("engine", &hers)?);
 
@@ -145,7 +145,7 @@ fn the_snapshot_is_what_the_store_holds_and_what_a_client_derives(server: &Serve
     // The run ends: the next snapshot says so.
     agents.end_run(run.id(), "session ended")?;
     let (_, later) = get(server, Some(&ada), &path)?;
-    let later = Snapshot::try_from(serde_json::from_value::<trame_api::snapshot::Snapshot>(
+    let later = Snapshot::try_from(serde_json::from_value::<tramed_api::snapshot::Snapshot>(
         later,
     )?)?;
     assert_eq!(later.runs[0].state, RunState::Finished);
@@ -178,7 +178,7 @@ fn the_snapshot_is_what_the_store_holds_and_what_a_client_derives_in_memory() ->
 }
 
 #[test]
-#[ignore = "needs Postgres: set TRAME_TEST_POSTGRES_URL"]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
 fn the_snapshot_is_what_the_store_holds_and_what_a_client_derives_in_postgres() -> TestResult {
     let db = TestDb::migrated("snapshot")?;
     the_snapshot_is_what_the_store_holds_and_what_a_client_derives(&Server::on(Arc::new(

@@ -1,4 +1,4 @@
-/* Trame app styles. Values come from the owner's mockups, which are dark
+/* Tramed app styles. Values come from the owner's mockups, which are dark
    only. Nothing here animates, so there is no reduced-motion variant. */
 
 :root {
@@ -407,7 +407,7 @@ code.mono {
   background: var(--accent-hover);
 }
 
-/* The prompt a person runs in their own Claude Code. Trame never starts an
+/* The prompt a person runs in their own Claude Code. Tramed never starts an
    agent itself. */
 .handoff {
   display: flex;
