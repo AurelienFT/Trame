@@ -10,6 +10,7 @@
 //! yet. Nothing has to happen when they first sign in.
 
 use trame_api::organisation as wire;
+use trame_core::Moment;
 use trame_core::StoreError;
 
 /// What a member may do.
@@ -90,6 +91,18 @@ pub struct ProjectInfo {
     pub name: String,
     /// The organisation it belongs to.
     pub organisation: u64,
+    /// Set when the project was moved here from a local database.
+    pub imported: Option<Import>,
+}
+
+/// A project was moved here from a local database: its facts carry the
+/// authors and the dates they had there, not ones the server set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Import {
+    /// The name of the person who moved it.
+    pub by: String,
+    /// When.
+    pub at: Moment,
 }
 
 impl From<&ProjectInfo> for wire::Project {
@@ -98,6 +111,10 @@ impl From<&ProjectInfo> for wire::Project {
             id: project.id,
             name: project.name.clone(),
             organisation: project.organisation,
+            imported: project.imported.as_ref().map(|import| wire::Import {
+                by: import.by.clone(),
+                at: import.at.unix_seconds(),
+            }),
         }
     }
 }

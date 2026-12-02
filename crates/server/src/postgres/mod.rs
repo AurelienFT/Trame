@@ -15,6 +15,7 @@
 //! schema refuses to change or remove a fact (decision 0003).
 
 mod accounts;
+mod import;
 mod intents;
 mod organisations;
 mod proofs;
@@ -35,6 +36,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema/0001_init.sql"),
     include_str!("schema/0002_accounts.sql"),
     include_str!("schema/0003_organisations.sql"),
+    include_str!("schema/0004_imports.sql"),
 ];
 
 /// Taken while migrating, so two servers starting together do not both

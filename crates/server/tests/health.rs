@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use common::{Down, Failure, Server, TestDb, TestResult, raw, trusting};
 use serde_json::json;
-use trame_core::{Store, StoreError};
+use trame_core::{Archive, Store, StoreError};
 use trame_server::http::Projects;
 use trame_server::organisations::ProjectInfo;
 use trame_server::testing::{SqliteProjects, serve};
@@ -66,6 +66,16 @@ impl Projects for Slow {
 
     fn open(&self, project: u64) -> Result<Box<dyn Store + Send>, StoreError> {
         self.inner.open(project)
+    }
+
+    fn import(
+        &self,
+        organisation: u64,
+        name: &str,
+        archive: &Archive,
+        by: &str,
+    ) -> Result<ProjectInfo, StoreError> {
+        self.inner.import(organisation, name, archive, by)
     }
 
     fn reachable(&self) -> Result<(), StoreError> {

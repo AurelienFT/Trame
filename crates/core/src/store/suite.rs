@@ -226,6 +226,77 @@ fn proposal(
     })
 }
 
+/// Fills an empty project with one of everything a store records: signals,
+/// two intents (the first approved), a decision, two plans with
+/// dependencies, runs that were assigned, ended and resumed, and proofs,
+/// one of them raised by someone else. For tests that move a whole project.
+pub fn fill(store: &mut dyn Store) -> CaseResult {
+    store.file_signal("Checkout fails on Safari", &ada()?)?;
+    store.file_signal("A test is flaky", &claude()?)?;
+
+    let first = store.propose_intent(IntentKind::Fix, "Fix checkout", "It fails", &claude()?)?;
+    store.propose_criterion(first.id(), "Checkout works on Safari", &claude()?)?;
+    let first = store.propose_criterion(first.id(), "A test covers it", &ada()?)?;
+    store.approve_intent(first.id(), &ada()?)?;
+    let second = store.propose_intent(IntentKind::Feature, "Export", "Asked for", &ada()?)?;
+    let second = store.propose_criterion(second.id(), "A file is written", &ada()?)?;
+
+    store.record_decision("Storage", "SQLite", "Concurrent writers", &claude()?)?;
+
+    store.write_plan(first.id(), &claude()?, &[draft("a", &[])])?;
+    let plan = store.write_plan(
+        first.id(),
+        &ada()?,
+        &[draft("b", &[]), draft("c", &[0]), draft("d", &[0, 1])],
+    )?;
+
+    let run = store.start_run(&claude()?, Some("fix/checkout"), Some("session-1"))?;
+    store.assign_run(run.id(), second.id(), None)?;
+    store.assign_run(
+        run.id(),
+        first.id(),
+        plan.steps().first().map(|step| step.id()),
+    )?;
+    store.end_run(run.id(), "the session ended")?;
+    store.resume_run(run.id())?;
+    store.end_run(run.id(), "done")?;
+    store.start_run(&ada()?, None, None)?;
+
+    let proof = store.attach_proof(ProofProposal {
+        criterion: first_criterion(&first)?,
+        commit: sha()?,
+        verdict: Verdict::Established,
+        claimed_level: Level::T2,
+        evidence: Evidence::Test {
+            name: "checkout_works_on_safari".into(),
+        },
+        covers: vec![
+            RepoPath::parse("src/checkout.rs")?,
+            RepoPath::parse("src/cart.rs")?,
+        ],
+        author: claude()?,
+    })?;
+    store.raise_proof(
+        proof.id(),
+        Evidence::Reproduction {
+            report: "Ran it on Safari 18".into(),
+        },
+        &ada()?,
+    )?;
+    store.attach_proof(ProofProposal {
+        criterion: first_criterion(&second)?,
+        commit: sha()?,
+        verdict: Verdict::Owed,
+        claimed_level: Level::T0,
+        evidence: Evidence::Claim {
+            note: "Not written yet".into(),
+        },
+        covers: Vec::new(),
+        author: ada()?,
+    })?;
+    Ok(())
+}
+
 fn first_criterion(intent: &Intent) -> Result<CriterionId, Box<dyn StdError>> {
     match intent.criteria().first() {
         Some(criterion) => Ok(criterion.id()),

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::*;
-use crate::{Approval, Error};
+use crate::{Approval, Error, Moment};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -478,3 +478,172 @@ fn several_connections_can_open_a_fresh_database_and_write_at_once() -> TestResu
 }
 
 mod work;
+
+// --- Moving a whole project ------------------------------------------------
+
+/// What a store reads back, for comparing two stores.
+#[derive(Debug, PartialEq)]
+struct Read {
+    signals: Vec<Signal>,
+    decisions: Vec<Decision>,
+    plans: Vec<Plan>,
+    runs: Vec<Run>,
+    proofs: Vec<Proof>,
+}
+
+fn read(store: &SqliteStore) -> Result<Read, StoreError> {
+    let mut plans = Vec::new();
+    let mut proofs = Vec::new();
+    for intent in store.intents()? {
+        plans.extend(store.plans_for(intent.id())?);
+        for criterion in intent.criteria() {
+            proofs.extend(store.proofs_for(criterion.id())?);
+        }
+    }
+    Ok(Read {
+        signals: store.signals()?,
+        decisions: store.decisions()?,
+        plans,
+        runs: store.runs()?,
+        proofs,
+    })
+}
+
+fn filled() -> Result<SqliteStore, Box<dyn std::error::Error>> {
+    let mut store = SqliteStore::open_in_memory()?;
+    crate::store::suite::fill(&mut store)?;
+    Ok(store)
+}
+
+#[test]
+fn a_project_restored_from_its_archive_reads_the_same() -> TestResult {
+    let from = filled()?;
+    let archive = from.archive()?;
+    let mut to = SqliteStore::open_in_memory()?;
+    to.restore(&archive)?;
+
+    assert_eq!(read(&to)?, read(&from)?);
+    assert_eq!(to.archive()?, archive);
+    // Numbers are kept, so what is written next carries on from them.
+    let next = to.file_signal("after the move", &ada()?)?;
+    assert_eq!(next.id().get(), 3);
+    Ok(())
+}
+
+#[test]
+fn an_archive_leaves_approvals_out() -> TestResult {
+    let from = filled()?;
+    let approved = from.intent(IntentId::new(1))?;
+    assert!(approved.is_approved());
+
+    let mut to = SqliteStore::open_in_memory()?;
+    to.restore(&from.archive()?)?;
+    let arrived = to.intent(IntentId::new(1))?;
+    assert_eq!(arrived.approval(), &Approval::Pending);
+    assert_eq!(arrived.criteria(), approved.criteria());
+    assert_eq!(arrived.title(), approved.title());
+    assert_eq!(count(&to, "intent_approvals")?, 0);
+    // A person approves it again, as for any intent.
+    assert!(to.approve_intent(arrived.id(), &ada()?)?.is_approved());
+    Ok(())
+}
+
+#[test]
+fn a_restored_fact_keeps_its_date() -> TestResult {
+    let mut archive = filled()?.archive()?;
+    let long_ago = Moment::from_unix_seconds(1_700_000_000);
+    for proof in &mut archive.proofs {
+        proof.recorded_at = long_ago;
+    }
+    for intent in &mut archive.intents {
+        intent.recorded_at = long_ago;
+    }
+    let mut to = SqliteStore::open_in_memory()?;
+    to.restore(&archive)?;
+
+    assert_eq!(to.proof(ProofId::new(1))?.recorded_at(), long_ago);
+    assert_eq!(to.archive()?, archive);
+    Ok(())
+}
+
+#[test]
+fn an_archive_only_goes_into_an_empty_project() -> TestResult {
+    let archive = filled()?.archive()?;
+    let mut busy = SqliteStore::open_in_memory()?;
+    busy.file_signal("already here", &ada()?)?;
+
+    assert!(matches!(
+        busy.restore(&archive),
+        Err(StoreError::Backend(_))
+    ));
+    assert_eq!(busy.signals()?.len(), 1);
+    assert!(busy.intents()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn an_archive_that_breaks_a_rule_is_refused_whole() -> TestResult {
+    let good = filled()?.archive()?;
+    let mut cases: Vec<(&str, crate::Archive)> = Vec::new();
+
+    // The author of a proof raising it.
+    let mut self_raised = good.clone();
+    if let Some(proof) = self_raised.proofs.first_mut() {
+        let author = proof.author.clone();
+        for evidence in &mut proof.evidence {
+            evidence.added_by = author.clone();
+        }
+    }
+    cases.push(("a proof raised by its author", self_raised));
+
+    let mut unknown_kind = good.clone();
+    if let Some(intent) = unknown_kind.intents.first_mut() {
+        intent.kind = "wish".into();
+    }
+    cases.push(("an unknown kind of intent", unknown_kind));
+
+    let mut bad_commit = good.clone();
+    if let Some(proof) = bad_commit.proofs.first_mut() {
+        proof.commit = "abc".into();
+    }
+    cases.push(("a commit that is not a full SHA", bad_commit));
+
+    let mut no_criterion = good.clone();
+    if let Some(proof) = no_criterion.proofs.first_mut() {
+        proof.criterion = 99;
+    }
+    cases.push(("a proof of a criterion that is not there", no_criterion));
+
+    let mut cycle = good.clone();
+    if let Some(steps) = cycle.plans.last_mut().map(|plan| &mut plan.steps) {
+        let last = steps.last().map(|step| step.id);
+        if let (Some(first), Some(last)) = (steps.first_mut(), last) {
+            first.depends_on.push(last);
+        }
+    }
+    cases.push(("steps that wait for each other", cycle));
+
+    let mut same_number = good.clone();
+    if let Some(signal) = same_number.signals.last_mut() {
+        signal.id = 1;
+    }
+    cases.push(("two signals with one number", same_number));
+
+    let mut nameless = good.clone();
+    if let Some(signal) = nameless.signals.first_mut() {
+        signal.source.name = " ".into();
+    }
+    cases.push(("an author without a name", nameless));
+
+    for (what, archive) in cases {
+        assert_ne!(archive, good, "{what}: the case changed nothing");
+        let mut to = SqliteStore::open_in_memory()?;
+        assert!(
+            matches!(to.restore(&archive), Err(StoreError::Corrupt(_))),
+            "{what} was not refused as the archive's fault"
+        );
+        assert!(to.archive()?.is_empty(), "{what} left something behind");
+        assert_eq!(count(&to, "actors")?, 0, "{what} left an author behind");
+    }
+    Ok(())
+}

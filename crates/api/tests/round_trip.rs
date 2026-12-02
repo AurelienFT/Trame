@@ -670,3 +670,112 @@ fn a_snapshot_whose_states_do_not_follow_from_its_proofs_is_refused() -> TestRes
     }
     Ok(())
 }
+
+/// A whole project crosses the network and comes back the same, and what
+/// it leaves out when empty is read back as empty.
+#[test]
+fn an_archive_survives_the_wire() -> TestResult {
+    use trame_core::archive as core;
+    use trame_core::{Archive, Moment};
+
+    let who = |name: &str| core::Who {
+        kind: "person".into(),
+        name: name.into(),
+    };
+    let at = Moment::from_unix_seconds(1_700_000_000);
+    let archive = Archive {
+        signals: vec![core::SignalRow {
+            id: 1,
+            summary: "Checkout fails".into(),
+            source: who("ada"),
+            recorded_at: at,
+        }],
+        intents: vec![core::IntentRow {
+            id: 1,
+            kind: "fix".into(),
+            title: "Fix checkout".into(),
+            reason: "It fails".into(),
+            proposed_by: who("ada"),
+            recorded_at: at,
+            criteria: vec![core::CriterionRow {
+                id: 1,
+                statement: "It works".into(),
+                proposed_by: who("grace"),
+                recorded_at: at,
+            }],
+        }],
+        decisions: vec![core::DecisionRow {
+            id: 1,
+            title: "Storage".into(),
+            choice: "SQLite".into(),
+            reason: "Simple".into(),
+            author: who("ada"),
+            recorded_at: at,
+        }],
+        plans: vec![core::PlanRow {
+            id: 1,
+            intent: 1,
+            author: who("ada"),
+            recorded_at: at,
+            steps: vec![
+                core::StepRow {
+                    id: 1,
+                    position: 0,
+                    title: "a".into(),
+                    depends_on: Vec::new(),
+                },
+                core::StepRow {
+                    id: 2,
+                    position: 1,
+                    title: "b".into(),
+                    depends_on: vec![1],
+                },
+            ],
+        }],
+        runs: vec![core::RunRow {
+            id: 1,
+            author: who("ada"),
+            branch: Some("fix/checkout".into()),
+            session: None,
+            recorded_at: at,
+            assignments: vec![core::AssignmentRow {
+                intent: 1,
+                step: Some(2),
+                recorded_at: at,
+            }],
+            events: vec![core::RunEventRow {
+                kind: "ended".into(),
+                reason: Some("done".into()),
+                recorded_at: at,
+            }],
+        }],
+        proofs: vec![core::ProofRow {
+            id: 1,
+            criterion: 1,
+            commit: "ab".repeat(20),
+            verdict: "established".into(),
+            claimed_level: "T1".into(),
+            author: who("ada"),
+            recorded_at: at,
+            evidence: vec![core::EvidenceRow {
+                kind: "code_citation".into(),
+                detail: "The guard is here".into(),
+                location: Some("src/checkout.rs:10".into()),
+                added_by: who("ada"),
+                recorded_at: at,
+            }],
+            paths: vec!["src/checkout.rs".into()],
+        }],
+    };
+
+    let wire = trame_api::archive::Archive::from(archive.clone());
+    let json = serde_json::to_string(&wire)?;
+    let back: trame_api::archive::Archive = serde_json::from_str(&json)?;
+    assert_eq!(Archive::from(back), archive);
+    // Dates travel as seconds since 1970.
+    assert!(json.contains(r#""recorded_at":1700000000"#));
+
+    let empty: trame_api::archive::Archive = serde_json::from_str("{}")?;
+    assert!(Archive::from(empty).is_empty());
+    Ok(())
+}

@@ -27,7 +27,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 const URL_VARIABLE: &str = "TRAME_TEST_POSTGRES_URL";
 
 /// How many schema scripts this build applies to an empty database.
-const SCHEMA_VERSIONS: i64 = 3;
+const SCHEMA_VERSIONS: i64 = 4;
 
 /// A database of its own, dropped at the end of the test.
 struct TestDb {
@@ -314,7 +314,12 @@ fn facts_cannot_be_updated_deleted_or_truncated() -> TestResult {
         ("proofs", "verdict"),
         ("proof_evidence", "detail"),
         ("proof_paths", "path"),
+        ("project_imports", "imported_by"),
     ];
+    // Nothing in this test moved a project here: say one was, by hand.
+    raw.batch_execute(
+        "INSERT INTO project_imports (project, imported_by) SELECT id, 'ada' FROM projects",
+    )?;
     // Every table that holds project data is in the list. Accounts,
     // credentials and organisations are not facts: a session ends, a
     // member is removed.

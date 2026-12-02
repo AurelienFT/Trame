@@ -1,10 +1,12 @@
 //! Organisations, members and the projects of an organisation in Postgres.
 
 use postgres::Row;
-use trame_core::StoreError;
+use trame_core::{Moment, StoreError};
 
 use super::{Database, backend, from_db, get, to_db};
-use crate::organisations::{Member, Organisation, Organisations, ProjectInfo, Removal, Role};
+use crate::organisations::{
+    Import, Member, Organisation, Organisations, ProjectInfo, Removal, Role,
+};
 
 fn role_code(role: Role) -> &'static str {
     match role {
@@ -21,11 +23,27 @@ fn role_at(row: &Row, index: usize) -> Result<Role, StoreError> {
     }
 }
 
-fn project_at(row: &Row) -> Result<ProjectInfo, StoreError> {
+/// What [`project_at`] reads, and from where: a project and, if it was
+/// moved here from a local database, by whom and when.
+pub(super) const PROJECT_COLUMNS: &str = "p.id, p.name, p.organisation, i.imported_by,
+     floor(extract(epoch FROM i.imported_at))::bigint
+     FROM projects p LEFT JOIN project_imports i ON i.project = p.id";
+
+pub(super) fn project_at(row: &Row) -> Result<ProjectInfo, StoreError> {
+    let by: Option<String> = get(row, 3)?;
+    let at: Option<i64> = get(row, 4)?;
+    let imported = match (by, at) {
+        (Some(by), Some(at)) => Some(Import {
+            by,
+            at: Moment::from_unix_seconds(from_db(at)?),
+        }),
+        _ => None,
+    };
     Ok(ProjectInfo {
         id: from_db(get(row, 0)?)?,
         name: get(row, 1)?,
         organisation: from_db(get(row, 2)?)?,
+        imported,
     })
 }
 
@@ -183,7 +201,7 @@ impl Database {
         let row = client
             .query_one(
                 "INSERT INTO projects (organisation, name) VALUES ($1, $2)
-                 RETURNING id, name, organisation",
+                 RETURNING id, name, organisation, NULL::text, NULL::bigint",
                 &[&organisation, &name],
             )
             .map_err(backend)?;
@@ -194,8 +212,7 @@ impl Database {
     pub fn projects_in(&self, organisation: u64) -> Result<Vec<ProjectInfo>, StoreError> {
         self.connect()?
             .query(
-                "SELECT id, name, organisation FROM projects
-                 WHERE organisation = $1 ORDER BY id",
+                &format!("SELECT {PROJECT_COLUMNS} WHERE p.organisation = $1 ORDER BY p.id"),
                 &[&to_db(organisation)?],
             )
             .map_err(backend)?
@@ -208,8 +225,7 @@ impl Database {
     pub fn find_project(&self, project: u64) -> Result<Option<ProjectInfo>, StoreError> {
         self.connect()?
             .query_opt(
-                "SELECT id, name, organisation FROM projects
-                 WHERE id = $1 AND organisation IS NOT NULL",
+                &format!("SELECT {PROJECT_COLUMNS} WHERE p.id = $1 AND p.organisation IS NOT NULL"),
                 &[&to_db(project)?],
             )
             .map_err(backend)?

@@ -11,11 +11,13 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use trame_core::{SqliteStore, Store, StoreError};
+use trame_core::{Archive, Moment, SqliteStore, Store, StoreError};
 
 use crate::accounts::{Accounts, Caller, Digest, Mailer, Person, first_name_for};
 use crate::http::{App, Projects};
-use crate::organisations::{Member, Organisation, Organisations, ProjectInfo, Removal, Role};
+use crate::organisations::{
+    Import, Member, Organisation, Organisations, ProjectInfo, Removal, Role,
+};
 
 /// Projects kept as SQLite files in a temporary directory.
 pub struct SqliteProjects {
@@ -61,6 +63,7 @@ impl Projects for SqliteProjects {
             id: known.len() as u64 + 1,
             name: name.to_owned(),
             organisation,
+            imported: None,
         };
         SqliteStore::open(self.path(project.id))?;
         known.push(project.clone());
@@ -88,6 +91,45 @@ impl Projects for SqliteProjects {
             });
         }
         Ok(Box::new(SqliteStore::open(self.path(project))?))
+    }
+
+    fn import(
+        &self,
+        organisation: u64,
+        name: &str,
+        archive: &Archive,
+        by: &str,
+    ) -> Result<ProjectInfo, StoreError> {
+        let mut known = self.known()?;
+        // A file of its own, so that a refused archive leaves no project:
+        // the number is only taken once the archive is in.
+        let draft = self.dir.join("import.db");
+        let _ = std::fs::remove_file(&draft);
+        let restored = SqliteStore::open(&draft).and_then(|mut store| store.restore(archive));
+        if let Err(refused) = restored {
+            for suffix in ["", "-wal", "-shm"] {
+                let _ = std::fs::remove_file(self.dir.join(format!("import.db{suffix}")));
+            }
+            return Err(refused);
+        }
+        let project = ProjectInfo {
+            id: known.len() as u64 + 1,
+            name: name.to_owned(),
+            organisation,
+            imported: Some(Import {
+                by: by.to_owned(),
+                at: Moment::now(),
+            }),
+        };
+        for suffix in ["", "-wal", "-shm"] {
+            let from = self.dir.join(format!("import.db{suffix}"));
+            if from.exists() {
+                let to = format!("{}{suffix}", self.path(project.id).display());
+                std::fs::rename(from, to).map_err(|e| StoreError::Backend(Box::new(e)))?;
+            }
+        }
+        known.push(project.clone());
+        Ok(project)
     }
 
     fn reachable(&self) -> Result<(), StoreError> {
