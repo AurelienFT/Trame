@@ -177,7 +177,7 @@ impl Builder {
             serves,
             from_signal: None,
             now: None,
-            activity: Vec::new(),
+            activity: Some(Vec::new()),
         });
         Ok(())
     }
@@ -186,13 +186,15 @@ impl Builder {
     fn narrate(&mut self, now: &str, activity: &[(&str, &str)]) {
         if let Some(run) = self.runs.last_mut() {
             run.now = Some(now.to_owned());
-            run.activity = activity
-                .iter()
-                .map(|(at, text)| Activity {
-                    at: (*at).to_owned(),
-                    text: (*text).to_owned(),
-                })
-                .collect();
+            run.activity = Some(
+                activity
+                    .iter()
+                    .map(|(at, text)| Activity {
+                        at: (*at).to_owned(),
+                        text: (*text).to_owned(),
+                    })
+                    .collect(),
+            );
         }
     }
 
@@ -206,7 +208,7 @@ impl Builder {
         let id = SignalId::new(self.id());
         self.signals.push(SignalEntry {
             signal: Signal::file(id, summary, source.clone())?,
-            channel,
+            channel: Some(channel),
             detail: detail.map(str::to_owned),
         });
         Ok(id)
@@ -321,9 +323,9 @@ pub fn build() -> Result<Snapshot, Error> {
         proofs: b.proofs,
         runs: b.runs,
         decisions,
-        assumptions: b.assumptions,
+        assumptions: Some(b.assumptions),
         signals: b.signals,
-        proposals: b.proposals,
+        proposals: Some(b.proposals),
     })
 }
 
@@ -497,7 +499,7 @@ fn guest_checkout(b: &mut Builder, cast: &Cast) -> Result<IntentEntry, Error> {
     }
     Ok(IntentEntry {
         intent,
-        origin: Origin::Signals(3),
+        origin: Some(Origin::Signals(3)),
         plan: Some(plan),
         zone: Some(zone("checkout/")?),
         delivery: None,
@@ -580,7 +582,7 @@ fn coupon_fix(b: &mut Builder, cast: &Cast) -> Result<IntentEntry, Error> {
     }
     Ok(IntentEntry {
         intent,
-        origin: Origin::ProductionError,
+        origin: Some(Origin::ProductionError),
         plan: Some(plan),
         zone: Some(zone("cart/")?),
         delivery: None,
@@ -665,7 +667,7 @@ fn rate_limit(b: &mut Builder, cast: &Cast) -> Result<IntentEntry, Error> {
     }
     Ok(IntentEntry {
         intent,
-        origin: Origin::Written,
+        origin: Some(Origin::Written),
         plan: Some(plan),
         zone: None,
         delivery: None,
@@ -695,7 +697,7 @@ fn autocomplete(b: &mut Builder, cast: &Cast) -> Result<IntentEntry, Error> {
     )?;
     Ok(IntentEntry {
         intent,
-        origin: Origin::DuringRun,
+        origin: Some(Origin::DuringRun),
         plan: Some(plan),
         zone: Some(zone("checkout/")?),
         delivery: None,
@@ -734,7 +736,7 @@ fn order_emails(b: &mut Builder, cast: &Cast) -> Result<IntentEntry, Error> {
     }
     Ok(IntentEntry {
         intent,
-        origin: Origin::Written,
+        origin: Some(Origin::Written),
         plan: Some(plan),
         zone: None,
         delivery: Some(Delivery { minutes_ago: 120 }),
@@ -759,7 +761,7 @@ fn signals_and_proposals(b: &mut Builder, cast: &Cast) -> Result<(), Error> {
         serves: None,
         from_signal: Some(type_error),
         now: Some("Replaying the failing request against a local build".to_owned()),
-        activity: Vec::new(),
+        activity: Some(Vec::new()),
     });
 
     let plus_sign = vec![
@@ -956,10 +958,10 @@ mod tests {
     #[test]
     fn every_proposal_points_at_known_signals() -> Result<(), Error> {
         let snapshot = build()?;
-        let grouped: usize = snapshot.proposals.iter().map(|p| p.signals.len()).sum();
-        assert_eq!(snapshot.proposals.len(), 7);
+        let grouped: usize = snapshot.triage().iter().map(|p| p.signals.len()).sum();
+        assert_eq!(snapshot.triage().len(), 7);
         assert_eq!(grouped, 19);
-        for proposal in &snapshot.proposals {
+        for proposal in snapshot.triage() {
             for id in &proposal.signals {
                 assert!(snapshot.signal(*id).is_some(), "{}", proposal.title);
             }

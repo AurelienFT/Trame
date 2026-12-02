@@ -27,6 +27,7 @@ mod proof;
 pub mod request;
 mod run;
 mod signal;
+pub mod snapshot;
 
 use std::fmt;
 

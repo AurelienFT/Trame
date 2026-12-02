@@ -91,11 +91,11 @@ pub fn today(snapshot: &Snapshot) -> Today {
         })
         .collect();
 
-    let triage = (!snapshot.proposals.is_empty()).then(|| {
+    let triage = (!snapshot.triage().is_empty()).then(|| {
         (
             format!(
                 "{} in triage",
-                count(snapshot.proposals.len(), "proposal", "proposals")
+                count(snapshot.triage().len(), "proposal", "proposals")
             ),
             format!(
                 "Grouped from {}",
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn a_quiet_day_says_so() -> Result<(), Error> {
         let mut snapshot = sample::build()?;
-        snapshot.proposals.clear();
+        snapshot.proposals = Some(Vec::new());
         snapshot.runs.clear();
         snapshot.proofs.clear();
         let view = today(&snapshot);
@@ -197,7 +197,7 @@ mod tests {
         assert_eq!(view.triage, None);
 
         let mut one = sample::build()?;
-        one.proposals.clear();
+        one.proposals = Some(Vec::new());
         one.proofs.clear();
         assert_eq!(today(&one).things, "1 thing needs you");
         Ok(())

@@ -397,7 +397,8 @@ pub fn run_detail(snapshot: &Snapshot, id: RunId) -> Option<RunDetail> {
         now_label,
         now,
         tone,
-        activity: run.activity.clone(),
+        // Screens do not yet tell "nothing recorded" from "did nothing".
+        activity: run.activity.clone().unwrap_or_default(),
         criterion: criterion.map(|criterion| format!("{}.", criterion.statement())),
         proof_so_far,
         live: run.is_live(),

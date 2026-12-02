@@ -166,6 +166,27 @@ every client shows the same state. The app refreshes it by polling
 13 and 14 are integrations, which the second slice left out. This record
 brings them in, after the app works on a real project.
 
+## Pull requests 9a and 9b, as built
+
+- **A proof's date** is to the second, set by the store's own clock. It
+  crosses the API as seconds since 1970 (`recorded_at`).
+- **An age** reads `just now`, `5 min ago`, `3 h ago`, `12 days ago`. A
+  date later than the reader's clock reads `just now`.
+- **Absent is a type, not an empty value.** In `Snapshot`, the origin of an
+  intent, the family of an integration's signal, a run's activity, the
+  assumptions and the triage proposals are `None` when nothing records
+  them. On the wire they are not sent at all.
+- **A run's minutes are absent too**, unlike the table above says: the
+  `Store` trait does not give the dates of a run. To add when a screen
+  needs it.
+- **The wire snapshot states each criterion's state**, with the proof that
+  decides, its commit and its date. A client that shares the domain's code
+  derives the states again and refuses an answer whose states differ.
+- **The server builds the snapshot through the `Store` trait**, one read at
+  a time. Each state is derived from the proofs of the same answer, so an
+  answer agrees with itself; it costs one query per criterion and per
+  proof. To batch when a project is large enough for it to show.
+
 ## Alternatives considered
 
 ### A. The binary reports what changed; a criterion is judged where it was last observed

@@ -581,3 +581,92 @@ fn a_proof_proposal_with_a_bad_commit_is_refused() -> TestResult {
     );
     Ok(())
 }
+
+// --- The snapshot ------------------------------------------------------------
+
+/// A snapshot as a store gives it: one approved intent with two criteria,
+/// the first one tested.
+fn recorded_snapshot() -> Result<trame_core::snapshot::Snapshot, Box<dyn std::error::Error>> {
+    use trame_core::snapshot::{IntentEntry, Snapshot};
+    let proof = trame_core::Proof::accept(
+        ProofId::new(9),
+        proposal(test_evidence(), Level::T2)?,
+        IntentKind::Fix,
+        RECORDED,
+    )?;
+    let run = trame_core::Run::start(RunId::new(4), claude()?).in_session("s1")?;
+    Ok(Snapshot::recorded(
+        "storefront",
+        vec![IntentEntry::recorded(approved_intent()?, None)],
+        vec![proof],
+        vec![run],
+        vec![trame_core::Decision::record(
+            DecisionId::new(1),
+            "Storage",
+            "Postgres",
+            "Shared",
+            claude()?,
+        )?],
+        vec![trame_core::Signal::file(SignalId::new(2), "Slow", ada()?)?],
+    ))
+}
+
+#[test]
+fn a_recorded_snapshot_round_trips_with_what_is_absent_still_absent() -> TestResult {
+    let snapshot = recorded_snapshot()?;
+    let back = round_trip::<trame_api::snapshot::Snapshot, _>(&snapshot)?;
+    assert_eq!(back, snapshot);
+    assert_eq!(back.proposals, None);
+    assert_eq!(back.intents[0].origin, None);
+    assert_eq!(back.runs[0].activity, None);
+    Ok(())
+}
+
+#[test]
+fn a_snapshot_states_each_criterion_with_the_commit_and_date_of_its_proof() -> TestResult {
+    let wire = trame_api::snapshot::Snapshot::from(&recorded_snapshot()?);
+    assert_eq!(
+        serde_json::to_value(&wire.criteria)?,
+        serde_json::json!([
+            {
+                "criterion": 7,
+                "verdict": "established",
+                "level": "T2",
+                "decided_by": { "proof": 9, "commit": SHA, "recorded_at": 1_800_000_000_u64 }
+            },
+            { "criterion": 8, "verdict": "owed", "level": null, "decided_by": null }
+        ])
+    );
+    Ok(())
+}
+
+#[test]
+fn a_snapshot_whose_states_do_not_follow_from_its_proofs_is_refused() -> TestResult {
+    let honest = trame_api::snapshot::Snapshot::from(&recorded_snapshot()?);
+
+    // A criterion without proof stated as done.
+    let mut overstated = honest.clone();
+    overstated.criteria[1].verdict = trame_api::Verdict::Established;
+    // A proof stated as played at another commit, or at another date.
+    let mut moved = honest.clone();
+    if let Some(decided) = moved.criteria[0].decided_by.as_mut() {
+        decided.commit = "f".repeat(40);
+    }
+    let mut younger = honest.clone();
+    if let Some(decided) = younger.criteria[0].decided_by.as_mut() {
+        decided.recorded_at += 86_400;
+    }
+    // A state left out.
+    let mut silent = honest;
+    silent.criteria.pop();
+
+    for wrong in [overstated, moved, younger, silent] {
+        assert_eq!(
+            trame_core::snapshot::Snapshot::try_from(wrong),
+            Err(InvalidData::Inconsistent(
+                "the states of the criteria do not follow from the proofs"
+            ))
+        );
+    }
+    Ok(())
+}

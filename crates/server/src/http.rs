@@ -182,6 +182,7 @@ fn bearer(headers: &HeaderMap) -> Option<String> {
 /// The API.
 pub fn router(app: App) -> Router {
     let project = Router::new()
+        .route("/snapshot", get(snapshot))
         .route("/signals", get(signals).post(file_signal))
         .route("/decisions", get(decisions).post(record_decision))
         .route("/intents", get(intents).post(propose_intent))
@@ -651,6 +652,32 @@ fn named<'a>(given: &'a str, what: &str) -> Result<&'a str, Failure> {
 
 fn not_an_address() -> Failure {
     Failure::Unreadable("this is not an email address".to_owned())
+}
+
+// --- The whole project -------------------------------------------------------
+
+/// Everything a screen shows about a project, in one answer, with the state
+/// of each criterion derived here: every client shows the same state.
+///
+/// It reads what the project's store records and nothing else. The server
+/// does not look at a repository to answer.
+async fn snapshot(State(app): State<App>, headers: HeaderMap, project: InPath<u64>) -> Response {
+    let project = path!(project);
+    let credential = bearer(&headers);
+    blocking(move || {
+        let caller = app.caller(credential)?;
+        app.reach(&caller, project)?;
+        let Some(found) = app.projects.find(project)? else {
+            return Err(Failure::Store(StoreError::NotFound {
+                what: "project",
+                id: project,
+            }));
+        };
+        let store = app.projects.open(project)?;
+        let snapshot = trame_core::snapshot::Snapshot::from_store(&found.name, store.as_ref())?;
+        Ok(trame_api::snapshot::Snapshot::from(&snapshot))
+    })
+    .await
 }
 
 // --- Signals and decisions ---------------------------------------------------
