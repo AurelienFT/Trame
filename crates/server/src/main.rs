@@ -5,10 +5,13 @@
 //! - `TRAME_DATABASE_URL`: the Postgres database, for example
 //!   `postgres://trame:trame@127.0.0.1:4003/postgres`. Required.
 //! - `TRAME_PORT`: the port to listen on. Defaults to 4002.
-//! - `TRAME_SIGN_IN_CODES`: how a sign-in code reaches a person. The only
-//!   value is `log`, which writes the code to this process's log instead of
-//!   sending an email. Required, so that nobody runs that by accident:
-//!   whoever reads the log can sign in as anyone.
+//! - `TRAME_SIGN_IN_CODES`: how a sign-in code reaches a person. Required.
+//!   - `email`: sent by email over SMTP. Needs `TRAME_SMTP_URL`
+//!     (`smtps://user:password@smtp.example.org`, or
+//!     `smtp://…?tls=required`) and `TRAME_EMAIL_FROM`
+//!     (`Trame <sign-in@example.org>`).
+//!   - `log`: written to this process's log instead. For development only:
+//!     whoever reads the log can sign in as anyone.
 //! - `TRAME_HOST`: the address to listen on. Defaults to `127.0.0.1`, this
 //!   machine only. The server has no TLS: listen on another address only
 //!   inside a container or behind a proxy that is itself reachable from
@@ -22,6 +25,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use trame_server::accounts::{LogMailer, Mailer};
+use trame_server::email::SmtpMailer;
 use trame_server::http::{App, Cookies};
 use trame_server::postgres::Database;
 
@@ -62,11 +66,28 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let mailer: Arc<dyn Mailer> = match std::env::var("TRAME_SIGN_IN_CODES").as_deref() {
-        Ok("log") => Arc::new(LogMailer),
+        Ok("log") => {
+            eprintln!(
+                "trame-server: sign-in codes are written to this log. For development only: \
+                 whoever reads it can sign in as anyone"
+            );
+            Arc::new(LogMailer)
+        }
+        Ok("email") => {
+            let url = std::env::var("TRAME_SMTP_URL").map_err(|_| {
+                "set TRAME_SMTP_URL to the SMTP server that sends the sign-in codes, for \
+                 example smtps://user:password@smtp.example.org"
+            })?;
+            let from = std::env::var("TRAME_EMAIL_FROM").map_err(|_| {
+                "set TRAME_EMAIL_FROM to the address the sign-in codes come from, for example \
+                 Trame <sign-in@example.org>"
+            })?;
+            Arc::new(SmtpMailer::new(&url, &from)?)
+        }
         _ => {
             return Err(
-                "this server cannot send email yet. Set TRAME_SIGN_IN_CODES=log to write \
-                 sign-in codes to its log instead; for development only"
+                "set TRAME_SIGN_IN_CODES to `email` to send sign-in codes by email, or to \
+                 `log` to write them to this server's log, for development only"
                     .into(),
             );
         }

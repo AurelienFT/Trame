@@ -394,6 +394,7 @@ impl IntoResponse for Failure {
             Problem::NotSignedIn => StatusCode::UNAUTHORIZED,
             Problem::NeedsSession { .. } | Problem::NotAllowed => StatusCode::FORBIDDEN,
             Problem::NotFound { .. } => StatusCode::NOT_FOUND,
+            Problem::TooManySignInCodes => StatusCode::TOO_MANY_REQUESTS,
             Problem::BadRequest => StatusCode::BAD_REQUEST,
             Problem::Internal => StatusCode::INTERNAL_SERVER_ERROR,
             _ => StatusCode::UNPROCESSABLE_ENTITY,
@@ -497,7 +498,14 @@ async fn start_sign_in(State(app): State<App>, body: Body<account::StartSignIn>)
             ));
         };
         let code = new_secret(Purpose::SignInCode)?;
-        app.accounts.keep_sign_in_code(&email, &Digest::of(&code))?;
+        if !app.accounts.keep_sign_in_code(&email, &Digest::of(&code))? {
+            return Err(Refusal::new(
+                Problem::TooManySignInCodes,
+                "too many sign-in codes were asked for this address. Use one of them, or wait \
+                 a few minutes and ask again",
+            )
+            .into());
+        }
         app.mailer.send_sign_in_code(&email, &code)?;
         Ok(Nothing {})
     })
