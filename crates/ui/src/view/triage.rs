@@ -55,19 +55,19 @@ fn signals<'a>(snapshot: &'a Snapshot, proposal: &Proposal) -> Vec<&'a SignalEnt
 
 /// The channel a proposal is filed under: the one of its first signal.
 fn channel(snapshot: &Snapshot, proposal: &Proposal) -> Option<Channel> {
-    signals(snapshot, proposal).first().map(|s| s.channel)
+    signals(snapshot, proposal).first().and_then(|s| s.channel)
 }
 
 /// How many raw signals the proposals were grouped from.
 pub fn grouped_signals(snapshot: &Snapshot) -> usize {
-    snapshot.proposals.iter().map(|p| p.signals.len()).sum()
+    snapshot.triage().iter().map(|p| p.signals.len()).sum()
 }
 
 /// The line under the title.
 pub fn summary(snapshot: &Snapshot) -> String {
     format!(
         "{}, grouped from {}. Nothing becomes work until you accept it.",
-        count(snapshot.proposals.len(), "proposal", "proposals"),
+        count(snapshot.triage().len(), "proposal", "proposals"),
         count(grouped_signals(snapshot), "raw signal", "raw signals")
     )
 }
@@ -76,7 +76,7 @@ pub fn summary(snapshot: &Snapshot) -> String {
 pub fn filters(snapshot: &Snapshot) -> Vec<FilterChip> {
     let mut chips = vec![FilterChip {
         filter: Filter::All,
-        label: format!("All {}", snapshot.proposals.len()),
+        label: format!("All {}", snapshot.triage().len()),
     }];
     for (wanted, word) in [
         (Channel::Agents, "Agents"),
@@ -85,7 +85,7 @@ pub fn filters(snapshot: &Snapshot) -> Vec<FilterChip> {
         (Channel::Audit, "Audit"),
     ] {
         let n = snapshot
-            .proposals
+            .triage()
             .iter()
             .filter(|proposal| channel(snapshot, proposal) == Some(wanted))
             .count();
@@ -116,7 +116,7 @@ fn times(n: u32) -> String {
 /// The proposals a filter keeps, in order.
 pub fn rows(snapshot: &Snapshot, filter: Filter) -> Vec<Row> {
     snapshot
-        .proposals
+        .triage()
         .iter()
         .enumerate()
         .filter(|(_, proposal)| match filter {
@@ -191,7 +191,7 @@ fn test_rule(zone: &Zone) -> &'static str {
 
 /// Builds the detail of the proposal at this position.
 pub fn detail(snapshot: &Snapshot, index: usize) -> Option<Detail> {
-    let proposal = snapshot.proposals.get(index)?;
+    let proposal = snapshot.triage().get(index)?;
     let kind = proposal_kind(proposal.kind);
     let entries = signals(snapshot, proposal);
     let mut seen: Vec<&str> = Vec::new();

@@ -8,18 +8,19 @@
 //! triage. It also holds the derivations every client must agree on, such as
 //! what a criterion shows once its zone's policy is applied.
 //!
-//! Clients get a snapshot through a [`ProjectClient`]. Nothing here is
-//! stored yet: the local store does not record these surrounding facts, and
-//! the server that will compute a snapshot does not exist. The types are
-//! here so that the app, the CLI and the server share one definition.
+//! Clients get a snapshot through a [`ProjectClient`]. A store records only
+//! part of this: [`Snapshot::from_store`] builds a snapshot from what one
+//! holds, and every surrounding fact nothing records is absent from it
+//! (decision 0007). Absent is not the same as none: a screen must not show
+//! "no proposals" when proposals are simply not recorded.
 //!
 //! Durations are relative to the moment the snapshot was taken.
 
 use std::fmt;
 
 use crate::{
-    Actor, CriterionId, CriterionStatus, Decision, Intent, IntentId, Level, Plan, Proof, RepoPath,
-    Run, Signal, SignalId, StepId, Verdict, criterion_status,
+    Actor, ActorKind, CriterionId, CriterionStatus, Decision, Intent, IntentId, Level, Plan, Proof,
+    RepoPath, Run, Signal, SignalId, StepId, Store, StoreError, Verdict, criterion_status,
 };
 
 /// Why a snapshot could not be loaded.
@@ -64,15 +65,78 @@ pub struct Snapshot {
     pub runs: Vec<RunEntry>,
     /// Recorded decisions, oldest first.
     pub decisions: Vec<DecisionEntry>,
-    /// What proofs rely on without proving it.
-    pub assumptions: Vec<Assumption>,
+    /// What proofs rely on without proving it. `None` when nothing records
+    /// assumptions, which is not the same as there being none.
+    pub assumptions: Option<Vec<Assumption>>,
     /// Raw signals.
     pub signals: Vec<SignalEntry>,
-    /// Signals grouped into proposals that wait for a person.
-    pub proposals: Vec<Proposal>,
+    /// Signals grouped into proposals that wait for a person. `None` when
+    /// nothing groups signals, which is not the same as an empty triage.
+    pub proposals: Option<Vec<Proposal>>,
 }
 
 impl Snapshot {
+    /// A snapshot of what a store records, and nothing else: every fact
+    /// nothing records is absent.
+    ///
+    /// `name` is the project's name, which the store does not hold.
+    pub fn from_store(name: &str, store: &dyn Store) -> Result<Self, StoreError> {
+        let mut intents = Vec::new();
+        let mut proofs = Vec::new();
+        for intent in store.intents()? {
+            for criterion in intent.criteria() {
+                proofs.extend(store.proofs_for(criterion.id())?);
+            }
+            // The latest plan is the one in force.
+            let plan = store.plans_for(intent.id())?.pop();
+            intents.push(IntentEntry::recorded(intent, plan));
+        }
+        proofs.sort_by_key(Proof::id);
+        Ok(Self::recorded(
+            name,
+            intents,
+            proofs,
+            store.runs()?,
+            store.decisions()?,
+            store.signals()?,
+        ))
+    }
+
+    /// A snapshot made of recorded facts only. The surrounding facts are
+    /// absent, and what can be derived from the facts given is derived.
+    pub fn recorded(
+        name: &str,
+        intents: Vec<IntentEntry>,
+        proofs: Vec<Proof>,
+        runs: Vec<Run>,
+        decisions: Vec<Decision>,
+        signals: Vec<Signal>,
+    ) -> Self {
+        let agents_connected = runs
+            .iter()
+            .filter(|run| run.ended().is_none() && run.author().kind() == ActorKind::Agent)
+            .count();
+        Self {
+            project: Project {
+                name: name.to_owned(),
+                agents_connected,
+            },
+            intents,
+            proofs,
+            runs: runs.into_iter().map(RunEntry::recorded).collect(),
+            decisions: decisions.into_iter().map(DecisionEntry::recorded).collect(),
+            assumptions: None,
+            signals: signals.into_iter().map(SignalEntry::recorded).collect(),
+            proposals: None,
+        }
+    }
+
+    /// The proposals waiting in triage. Empty when there are none, and also
+    /// when nothing records them: see [`Snapshot::proposals`] to tell.
+    pub fn triage(&self) -> &[Proposal] {
+        self.proposals.as_deref().unwrap_or_default()
+    }
+
     /// The intent with this identifier.
     pub fn intent(&self, id: IntentId) -> Option<&IntentEntry> {
         self.intents.iter().find(|entry| entry.intent.id() == id)
@@ -101,7 +165,9 @@ impl Snapshot {
 pub struct Project {
     /// Its name.
     pub name: String,
-    /// How many agents have a session connected to it.
+    /// How many agents are at work on it. From a store, this counts the
+    /// agents' runs that have not ended; it is not a count of live
+    /// connections, and a session that never said it ended still counts.
     pub agents_connected: usize,
 }
 
@@ -110,14 +176,28 @@ pub struct Project {
 pub struct IntentEntry {
     /// The intent, with its criteria and approval.
     pub intent: Intent,
-    /// Where it came from.
-    pub origin: Origin,
+    /// Where it came from. `None` when nothing records it.
+    pub origin: Option<Origin>,
     /// Its plan, once someone wrote one.
     pub plan: Option<Plan>,
     /// The strictest policy of the zones its changes touch (decision 0002).
     pub zone: Option<Zone>,
     /// Set once the code is live.
     pub delivery: Option<Delivery>,
+}
+
+impl IntentEntry {
+    /// An intent with its plan, as a store records them: where it came
+    /// from, its zone and its delivery are not recorded.
+    pub fn recorded(intent: Intent, plan: Option<Plan>) -> Self {
+        Self {
+            intent,
+            origin: None,
+            plan,
+            zone: None,
+            delivery: None,
+        }
+    }
 }
 
 /// Where an intent came from.
@@ -170,8 +250,9 @@ pub struct RunEntry {
     pub from_signal: Option<SignalId>,
     /// What it is doing right now, in its own words.
     pub now: Option<String>,
-    /// What it did so far, oldest first.
-    pub activity: Vec<Activity>,
+    /// What it did so far, oldest first. `None` when nothing records what
+    /// a run does, which is not the same as a run that did nothing.
+    pub activity: Option<Vec<Activity>>,
 }
 
 /// One thing a run did.
@@ -184,6 +265,26 @@ pub struct Activity {
 }
 
 impl RunEntry {
+    /// A run as a store records it: running until it says it ended. Its
+    /// duration, cost and activity are not recorded.
+    pub fn recorded(run: Run) -> Self {
+        let state = match run.ended() {
+            Some(_) => RunState::Finished,
+            None => RunState::Running,
+        };
+        Self {
+            run,
+            title: None,
+            state,
+            minutes: None,
+            cost_cents: None,
+            serves: None,
+            from_signal: None,
+            now: None,
+            activity: None,
+        }
+    }
+
     /// Whether the run is in progress, paused included.
     pub fn is_live(&self) -> bool {
         matches!(self.state, RunState::Running | RunState::Paused { .. })
@@ -229,6 +330,19 @@ pub struct DecisionEntry {
     pub in_memory: bool,
 }
 
+impl DecisionEntry {
+    /// A decision as a store records it. Every recorded decision is part
+    /// of the memory an agent reads; the intent it was taken in is not
+    /// recorded.
+    pub fn recorded(decision: Decision) -> Self {
+        Self {
+            decision,
+            intent: None,
+            in_memory: true,
+        }
+    }
+}
+
 /// Something a criterion's proof takes for granted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assumption {
@@ -245,10 +359,28 @@ pub struct Assumption {
 pub struct SignalEntry {
     /// The signal.
     pub signal: Signal,
-    /// The family of its source.
-    pub channel: Channel,
+    /// The family of its source. `None` when it cannot be told.
+    pub channel: Option<Channel>,
     /// A short fact that came with it, such as an event count.
     pub detail: Option<String>,
+}
+
+impl SignalEntry {
+    /// A signal as a store records it. An agent's or a person's signal has
+    /// an obvious family; an integration's does not, since nothing says
+    /// whether it watches production or audits the code.
+    pub fn recorded(signal: Signal) -> Self {
+        let channel = match signal.source().kind() {
+            ActorKind::Agent => Some(Channel::Agents),
+            ActorKind::Person => Some(Channel::People),
+            ActorKind::Integration => None,
+        };
+        Self {
+            signal,
+            channel,
+            detail: None,
+        }
+    }
 }
 
 /// The family a signal's source belongs to.
@@ -479,7 +611,7 @@ mod tests {
                 serves: None,
                 from_signal: None,
                 now: None,
-                activity: Vec::new(),
+                activity: Some(Vec::new()),
             })
         };
         Ok(Snapshot {
@@ -489,7 +621,7 @@ mod tests {
             },
             intents: vec![IntentEntry {
                 intent,
-                origin: Origin::Written,
+                origin: Some(Origin::Written),
                 plan: Some(plan),
                 zone: None,
                 delivery: None,
@@ -500,9 +632,9 @@ mod tests {
             ],
             runs: vec![run(1, Some(2))?, run(2, None)?],
             decisions: Vec::new(),
-            assumptions: Vec::new(),
+            assumptions: Some(Vec::new()),
             signals: Vec::new(),
-            proposals: Vec::new(),
+            proposals: Some(Vec::new()),
         })
     }
 
@@ -652,5 +784,107 @@ mod tests {
         assert!(snapshot.intent(IntentId::new(2)).is_none());
         assert!(snapshot.signal(SignalId::new(1)).is_none());
         Ok(())
+    }
+
+    #[cfg(feature = "sqlite")]
+    mod from_a_store {
+        use super::*;
+        use crate::{SqliteStore, StepDraft, StoreError};
+
+        fn step(title: &str) -> StepDraft {
+            StepDraft {
+                title: title.into(),
+                depends_on: Vec::new(),
+            }
+        }
+
+        #[test]
+        fn a_snapshot_holds_what_the_store_records_and_marks_the_rest_absent()
+        -> Result<(), StoreError> {
+            let mut store = SqliteStore::open_in_memory()?;
+            let (ada, claude, ci) = (
+                Actor::person("Ada")?,
+                Actor::agent("claude")?,
+                Actor::integration("ci")?,
+            );
+            let intent =
+                store.propose_intent(IntentKind::Feature, "Guest checkout", "Why", &ada)?;
+            let intent = store.propose_criterion(intent.id(), "No account row", &ada)?;
+            store.approve_intent(intent.id(), &ada)?;
+            store.write_plan(intent.id(), &claude, &[step("first draft")])?;
+            let plan = store.write_plan(intent.id(), &claude, &[step("a"), step("b")])?;
+            let criterion = intent.criteria()[0].id();
+            let proof = store.attach_proof(ProofProposal {
+                criterion,
+                commit: sha('a')?,
+                verdict: Verdict::Established,
+                claimed_level: Level::T2,
+                evidence: Evidence::Test { name: "t".into() },
+                covers: Vec::new(),
+                author: claude.clone(),
+            })?;
+            let open = store.start_run(&claude, Some("feat/guest"), Some("s1"))?;
+            let ended = store.start_run(&claude, None, Some("s2"))?;
+            store.end_run(ended.id(), "done")?;
+            store.start_run(&ada, None, None)?;
+            store.record_decision("Storage", "Postgres", "Shared", &claude)?;
+            store.file_signal("Slow page", &claude)?;
+            store.file_signal("Typo", &ada)?;
+            store.file_signal("Alert", &ci)?;
+
+            let snapshot = Snapshot::from_store("storefront", &store)?;
+
+            // What is recorded is there.
+            assert_eq!(snapshot.project.name, "storefront");
+            assert_eq!(snapshot.intents.len(), 1);
+            assert!(snapshot.intents[0].intent.is_approved());
+            assert_eq!(snapshot.intents[0].plan.as_ref(), Some(&plan));
+            assert_eq!(snapshot.proofs, std::slice::from_ref(&proof));
+            assert_eq!(snapshot.runs.len(), 3);
+            assert_eq!(snapshot.runs[0].run.id(), open.id());
+            assert_eq!(snapshot.runs[0].state, RunState::Running);
+            assert_eq!(snapshot.runs[1].state, RunState::Finished);
+            assert_eq!(snapshot.decisions.len(), 1);
+            assert!(snapshot.decisions[0].in_memory);
+            let channels: Vec<_> = snapshot.signals.iter().map(|s| s.channel).collect();
+            assert_eq!(
+                channels,
+                [Some(Channel::Agents), Some(Channel::People), None]
+            );
+
+            // The state of a criterion is the one any client derives.
+            let status = snapshot.status(criterion);
+            assert_eq!(status.verdict(), Verdict::Established);
+            assert_eq!(status.played_at(), Some(proof.commit()));
+            assert_eq!(status.recorded_at(), Some(proof.recorded_at()));
+
+            // An agent's run that has not ended counts; a person's does not.
+            assert_eq!(snapshot.project.agents_connected, 1);
+
+            // What nothing records is absent, not empty or made up.
+            let entry = &snapshot.intents[0];
+            assert_eq!(
+                (entry.origin, &entry.zone, entry.delivery),
+                (None, &None, None)
+            );
+            assert_eq!(snapshot.assumptions, None);
+            assert_eq!(snapshot.proposals, None);
+            assert!(snapshot.triage().is_empty());
+            for run in &snapshot.runs {
+                assert_eq!(run.activity, None);
+                assert_eq!((run.minutes, run.cost_cents, &run.now), (None, None, &None));
+            }
+            Ok(())
+        }
+
+        #[test]
+        fn an_empty_project_has_an_empty_snapshot() -> Result<(), StoreError> {
+            let store = SqliteStore::open_in_memory()?;
+            let snapshot = Snapshot::from_store("new", &store)?;
+            assert!(snapshot.intents.is_empty() && snapshot.proofs.is_empty());
+            assert!(snapshot.runs.is_empty() && snapshot.signals.is_empty());
+            assert_eq!(snapshot.project.agents_connected, 0);
+            Ok(())
+        }
     }
 }

@@ -79,6 +79,10 @@ curl -X POST $api/v1/organisations -H "$session" -H "$json" -d '{"name":"Mine"}'
 curl -X POST $api/v1/organisations/1/projects -H "$session" -H "$json" \
     -d '{"name":"first"}'                                    # {"id":1,…}
 curl $api/v1/projects/1/signals -H "$session"                # []
+# The whole project in one answer, with the state of each criterion and
+# the commit and date of the proof that decides it. This is what the app
+# will read.
+curl $api/v1/projects/1/snapshot -H "$session"
 curl -X POST $api/v1/organisations/1/members -H "$session" -H "$json" \
     -d '{"email":"teammate@example.org"}'
 

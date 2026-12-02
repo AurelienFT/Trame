@@ -130,10 +130,14 @@ pub fn intent_view(snapshot: &Snapshot, id: IntentId) -> Option<IntentView> {
 fn facts(entry: &IntentEntry) -> Vec<String> {
     let by = entry.intent.proposed_by().name();
     let mut facts = vec![match entry.origin {
-        Origin::Signals(n) => format!("From {}", count(n, "merged signal", "merged signals")),
-        Origin::ProductionError => "From a production error".to_owned(),
-        Origin::Written => format!("Written by {by}"),
-        Origin::DuringRun => format!("Proposed by {by} during a run"),
+        Some(Origin::Signals(n)) => {
+            format!("From {}", count(n, "merged signal", "merged signals"))
+        }
+        Some(Origin::ProductionError) => "From a production error".to_owned(),
+        Some(Origin::Written) => format!("Written by {by}"),
+        Some(Origin::DuringRun) => format!("Proposed by {by} during a run"),
+        // Where it came from is not recorded. Who proposed it is.
+        None => format!("Proposed by {by}"),
     }];
     facts.push(match entry.intent.approval() {
         Approval::Approved { by } => format!("Approved by {}", by.name()),
@@ -511,6 +515,7 @@ pub fn certificate(
         assumptions: snapshot
             .assumptions
             .iter()
+            .flatten()
             .filter(|assumption| assumption.criterion == criterion)
             .map(|assumption| Item {
                 title: assumption.statement.clone(),

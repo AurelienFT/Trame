@@ -174,7 +174,7 @@ pub struct NavCounts {
 /// Counts for the navigation.
 pub fn nav_counts(snapshot: &Snapshot) -> NavCounts {
     NavCounts {
-        triage: snapshot.proposals.len(),
+        triage: snapshot.triage().len(),
         intents: snapshot.intents.len(),
         live_runs: snapshot.runs.iter().filter(|run| run.is_live()).count(),
     }

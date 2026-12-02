@@ -118,7 +118,7 @@ fn needs_you(snapshot: &Snapshot) -> Vec<Need> {
         .iter()
         .filter(|entry| ready_to_validate(snapshot, entry))
         .collect();
-    let grouped: usize = snapshot.proposals.iter().map(|p| p.signals.len()).sum();
+    let grouped: usize = snapshot.triage().iter().map(|p| p.signals.len()).sum();
     let questions: Vec<(&RunEntry, &str)> = snapshot
         .runs
         .iter()
@@ -143,8 +143,8 @@ fn needs_you(snapshot: &Snapshot) -> Vec<Need> {
         },
         Need {
             label: "Signals to triage",
-            count: snapshot.proposals.len(),
-            text: if snapshot.proposals.is_empty() {
+            count: snapshot.triage().len(),
+            text: if snapshot.triage().is_empty() {
                 "No proposal is waiting.".to_owned()
             } else {
                 format!(
@@ -153,7 +153,7 @@ fn needs_you(snapshot: &Snapshot) -> Vec<Need> {
                     channels(snapshot).join(", ")
                 )
             },
-            action: (!snapshot.proposals.is_empty()).then_some(("Open triage", Target::Triage)),
+            action: (!snapshot.triage().is_empty()).then_some(("Open triage", Target::Triage)),
         },
         Need {
             label: "Waiting on a decision",
@@ -176,11 +176,11 @@ fn needs_you(snapshot: &Snapshot) -> Vec<Need> {
 /// The families the grouped signals come from, in a fixed order.
 fn channels(snapshot: &Snapshot) -> Vec<&'static str> {
     let grouped: Vec<Channel> = snapshot
-        .proposals
+        .triage()
         .iter()
         .flat_map(|proposal| &proposal.signals)
         .filter_map(|id| snapshot.signal(*id))
-        .map(|entry| entry.channel)
+        .filter_map(|entry| entry.channel)
         .collect();
     [
         (Channel::Agents, "agents"),
@@ -197,10 +197,14 @@ fn channels(snapshot: &Snapshot) -> Vec<&'static str> {
 fn origin(entry: &IntentEntry) -> String {
     let by = entry.intent.proposed_by().name();
     let from = match entry.origin {
-        Origin::Signals(n) => format!("from {}", count(n, "merged signal", "merged signals")),
-        Origin::ProductionError => "from a production error".to_owned(),
-        Origin::Written => format!("written by {by}"),
-        Origin::DuringRun => format!("proposed by {by} during a run"),
+        Some(Origin::Signals(n)) => {
+            format!("from {}", count(n, "merged signal", "merged signals"))
+        }
+        Some(Origin::ProductionError) => "from a production error".to_owned(),
+        Some(Origin::Written) => format!("written by {by}"),
+        Some(Origin::DuringRun) => format!("proposed by {by} during a run"),
+        // Where it came from is not recorded. Who proposed it is.
+        None => format!("proposed by {by}"),
     };
     format!("{} · {from}", kind_label(entry.intent.kind()))
 }
@@ -360,7 +364,7 @@ fn production(snapshot: &Snapshot) -> Vec<Item> {
     snapshot
         .signals
         .iter()
-        .filter(|entry| entry.channel == Channel::Production)
+        .filter(|entry| entry.channel == Some(Channel::Production))
         .filter_map(|entry| {
             let id = entry.signal.id();
             let reproducing = snapshot
@@ -368,7 +372,7 @@ fn production(snapshot: &Snapshot) -> Vec<Item> {
                 .iter()
                 .find(|run| run.is_live() && run.from_signal == Some(id));
             let leads_a_proposal = snapshot
-                .proposals
+                .triage()
                 .iter()
                 .any(|proposal| proposal.signals.first() == Some(&id));
             let state = match reproducing {
@@ -496,7 +500,7 @@ mod tests {
     #[test]
     fn an_empty_card_offers_no_action_and_says_so() -> Result<(), Error> {
         let mut snapshot = sample::build()?;
-        snapshot.proposals.clear();
+        snapshot.proposals = Some(Vec::new());
         snapshot.runs.clear();
         snapshot.proofs.clear();
         for need in overview(&snapshot).needs_you {
