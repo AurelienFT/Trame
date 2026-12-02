@@ -77,4 +77,18 @@ pub struct Project {
     pub name: String,
     /// The organisation it belongs to.
     pub organisation: u64,
+    /// Present when the project was moved to the server from a local
+    /// database.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported: Option<Import>,
+}
+
+/// A project was moved to the server from a local database. Its facts
+/// carry the authors and the dates they had there, not ones the server set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Import {
+    /// The name of the person who moved it.
+    pub by: String,
+    /// When, in seconds since 1970.
+    pub at: u64,
 }

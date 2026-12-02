@@ -8,6 +8,7 @@ use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, TransactionBehavio
 
 use super::{StepDraft, Store, StoreError};
 
+mod archive;
 mod proofs;
 mod work;
 use crate::{

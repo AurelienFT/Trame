@@ -290,6 +290,42 @@ the app does not exist yet, so for now it is done with `curl`); approving
 from the terminal opening the approval page; moving what a local database
 holds to the server (pull request 12).
 
+## Pull request 12: moving a local project to the server
+
+Answered by Aurélien on 2026-12-03:
+
+1. **A moved project keeps its numbers, its authors and its dates.** The
+   age of a proof stays true (decision 0007), and "intent 2" in a commit
+   message still means the same intent.
+2. **Approvals are not moved.** A local database is a file anyone can
+   write to. An intent that was approved locally arrives waiting, and a
+   person approves it again in the app.
+3. **It is started from the binary.** It only concerns projects begun
+   locally, so developers.
+
+As built, in two pull requests:
+
+- **12a, the server's side.** `SqliteStore::archive()` reads a whole local
+  database as plain rows (`trame_core::archive`).
+  `POST /v1/organisations/{id}/projects/import` takes them and a name, and
+  makes a new project. Any member can, with a session or a token, as for an
+  empty project.
+- This is the one way in where the server neither dates the facts nor
+  takes their author from the caller. So:
+  - it only ever makes a new project: nothing is added to an existing one;
+  - it is all or nothing. The schema's rules apply to every row, then
+    every intent, plan, run and proof is read back through the domain
+    types before the project is kept. An archive that breaks a rule is
+    refused (400) and leaves no project;
+  - the project keeps who moved it and when, and says so wherever it is
+    listed (`imported`).
+- An author in a moved project is the name it had locally. It is not tied
+  to an account, like every author today.
+- Dates are kept to the second.
+- **12b, the binary's side:** the command that sends the local database,
+  the line in the app that says a project was moved, and moving Trame's
+  own project once the server runs somewhere real.
+
 ## Questions, answered
 
 Answered by Aurélien on 2026-11-30.

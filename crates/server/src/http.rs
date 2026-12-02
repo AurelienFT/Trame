@@ -27,8 +27,8 @@
 
 use std::sync::Arc;
 
-use axum::extract::Request;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{DefaultBodyLimit, Request};
 use axum::extract::{Path, Query, State};
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
@@ -37,8 +37,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use trame_api::{InvalidData, Problem, Refusal, account, organisation, request};
-use trame_core::{CriterionId, IntentId, PlanId, ProofId, RunId, StepId, Store, StoreError};
+use trame_api::{InvalidData, Problem, Refusal, account, archive, organisation, request};
+use trame_core::{
+    Archive, CriterionId, IntentId, PlanId, ProofId, RunId, StepId, Store, StoreError,
+};
 
 use crate::accounts::{
     Accounts, Caller, Digest, Mailer, Purpose, SESSION_DAYS, acting, email_address, in_session,
@@ -63,6 +65,18 @@ pub trait Projects: Send + Sync + 'static {
 
     /// Checks that the storage answers, without reading anything from it.
     fn reachable(&self) -> Result<(), StoreError>;
+
+    /// Adds a project that holds what `archive` holds, each fact with the
+    /// number, the author and the date it has there. `by` names who moves
+    /// it here. All or nothing: an archive that breaks a rule leaves no
+    /// project behind.
+    fn import(
+        &self,
+        organisation: u64,
+        name: &str,
+        archive: &Archive,
+        by: &str,
+    ) -> Result<ProjectInfo, StoreError>;
 }
 
 impl Projects for Database {
@@ -84,6 +98,16 @@ impl Projects for Database {
 
     fn reachable(&self) -> Result<(), StoreError> {
         self.ping()
+    }
+
+    fn import(
+        &self,
+        organisation: u64,
+        name: &str,
+        archive: &Archive,
+        by: &str,
+    ) -> Result<ProjectInfo, StoreError> {
+        self.import_project(organisation, name, archive, by)
     }
 }
 
@@ -327,6 +351,10 @@ pub fn router(app: App) -> Router {
         .route(
             "/v1/organisations/{organisation}/projects",
             get(projects).post(create_project),
+        )
+        .route(
+            "/v1/organisations/{organisation}/projects/import",
+            post(import_project).layer(DefaultBodyLimit::max(MAX_ARCHIVE_BYTES)),
         )
         .nest("/v1/projects/{project}", project)
         .fallback(unknown_route)
@@ -821,6 +849,51 @@ async fn create_project(
         Ok(organisation::Project::from(&app.projects.create(id, name)?))
     })
     .await
+}
+
+/// The largest archive the server reads: 32 MB. A project's facts are
+/// short texts; this is far above what one holds.
+const MAX_ARCHIVE_BYTES: usize = 32 * 1024 * 1024;
+
+/// Creates a project from what a local database holds (pull request 12 of
+/// decision 0006). Any member can, with a session or a token, like creating
+/// an empty project.
+///
+/// This is the one way in where the server does not date the facts and
+/// does not take their author from the caller: they keep the ones they
+/// have. So it only makes a new project, the project keeps who moved it
+/// here and when, and approvals are not part of an archive.
+async fn import_project(
+    State(app): State<App>,
+    headers: HeaderMap,
+    path: InPath<u64>,
+    body: Body<archive::ImportProject>,
+) -> Response {
+    let (credential, id, body) = (credential(&headers), path!(path), body!(body));
+    blocking(move || {
+        let caller = app.caller(credential)?;
+        app.role(&caller, id)?;
+        let Some((person, _)) = caller.person() else {
+            return Err(no_account());
+        };
+        let name = named(&body.name, "the project")?;
+        let archive = Archive::from(body.archive);
+        let project = app
+            .projects
+            .import(id, name, &archive, &person.name)
+            .map_err(refused_archive)?;
+        Ok(organisation::Project::from(&project))
+    })
+    .await
+}
+
+/// An archive the store would not take is the sender's mistake, not a
+/// failure of the server. What it says is about the sender's own data.
+fn refused_archive(error: StoreError) -> Failure {
+    match error {
+        StoreError::Corrupt(why) => Failure::Unreadable(format!("nothing was imported: {why}")),
+        other => Failure::Store(other),
+    }
 }
 
 /// A name, trimmed. Refused when nothing is left.

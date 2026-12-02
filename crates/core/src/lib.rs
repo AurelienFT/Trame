@@ -13,6 +13,7 @@
 //! internal codes never leak into user-facing labels.
 
 pub mod actor;
+pub mod archive;
 pub mod commit;
 pub mod decision;
 pub mod error;
@@ -31,6 +32,7 @@ pub mod time;
 pub mod verdict;
 
 pub use actor::{Actor, ActorKind};
+pub use archive::Archive;
 pub use commit::CommitSha;
 pub use decision::Decision;
 pub use error::Error;

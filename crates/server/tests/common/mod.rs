@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use trame_client::HttpStore;
-use trame_core::{Store, StoreError};
+use trame_core::{Archive, Store, StoreError};
 use trame_server::accounts::{Accounts, Caller, Digest, Person};
 use trame_server::http::{App, Projects};
 use trame_server::organisations::{Organisations, ProjectInfo};
@@ -38,6 +38,10 @@ impl Projects for Down {
     }
 
     fn reachable(&self) -> Result<(), StoreError> {
+        Err(StoreError::Backend("password=hunter2 rejected".into()))
+    }
+
+    fn import(&self, _: u64, _: &str, _: &Archive, _: &str) -> Result<ProjectInfo, StoreError> {
         Err(StoreError::Backend("password=hunter2 rejected".into()))
     }
 }

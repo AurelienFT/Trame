@@ -139,6 +139,7 @@ mod tests {
                     id: *project,
                     name: (*name).to_owned(),
                     organisation: id,
+                    imported: None,
                 })
                 .collect(),
         }
