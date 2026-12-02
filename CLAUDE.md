@@ -101,7 +101,13 @@ The UI uses plain words only. Internal codes never appear in user-facing text.
   status by hand.
 - An author never raises its own proof level. Agents propose; the host decides
   what a proof means.
-- A proof is tied to a commit. A new commit reopens only the criteria it touches.
+- A proof is tied to a commit and stays a fact. Playing it again records a
+  new proof at a newer commit. A change of files does not reopen a criterion.
+  See `docs/decisions/0007-the-snapshot-from-the-server.md`.
+- A criterion always shows the commit its proof was played at and how long
+  ago, even when the proof is played at every commit.
+- Proofs are light and played by the project's CI wherever possible. A proof
+  CI cannot play is the exception; a person can play it again later.
 - "Not observed" is never shown as "nothing to report".
 - "Done" means the reasoning held, not a formal proof. Do not overstate it.
 - Only an intent needs a person's approval. Everything else can be created by
@@ -153,8 +159,9 @@ The goal of this slice is that Trame can be used to build Trame.
 The hosted server, the binary connected to it, and the app showing and
 changing a real project. The plan, the order of the pull requests and the
 answers already given are in `docs/decisions/0006-the-server.md`. Follow that
-order. The "Out" list above still applies, except for the UI, the web app
-and team sync.
+order, as amended by `docs/decisions/0007-the-snapshot-from-the-server.md`.
+The "Out" list above still applies, except for the UI, the web app and team
+sync, and for the CI report and the alerts that decision 0007 brings in.
 
 ## Open decisions: propose in a PR, do not decide alone
 
