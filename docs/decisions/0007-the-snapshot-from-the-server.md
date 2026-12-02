@@ -1,8 +1,8 @@
 # 0007. A proof is played again, not reopened; the snapshot from the server
 
-- Status: **Proposed**
+- Status: **Accepted**
 - Date: 2026-12-01 (proposed by the agent), rewritten 2026-12-02 after
-  Aurélien's review. The first version had the binary report what changed
+  Aurélien's review and accepted by him the same day. The first version had the binary report what changed
   in the repository; it is kept below as alternative A, rejected.
 - Scope: how the state of a criterion is known without seeing the
   repository, what the server answers when the app asks for a project, and
@@ -211,12 +211,13 @@ with the rule "a new commit reopens the criteria it touches".
 2. "Tested" is the norm; the other levels are steps or exceptions.
 3. A test proof must name its test so CI can match it.
 4. The reopening by changed files is dropped.
+5. CI playing the proofs (13) and the alerts (14) come after pull request
+   12.
+6. Facts the sample data invents become optional and absent from a real
+   project (section 2), even where a screen looks emptier than its mockup.
+7. One address and a session cookie (section 3).
 
-## To decide
+## Still open
 
-1. **13 and 14 come after 12**, or earlier. Trame's own repository would
-   be the first to use them.
-2. **Invented facts become optional and absent** (section 2). Some screens
-   will look emptier on a real project than in the mockups: triage has
-   nothing to show, a run has no live activity.
-3. **One address and a session cookie** (section 3).
+With CI reporting from several branches, which branch decides the state of
+a criterion. Settled with pull request 13.

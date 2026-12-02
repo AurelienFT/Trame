@@ -159,8 +159,9 @@ The goal of this slice is that Trame can be used to build Trame.
 The hosted server, the binary connected to it, and the app showing and
 changing a real project. The plan, the order of the pull requests and the
 answers already given are in `docs/decisions/0006-the-server.md`. Follow that
-order, as amended by decision 0007 once it is accepted. The "Out" list above still applies, except for the UI, the web app
-and team sync.
+order, as amended by `docs/decisions/0007-the-snapshot-from-the-server.md`.
+The "Out" list above still applies, except for the UI, the web app and team
+sync, and for the CI report and the alerts that decision 0007 brings in.
 
 ## Open decisions: propose in a PR, do not decide alone
 
