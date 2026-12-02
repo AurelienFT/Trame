@@ -23,6 +23,11 @@ impl CommitSha {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Its first seven characters, as people read and type a commit.
+    pub fn short(&self) -> &str {
+        self.0.get(..7).unwrap_or(&self.0)
+    }
 }
 
 #[cfg(test)]
@@ -36,6 +41,12 @@ mod tests {
         assert_eq!(CommitSha::parse(SHA1)?.as_str(), SHA1);
         assert_eq!(CommitSha::parse(&SHA1.to_uppercase())?.as_str(), SHA1);
         assert!(CommitSha::parse(&"a".repeat(64)).is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn the_short_form_is_the_first_seven_characters() -> Result<(), Error> {
+        assert_eq!(CommitSha::parse(SHA1)?.short(), "93bf2eb");
         Ok(())
     }
 

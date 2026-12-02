@@ -18,7 +18,6 @@ use trame_core::{IntentId, IntentKind};
 
 use error::CliError;
 use git::Git;
-use intent::Viewer;
 use project::Patience;
 
 /// Ship what you meant.
@@ -184,10 +183,8 @@ fn run_intent(command: IntentCommand) -> Result<ExitCode, CliError> {
             &statement,
             &git.person()?,
         )?,
-        IntentCommand::List => intent::list(store.as_ref(), &Viewer::new(&git)?)?,
-        IntentCommand::Show { id } => {
-            intent::show(store.as_ref(), &Viewer::new(&git)?, IntentId::new(id))?
-        }
+        IntentCommand::List => intent::list(store.as_ref())?,
+        IntentCommand::Show { id } => intent::show(store.as_ref(), IntentId::new(id))?,
         IntentCommand::Approve { id } => {
             // An agent running this through a shell has no terminal. This is
             // a guardrail, not a proof of identity.
@@ -199,8 +196,7 @@ fn run_intent(command: IntentCommand) -> Result<ExitCode, CliError> {
             intent::approve(store.as_mut(), IntentId::new(id), &git.person()?, ask)?
         }
         IntentCommand::Validate { id } => {
-            let (out, done) =
-                intent::validate(store.as_ref(), &Viewer::new(&git)?, IntentId::new(id))?;
+            let (out, done) = intent::validate(store.as_ref(), IntentId::new(id))?;
             print!("{out}");
             return Ok(if done {
                 ExitCode::SUCCESS

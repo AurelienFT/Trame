@@ -18,8 +18,8 @@
 use std::fmt;
 
 use crate::{
-    Actor, Changes, CommitSha, CriterionId, CriterionStatus, Decision, History, Intent, IntentId,
-    Level, Plan, Proof, RepoPath, Run, Signal, SignalId, StepId, Verdict, criterion_status,
+    Actor, CriterionId, CriterionStatus, Decision, Intent, IntentId, Level, Plan, Proof, RepoPath,
+    Run, Signal, SignalId, StepId, Verdict, criterion_status,
 };
 
 /// Why a snapshot could not be loaded.
@@ -51,13 +51,11 @@ pub trait ProjectClient {
     fn snapshot(&self) -> Result<Snapshot, ClientError>;
 }
 
-/// One project, as it stands at one commit.
+/// One project, as it stands at one moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
     /// The project itself.
     pub project: Project,
-    /// The commit the criteria are judged at.
-    pub head: CommitSha,
     /// Intents, in the order they were proposed.
     pub intents: Vec<IntentEntry>,
     /// Every proof, oldest first.
@@ -80,8 +78,8 @@ impl Snapshot {
         self.intents.iter().find(|entry| entry.intent.id() == id)
     }
 
-    /// The derived state of a criterion at [`Snapshot::head`]. Derived by
-    /// from the proofs; nobody sets it.
+    /// The derived state of a criterion, from its proofs alone; nobody
+    /// sets it. It says which commit the deciding proof was played at.
     pub fn status(&self, criterion: CriterionId) -> CriterionStatus {
         let proofs: Vec<Proof> = self
             .proofs
@@ -89,26 +87,12 @@ impl Snapshot {
             .filter(|proof| proof.criterion() == criterion)
             .cloned()
             .collect();
-        criterion_status(&proofs, &self.head, &SameCommit)
+        criterion_status(&proofs)
     }
 
     /// The signal with this identifier.
     pub fn signal(&self, id: SignalId) -> Option<&SignalEntry> {
         self.signals.iter().find(|entry| entry.signal.id() == id)
-    }
-}
-
-/// History for a snapshot whose proofs were all read at its head: only a
-/// proof tied to another commit cannot be placed.
-struct SameCommit;
-
-impl History for SameCommit {
-    fn changes(&self, from: &CommitSha, to: &CommitSha) -> Changes {
-        if from == to {
-            Changes::None
-        } else {
-            Changes::Unknown
-        }
     }
 }
 
@@ -413,7 +397,9 @@ pub fn step_position(snapshot: &Snapshot, entry: &RunEntry) -> Option<StepPositi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Error, Evidence, IntentKind, PlanId, ProofId, ProofProposal, RunId, Step};
+    use crate::{
+        CommitSha, Error, Evidence, IntentKind, PlanId, ProofId, ProofProposal, RunId, Step,
+    };
 
     fn sha(c: char) -> Result<CommitSha, Error> {
         CommitSha::parse(&c.to_string().repeat(40))
@@ -500,7 +486,6 @@ mod tests {
                 name: "storefront".into(),
                 agents_connected: 1,
             },
-            head: sha('a')?,
             intents: vec![IntentEntry {
                 intent,
                 origin: Origin::Written,
@@ -558,8 +543,8 @@ mod tests {
     }
 
     #[test]
-    fn status_is_derived_from_the_proofs_at_the_snapshot_commit() -> Result<(), Error> {
-        let mut snapshot = snapshot()?;
+    fn status_is_derived_from_the_proofs_and_says_their_commit() -> Result<(), Error> {
+        let snapshot = snapshot()?;
         let tested = snapshot.status(CriterionId::new(1));
         assert_eq!(tested.verdict(), Verdict::Established);
         assert_eq!(tested.level(), Some(Level::T2));
@@ -567,13 +552,7 @@ mod tests {
             snapshot.status(CriterionId::new(9)).verdict(),
             Verdict::Owed
         );
-
-        // A proof tied to another commit cannot be placed: never done.
-        snapshot.head = sha('b')?;
-        assert_eq!(
-            snapshot.status(CriterionId::new(1)).verdict(),
-            Verdict::Owed
-        );
+        assert_eq!(tested.played_at(), Some(&sha('a')?));
         Ok(())
     }
 

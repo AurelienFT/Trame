@@ -8,8 +8,8 @@ use std::fmt::Write as _;
 
 use serde_json::{Value, json};
 use trame_core::{
-    Actor, ActorKind, Approval, Changes, CriterionId, Evidence, IntentId, IntentKind,
-    ProofProposal, RepoPath, RunId, StepId, Store, Verdict, criterion_status,
+    Actor, ActorKind, Approval, CriterionId, Evidence, IntentId, IntentKind, ProofProposal,
+    RepoPath, RunId, StepId, Store, Verdict, criterion_status,
 };
 
 use crate::Repository;
@@ -90,7 +90,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "attach_proof",
-            "description": "Attach a proof to one criterion, tied to the current commit. Commit the work first. Trame decides the level from the evidence; you cannot set it. Give `covers`: a later change to one of those files reopens the criterion, and without it any change does.",
+            "description": "Attach a proof to one criterion, tied to the current commit. Commit the work first. Trame decides the level from the evidence; you cannot set it. A proof is a dated fact: it does not expire, it gets old. When the work changes, attach a new proof at the new commit. Give `covers`, the files the proof depends on, so that a later change to them can be pointed out.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -171,7 +171,7 @@ pub fn call(
     repo: &dyn Repository,
 ) -> Result<String, String> {
     match name {
-        "read_memory" => read_memory(store, repo),
+        "read_memory" => read_memory(store),
         "start_run" => start_run(arguments, agent, store, repo),
         "attach_proof" => attach_proof(arguments, agent, store, repo),
         "create_intent" => create_intent(arguments, agent, store),
@@ -267,8 +267,7 @@ fn propose_criteria(
     Ok(out)
 }
 
-fn read_memory(store: &dyn Store, repo: &dyn Repository) -> Result<String, String> {
-    let head = repo.head()?;
+fn read_memory(store: &dyn Store) -> Result<String, String> {
     let intents = store.intents().map_err(|e| e.to_string())?;
     let decisions = store.decisions().map_err(|e| e.to_string())?;
     let signals = store.signals().map_err(|e| e.to_string())?;
@@ -311,17 +310,10 @@ fn read_memory(store: &dyn Store, repo: &dyn Repository) -> Result<String, Strin
                 criterion.id().get(),
                 criterion.statement()
             );
-            // Without a commit nothing can be said about a proof's standing.
-            if let Some(head) = &head {
-                let proofs = store
-                    .proofs_for(criterion.id())
-                    .map_err(|e| e.to_string())?;
-                let _ = write!(
-                    out,
-                    " [{}]",
-                    criterion_status(&proofs, head, repo).summary()
-                );
-            }
+            let proofs = store
+                .proofs_for(criterion.id())
+                .map_err(|e| e.to_string())?;
+            let _ = write!(out, " [{}]", criterion_status(&proofs).summary());
             let _ = writeln!(out);
         }
     }
@@ -443,16 +435,9 @@ fn attach_proof(
         );
     };
     // A proof vouches for a commit. Edits that are not in it are not covered.
-    let dirty = match repo.changes(&commit, &commit) {
-        Changes::None => Vec::new(),
-        Changes::Files(files) => files,
-        Changes::Unknown => {
-            return Err(
-                "The repository's state could not be read, so the proof was not attached."
-                    .to_owned(),
-            );
-        }
-    };
+    let dirty = repo.uncommitted().map_err(|_| {
+        "The repository's state could not be read, so the proof was not attached.".to_owned()
+    })?;
     let uncommitted: Vec<&str> = dirty
         .iter()
         .filter(|file| covers.is_empty() || covers.iter().any(|c| c.covers(file)))
@@ -486,7 +471,9 @@ fn attach_proof(
         proof.level().label()
     );
     if !named_files {
-        out.push_str(" It names no files, so any later change will reopen the criterion.");
+        out.push_str(
+            " It names no files: name the ones it depends on, so that a later change to them can be pointed out.",
+        );
     }
     Ok(out)
 }
