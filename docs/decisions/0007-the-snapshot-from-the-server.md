@@ -187,6 +187,22 @@ brings them in, after the app works on a real project.
   answer agrees with itself; it costs one query per criterion and per
   proof. To batch when a project is large enough for it to show.
 
+## The session cookie, as built
+
+- A browser asks for it: `"cookie": true` when it confirms its sign-in
+  code. The answer then holds who signed in and no secret. Without it the
+  answer is unchanged, which is what `trame login` uses.
+- `trame_session`, `HttpOnly`, `SameSite=Strict`, `Path=/v1`, 30 days like
+  the session, and `Secure` unless `TRAME_COOKIES=plain-http`.
+- A bearer credential wins when both are sent.
+- A write that rides on the cookie must be JSON or carry `x-trame-request`.
+  Otherwise it is refused before anything is looked up.
+- Signing out ends the session on the server and tells the browser to
+  forget the cookie.
+- One address: the app's nginx passes `/v1/` to the server. The server is a
+  service of `compose.yaml`, with `TRAME_HOST=0.0.0.0` inside its container
+  and its port published on the machine only.
+
 ## Alternatives considered
 
 ### A. The binary reports what changed; a criterion is judged where it was last observed

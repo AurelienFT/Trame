@@ -1,7 +1,7 @@
 # Running Trame's sites on your machine
 
-`compose.yaml` at the repository root starts the landing page and the app
-in Docker, so you can look at them in a browser. It is for looking, not for
+`compose.yaml` at the repository root starts the landing page, the app, the
+server and its Postgres in Docker, so you can look at them in a browser. It is for looking, not for
 production.
 
 ## Start
@@ -16,12 +16,17 @@ docker compose up --build -d
 | --- | --- | --- |
 | Landing page | http://localhost:4000 | `landing/` |
 | App | http://localhost:4001 | `crates/ui`, built for the web |
+| API, as the app reaches it | http://localhost:4001/v1 | passed on to the server |
+| Server | http://localhost:4002 | `crates/server` |
 | Postgres | localhost:4003 | `postgres:18-alpine`, user and password `trame` |
 
 All listen on this machine only (`127.0.0.1`).
 
-The first build downloads the Rust image and compiles the app; count a few
-minutes. Later builds reuse the downloaded crates and the compiled
+The app and the API share one address: the browser talks to one site, and
+its session is kept in a cookie the page's code cannot read (decision 0007).
+
+The first build downloads the Rust image and compiles the app and the
+server; count a few minutes. Later builds reuse the downloaded crates and the compiled
 dependencies.
 
 ## Postgres, for the server's tests
@@ -40,10 +45,18 @@ has no volume: its data goes away with it.
 
 ## The server
 
-The server is not in `compose.yaml` yet. Run it from the sources, against
-the Postgres above:
+`docker compose up` starts it with the rest. Its sign-in codes are in its
+log:
 
 ```sh
+docker compose logs server | grep "sign-in code"
+```
+
+To run it from the sources instead, stop the one in Docker first, since
+both use port 4002:
+
+```sh
+docker compose stop server
 docker compose up -d postgres
 TRAME_DATABASE_URL=postgres://trame:trame@127.0.0.1:4003/postgres \
 TRAME_SIGN_IN_CODES=log \
@@ -57,7 +70,23 @@ The server cannot send email yet. `TRAME_SIGN_IN_CODES=log` makes it write
 each sign-in code to its log instead, and it refuses to start without it.
 That is for development only: whoever reads the log can sign in as anyone.
 For the same reason, and because there is no TLS, it listens on this
-machine only and that cannot be changed.
+machine only. `TRAME_HOST` changes the address it listens on; that is for a
+container, whose port is then published on this machine only, as
+`compose.yaml` does.
+
+A browser signs in with `"cookie": true` and gets its session in a cookie
+instead of a secret:
+
+```sh
+curl -i -X POST http://localhost:4001/v1/sign-in/confirm \
+    -H 'content-type: application/json' -d '{"code":"trame_code_…","cookie":true}'
+# set-cookie: trame_session=…; Path=/v1; Max-Age=2592000; HttpOnly; SameSite=Strict
+```
+
+The cookie is marked `Secure` unless `TRAME_COOKIES=plain-http` is set,
+which `compose.yaml` does: not every browser takes `http://localhost` for
+safe. A write that rides on the cookie must be JSON or carry the
+`x-trame-request` header, which a form on another site cannot send.
 
 Sign in, then send the secret with every request:
 
@@ -112,10 +141,11 @@ database.
 
 - **Landing page:** nothing to do. The files are read from `landing/` as
   they are; reload the browser.
-- **App:** rebuild it.
+- **App or server:** rebuild it.
 
 ```sh
 docker compose up --build -d app
+docker compose up --build -d server
 ```
 
 ## Stop
@@ -126,9 +156,10 @@ docker compose down
 
 ## What to know
 
-- The app shows sample data. There is no server yet; when the `server`
-  crate exists it becomes a third service on port 4002 (the place is marked
-  in `compose.yaml`).
+- The app still shows sample data. The server is there and the app's
+  address reaches it, but the app does not sign in or read a project yet.
+- The server's data lives in the Postgres container, which has no volume:
+  `docker compose down` erases every account and project.
 - The Dioxus CLI version in `docker/app.Dockerfile` must be the `dioxus`
   version in `Cargo.lock`. When the app moves to a new Dioxus
   version, update `DX_VERSION` and its two checksums in that file.

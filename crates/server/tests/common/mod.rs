@@ -74,6 +74,7 @@ pub fn trusting(projects: Arc<dyn Projects>) -> App {
         accounts: Arc::new(Trusting),
         organisations: Arc::new(InMemoryOrganisations::default()),
         mailer: Arc::new(Outbox::default()),
+        cookies: Default::default(),
     }
 }
 
@@ -146,6 +147,7 @@ impl Server {
             accounts,
             organisations,
             mailer: outbox.clone(),
+            cookies: Default::default(),
         })?;
         Ok(Self { address, outbox })
     }

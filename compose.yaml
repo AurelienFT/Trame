@@ -3,7 +3,8 @@
 #   docker compose up --build
 #
 #   Landing page   http://localhost:4000
-#   App            http://localhost:4001
+#   App            http://localhost:4001      (and the API under /v1)
+#   Server         http://localhost:4002      (the API alone)
 #   Postgres       localhost:4003
 #
 # Everything listens on this machine only (127.0.0.1). See
@@ -23,14 +24,42 @@ services:
       - ./docker/landing.nginx.conf:/etc/nginx/conf.d/default.conf:ro
     restart: unless-stopped
 
-  # The app (crates/ui), built for the web. It shows sample data: there is
-  # no server yet. After a change to the app, run `docker compose up --build`.
+  # The app (crates/ui), built for the web. Its address also serves the
+  # API: everything under /v1 is passed to the server, so the browser talks
+  # to one address (decision 0007). After a change to the app, run
+  # `docker compose up --build`.
   app:
     build:
       context: .
       dockerfile: docker/app.Dockerfile
     ports:
       - "127.0.0.1:4001:80"
+    depends_on:
+      - server
+    restart: unless-stopped
+
+  # The server (crates/server). It has no TLS and no real email:
+  #
+  # - its port is published on this machine only;
+  # - sign-in codes are written to its log: `docker compose logs server`;
+  # - a browser's session cookie is allowed over plain HTTP, because not
+  #   every browser takes http://localhost for safe.
+  #
+  # To run the server from the code instead, stop this one first
+  # (`docker compose stop server`): both use port 4002.
+  server:
+    build:
+      context: .
+      dockerfile: docker/server.Dockerfile
+    environment:
+      TRAME_DATABASE_URL: postgres://trame:trame@postgres:5432/postgres
+      TRAME_SIGN_IN_CODES: log
+      TRAME_COOKIES: plain-http
+    ports:
+      - "127.0.0.1:4002:4002"
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   # Postgres, for the server's store and its tests (decision 0006). The
@@ -53,13 +82,3 @@ services:
       timeout: 2s
       retries: 15
     restart: unless-stopped
-
-  # The server will go here once the `server` crate exists (decision 0004),
-  # on port 4002, and the app will be pointed at it:
-  #
-  # server:
-  #   build:
-  #     context: .
-  #     dockerfile: docker/server.Dockerfile
-  #   ports:
-  #     - "127.0.0.1:4002:8080"

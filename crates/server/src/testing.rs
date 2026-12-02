@@ -337,6 +337,7 @@ pub fn in_memory() -> std::io::Result<(App, Arc<Outbox>)> {
         accounts: accounts.clone(),
         organisations: Arc::new(InMemoryOrganisations::beside(accounts)),
         mailer: outbox.clone(),
+        cookies: Default::default(),
     };
     Ok((app, outbox))
 }
