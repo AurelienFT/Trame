@@ -18,6 +18,7 @@
 
 pub mod account;
 mod actor;
+pub mod address;
 pub mod archive;
 mod decision;
 mod error;

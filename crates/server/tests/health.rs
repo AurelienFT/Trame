@@ -52,8 +52,13 @@ struct Slow {
 }
 
 impl Projects for Slow {
-    fn create(&self, organisation: u64, name: &str) -> Result<ProjectInfo, StoreError> {
-        self.inner.create(organisation, name)
+    fn create(
+        &self,
+        organisation: u64,
+        name: &str,
+        address: &str,
+    ) -> Result<Option<ProjectInfo>, StoreError> {
+        self.inner.create(organisation, name, address)
     }
 
     fn in_organisation(&self, organisation: u64) -> Result<Vec<ProjectInfo>, StoreError> {
@@ -71,11 +76,11 @@ impl Projects for Slow {
     fn import(
         &self,
         organisation: u64,
-        name: &str,
+        named: (&str, &str),
         archive: &Archive,
         by: &str,
-    ) -> Result<ProjectInfo, StoreError> {
-        self.inner.import(organisation, name, archive, by)
+    ) -> Result<Option<ProjectInfo>, StoreError> {
+        self.inner.import(organisation, named, archive, by)
     }
 
     fn reachable(&self) -> Result<(), StoreError> {

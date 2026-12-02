@@ -27,7 +27,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 const URL_VARIABLE: &str = "TRAMED_TEST_POSTGRES_URL";
 
 /// How many schema scripts this build applies to an empty database.
-const SCHEMA_VERSIONS: i64 = 4;
+const SCHEMA_VERSIONS: i64 = 5;
 
 /// A database of its own, dropped at the end of the test.
 struct TestDb {
@@ -321,14 +321,14 @@ fn facts_cannot_be_updated_deleted_or_truncated() -> TestResult {
         "INSERT INTO project_imports (project, imported_by) SELECT id, 'ada' FROM projects",
     )?;
     // Every table that holds project data is in the list. Accounts,
-    // credentials and organisations are not facts: a session ends, a
-    // member is removed.
+    // credentials, organisations and a project's name are not facts: a
+    // session ends, a member is removed, a project is renamed.
     let in_schema: i64 = raw
         .query_one(
             "SELECT COUNT(*) FROM information_schema.tables
              WHERE table_schema = 'public' AND table_name NOT IN
                  ('schema_migrations', 'users', 'sign_in_codes', 'credentials',
-                  'organisations', 'memberships')",
+                  'organisations', 'memberships', 'project_names')",
             &[],
         )?
         .try_get(0)?;
@@ -635,5 +635,104 @@ fn a_database_at_the_first_version_is_brought_up_with_its_data() -> TestResult {
         )?
         .try_get(0)?;
     assert_eq!(orphans, 1);
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs Postgres: set TRAMED_TEST_POSTGRES_URL"]
+fn organisations_and_projects_made_before_addresses_get_one_each() -> TestResult {
+    use tramed_server::organisations::Organisations;
+
+    // The database as version 4 left it, with names no address was ever
+    // checked against.
+    let db = TestDb::empty()?;
+    db.raw()?.batch_execute(&format!(
+        "{}{}{}{}
+         CREATE TABLE schema_migrations (
+             version    INTEGER PRIMARY KEY,
+             applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+         );
+         INSERT INTO schema_migrations (version) VALUES (1), (2), (3), (4);
+         INSERT INTO organisations (name) VALUES
+             ('Café du Coin'), ('cafe du coin'), ('Login'), ('!!!'), ('{long}'), ('Écoles N°5');
+         INSERT INTO memberships (organisation, email, role)
+             SELECT id, 'ada@example.org', 'owner' FROM organisations;
+         INSERT INTO projects (organisation, name) VALUES
+             (1, 'Web App'), (1, 'web-app'), (1, 'People'), (1, '???'), (2, 'Web App');
+         INSERT INTO projects DEFAULT VALUES;",
+        include_str!("../src/postgres/schema/0001_init.sql"),
+        include_str!("../src/postgres/schema/0002_accounts.sql"),
+        include_str!("../src/postgres/schema/0003_organisations.sql"),
+        include_str!("../src/postgres/schema/0004_imports.sql"),
+        long = "a".repeat(60),
+    ))?;
+    let database = db.database()?;
+    database.migrate()?;
+
+    let organisations = database.of("ada@example.org")?;
+    let addresses: Vec<&str> = organisations
+        .iter()
+        .map(|(organisation, _)| organisation.address.as_str())
+        .collect();
+    assert_eq!(
+        addresses,
+        [
+            "cafe-du-coin",
+            "cafe-du-coin-2",
+            "login-3",
+            "4",
+            "aaaaaaaaaaaaaaaaaaaa-5",
+            "ecoles-n-5"
+        ]
+    );
+    // Names are kept as they were.
+    assert_eq!(organisations[0].0.name, "Café du Coin");
+    // Each address is one the server would give, and none is used twice.
+    for (index, address) in addresses.iter().enumerate() {
+        assert_eq!(
+            tramed_api::address::of_organisation(address).as_deref(),
+            Ok(*address)
+        );
+        assert!(!addresses[..index].contains(address), "{address} twice");
+    }
+
+    let projects: Vec<(String, String)> = database
+        .projects_in(1)?
+        .into_iter()
+        .map(|project| (project.name, project.address))
+        .collect();
+    let expected = [
+        ("Web App", "web-app"),
+        ("web-app", "web-app-2"),
+        ("People", "people-3"),
+        ("???", "4"),
+    ];
+    assert_eq!(projects.len(), expected.len());
+    for ((name, address), (expected_name, expected_address)) in projects.iter().zip(expected) {
+        assert_eq!(
+            (name.as_str(), address.as_str()),
+            (expected_name, expected_address)
+        );
+        assert_eq!(
+            tramed_api::address::of_project(address).as_deref(),
+            Ok(address.as_str())
+        );
+    }
+    // The same name in another organisation keeps its plain address.
+    assert_eq!(database.projects_in(2)?[0].address, "web-app");
+    // A project that belongs to no organisation still has no name.
+    assert!(database.find_project(6)?.is_none());
+
+    // And new ones follow the rule from here.
+    assert!(
+        database
+            .create("Cafe du coin", "cafe-du-coin", "ada@example.org")?
+            .is_none()
+    );
+    assert!(
+        database
+            .create_project_in(1, "WEB APP", "web-app")?
+            .is_none()
+    );
     Ok(())
 }

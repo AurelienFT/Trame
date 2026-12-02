@@ -140,6 +140,11 @@ pub enum Problem {
     TooManyRequests,
     /// An organisation keeps at least one owner.
     LastOwner,
+    /// The name is already used where it must be the only one: by another
+    /// organisation, or by another project of the same organisation.
+    NameTaken,
+    /// The name cannot be used in an address.
+    NameUnusable,
     /// The request could not be read.
     BadRequest,
     /// The server failed. The details stay in its logs.
@@ -327,6 +332,8 @@ impl From<Refusal> for StoreError {
             | Problem::TooManySignInCodes
             | Problem::TooManyRequests
             | Problem::LastOwner
+            | Problem::NameTaken
+            | Problem::NameUnusable
             | Problem::BadRequest
             | Problem::Internal => return untyped(),
         };

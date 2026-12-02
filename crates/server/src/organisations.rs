@@ -38,6 +38,8 @@ pub struct Organisation {
     pub id: u64,
     /// Its name.
     pub name: String,
+    /// Its name in an address. No two organisations share one.
+    pub address: String,
 }
 
 impl From<&Organisation> for wire::Organisation {
@@ -45,6 +47,7 @@ impl From<&Organisation> for wire::Organisation {
         Self {
             id: organisation.id,
             name: organisation.name.clone(),
+            address: organisation.address.clone(),
         }
     }
 }
@@ -91,6 +94,9 @@ pub struct ProjectInfo {
     pub name: String,
     /// The organisation it belongs to.
     pub organisation: u64,
+    /// Its name in an address. No two projects of one organisation share
+    /// one.
+    pub address: String,
     /// Set when the project was moved here from a local database.
     pub imported: Option<Import>,
 }
@@ -111,6 +117,7 @@ impl From<&ProjectInfo> for wire::Project {
             id: project.id,
             name: project.name.clone(),
             organisation: project.organisation,
+            address: project.address.clone(),
             imported: project.imported.as_ref().map(|import| wire::Import {
                 by: import.by.clone(),
                 at: import.at.unix_seconds(),
@@ -122,8 +129,14 @@ impl From<&ProjectInfo> for wire::Project {
 /// Where the server keeps organisations and their members. Email addresses
 /// are given trimmed and in lower case.
 pub trait Organisations: Send + Sync + 'static {
-    /// Adds an organisation whose first owner is `owner`.
-    fn create(&self, name: &str, owner: &str) -> Result<Organisation, StoreError>;
+    /// Adds an organisation whose first owner is `owner`. `None`, and
+    /// nothing added, when another organisation has this address.
+    fn create(
+        &self,
+        name: &str,
+        address: &str,
+        owner: &str,
+    ) -> Result<Option<Organisation>, StoreError>;
 
     /// The organisations `email` belongs to, oldest first.
     fn of(&self, email: &str) -> Result<Vec<(Organisation, Role)>, StoreError>;

@@ -23,6 +23,9 @@ use tramed_server::postgres::Database;
 use common::{ANY_CREDENTIAL, Down, SqliteProjects, TestResult, trusting};
 
 /// Starts a server that believes its callers.
+static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+use std::sync::atomic::Ordering;
+
 fn serve(
     projects: Arc<dyn tramed_server::http::Projects>,
 ) -> Result<String, Box<dyn std::error::Error>> {
@@ -40,7 +43,13 @@ impl OverHttp {
         Ok(Self {
             server: server.to_owned(),
             // A caller that is believed needs no organisation of its own.
-            project: HttpStore::create_project(server, ANY_CREDENTIAL, 1, "suite")?,
+            // No two projects of an organisation share a name.
+            project: HttpStore::create_project(
+                server,
+                ANY_CREDENTIAL,
+                1,
+                &format!("suite {}", NEXT.fetch_add(1, Ordering::Relaxed)),
+            )?,
         })
     }
 
@@ -94,6 +103,7 @@ fn the_store_suite_passes_over_http_with_postgres_behind() -> TestResult {
         // to exist.
         tramed_server::organisations::Organisations::create(
             &database,
+            "suite",
             "suite",
             "suite@example.org",
         )?;

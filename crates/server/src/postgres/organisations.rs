@@ -25,9 +25,19 @@ fn role_at(row: &Row, index: usize) -> Result<Role, StoreError> {
 
 /// What [`project_at`] reads, and from where: a project and, if it was
 /// moved here from a local database, by whom and when.
-pub(super) const PROJECT_COLUMNS: &str = "p.id, p.name, p.organisation, i.imported_by,
-     floor(extract(epoch FROM i.imported_at))::bigint
-     FROM projects p LEFT JOIN project_imports i ON i.project = p.id";
+pub(super) const PROJECT_COLUMNS: &str = "p.id, n.name, p.organisation, i.imported_by,
+     floor(extract(epoch FROM i.imported_at))::bigint, n.address
+     FROM projects p JOIN project_names n ON n.project = p.id
+     LEFT JOIN project_imports i ON i.project = p.id";
+
+/// Whether the database refused a row because its address is taken.
+pub(super) fn address_taken(error: &postgres::Error) -> bool {
+    error.code() == Some(&postgres::error::SqlState::UNIQUE_VIOLATION)
+        && error
+            .as_db_error()
+            .and_then(postgres::error::DbError::constraint)
+            .is_some_and(|constraint| constraint.ends_with("_address_unique"))
+}
 
 pub(super) fn project_at(row: &Row) -> Result<ProjectInfo, StoreError> {
     let by: Option<String> = get(row, 3)?;
@@ -43,20 +53,29 @@ pub(super) fn project_at(row: &Row) -> Result<ProjectInfo, StoreError> {
         id: from_db(get(row, 0)?)?,
         name: get(row, 1)?,
         organisation: from_db(get(row, 2)?)?,
+        address: get(row, 5)?,
         imported,
     })
 }
 
 impl Organisations for Database {
-    fn create(&self, name: &str, owner: &str) -> Result<Organisation, StoreError> {
+    fn create(
+        &self,
+        name: &str,
+        address: &str,
+        owner: &str,
+    ) -> Result<Option<Organisation>, StoreError> {
         let mut client = self.connect()?;
         let mut tx = client.transaction().map_err(backend)?;
-        let row = tx
-            .query_one(
-                "INSERT INTO organisations (name) VALUES ($1) RETURNING id, name",
-                &[&name],
-            )
-            .map_err(backend)?;
+        let row = match tx.query_one(
+            "INSERT INTO organisations (name, address) VALUES ($1, $2)
+             RETURNING id, name, address",
+            &[&name, &address],
+        ) {
+            Ok(row) => row,
+            Err(e) if address_taken(&e) => return Ok(None),
+            Err(e) => return Err(backend(e)),
+        };
         let id: i64 = get(&row, 0)?;
         tx.execute(
             "INSERT INTO memberships (organisation, email, role) VALUES ($1, $2, 'owner')",
@@ -64,16 +83,17 @@ impl Organisations for Database {
         )
         .map_err(backend)?;
         tx.commit().map_err(backend)?;
-        Ok(Organisation {
+        Ok(Some(Organisation {
             id: from_db(id)?,
             name: get(&row, 1)?,
-        })
+            address: get(&row, 2)?,
+        }))
     }
 
     fn of(&self, email: &str) -> Result<Vec<(Organisation, Role)>, StoreError> {
         self.connect()?
             .query(
-                "SELECT o.id, o.name, m.role
+                "SELECT o.id, o.name, m.role, o.address
                  FROM memberships m JOIN organisations o ON o.id = m.organisation
                  WHERE m.email = $1 ORDER BY o.id",
                 &[&email],
@@ -84,6 +104,7 @@ impl Organisations for Database {
                 let organisation = Organisation {
                     id: from_db(get(row, 0)?)?,
                     name: get(row, 1)?,
+                    address: get(row, 3)?,
                 };
                 Ok((organisation, role_at(row, 2)?))
             })
@@ -183,9 +204,11 @@ impl Database {
         &self,
         organisation: u64,
         name: &str,
-    ) -> Result<ProjectInfo, StoreError> {
+        address: &str,
+    ) -> Result<Option<ProjectInfo>, StoreError> {
         let organisation = to_db(organisation)?;
         let mut client = self.connect()?;
+        let mut client = client.transaction().map_err(backend)?;
         let known = client
             .query_opt(
                 "SELECT 1 FROM organisations WHERE id = $1",
@@ -200,12 +223,29 @@ impl Database {
         }
         let row = client
             .query_one(
-                "INSERT INTO projects (organisation, name) VALUES ($1, $2)
-                 RETURNING id, name, organisation, NULL::text, NULL::bigint",
+                "INSERT INTO projects (organisation, name) VALUES ($1, $2) RETURNING id",
                 &[&organisation, &name],
             )
             .map_err(backend)?;
-        project_at(&row)
+        let id: i64 = get(&row, 0)?;
+        match client.execute(
+            "INSERT INTO project_names (project, organisation, name, address)
+             VALUES ($1, $2, $3, $4)",
+            &[&id, &organisation, &name, &address],
+        ) {
+            Ok(_) => {}
+            // The project's row goes away with the transaction.
+            Err(e) if address_taken(&e) => return Ok(None),
+            Err(e) => return Err(backend(e)),
+        }
+        client.commit().map_err(backend)?;
+        Ok(Some(ProjectInfo {
+            id: from_db(id)?,
+            name: name.to_owned(),
+            organisation: from_db(organisation)?,
+            address: address.to_owned(),
+            imported: None,
+        }))
     }
 
     /// The projects of an organisation, oldest first.
@@ -225,7 +265,7 @@ impl Database {
     pub fn find_project(&self, project: u64) -> Result<Option<ProjectInfo>, StoreError> {
         self.connect()?
             .query_opt(
-                &format!("SELECT {PROJECT_COLUMNS} WHERE p.id = $1 AND p.organisation IS NOT NULL"),
+                &format!("SELECT {PROJECT_COLUMNS} WHERE p.id = $1"),
                 &[&to_db(project)?],
             )
             .map_err(backend)?

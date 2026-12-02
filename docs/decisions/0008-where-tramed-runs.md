@@ -30,7 +30,8 @@ provider's machine name goes away.
 
 Said the same day: **one name for everything, as Linear does.** The landing
 page is at `tramed.app`, and a project is at
-`tramed.app/<organisation>/<project>`, by name. Not built yet. Today the
+`tramed.app/<organisation>/<project>`, by name. Decision 0010 says how; not
+built yet. Today the
 app is the whole site and a project's address holds its number
 (`/projects/7`). It needs, in a pull request of its own:
 

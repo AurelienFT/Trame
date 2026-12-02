@@ -73,7 +73,14 @@ fn two_people_share_a_project_and_a_stranger_cannot_tell_it_exists(server: &Serv
     let (_, hers) = get(server, &grace, "/v1/organisations")?;
     assert_eq!(
         hers,
-        json!([{ "organisation": { "id": organisation, "name": "Analytical Engines" }, "role": "member" }])
+        json!([{
+            "organisation": {
+                "id": organisation,
+                "name": "Analytical Engines",
+                "address": "analytical-engines"
+            },
+            "role": "member"
+        }])
     );
     let (_, listed) = get(server, &grace, &members)?;
     assert_eq!(listed[1]["name"], "grace");
@@ -305,8 +312,8 @@ fn members_create_projects_and_each_organisation_sees_its_own(server: &Server) -
     assert_eq!(
         hers,
         json!([
-            { "organisation": { "id": engines, "name": "Engines" }, "role": "member" },
-            { "organisation": { "id": compilers, "name": "Compilers" }, "role": "owner" }
+            { "organisation": { "id": engines, "name": "Engines", "address": "engines" }, "role": "member" },
+            { "organisation": { "id": compilers, "name": "Compilers", "address": "compilers" }, "role": "owner" }
         ])
     );
 
@@ -455,7 +462,7 @@ fn a_project_without_organisation_is_reached_by_nobody() -> TestResult {
 fn a_project_cannot_be_made_in_an_organisation_that_does_not_exist() -> TestResult {
     let db = TestDb::migrated("org_missing")?;
     let database = db.database()?;
-    let missing = database.create_project_in(7, "x");
+    let missing = database.create_project_in(7, "x", "x");
     assert!(matches!(
         missing,
         Err(StoreError::NotFound {
@@ -476,7 +483,12 @@ fn two_owners_removing_each_other_at_once_leave_one() -> TestResult {
     let database = db.database()?;
     for round in 0..10 {
         let organisation = database
-            .create(&format!("round {round}"), "ada@example.org")?
+            .create(
+                &format!("round {round}"),
+                &format!("round-{round}"),
+                "ada@example.org",
+            )?
+            .ok_or("the name was taken")?
             .id;
         database.invite(organisation, "grace@example.org")?;
         db.raw()?.execute(
