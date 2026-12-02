@@ -1,24 +1,34 @@
-# 0007. The snapshot from the server
+# 0007. A proof is played again, not reopened; the snapshot from the server
 
 - Status: **Proposed**
-- Date: 2026-12-01 (proposed by the agent)
-- Scope: what the server answers when the app asks for a project, how it
-  knows the state of a criterion without seeing the repository, and how the
-  app talks to it. Prepares pull requests 9 and 10 of decision 0006.
+- Date: 2026-12-01 (proposed by the agent), rewritten 2026-12-02 after
+  Aurélien's review. The first version had the binary report what changed
+  in the repository; it is kept below as alternative A, rejected.
+- Scope: how the state of a criterion is known without seeing the
+  repository, what the server answers when the app asks for a project, and
+  how the app talks to it. Prepares pull requests 9 and 10 of decision 0006.
+  Replaces one rule of `CLAUDE.md` and the part of decisions 0001 and 0002
+  that relies on it.
 - Trame intent: 2
 
 ## Context
 
 The app reads one `Snapshot` (`trame_core::snapshot`). Today it is sample
 data. Pull request 9 of decision 0006 makes it real. Three things stand in
-the way, and each is a choice.
+the way.
 
-**1. A snapshot has one `head`, "the commit the criteria are judged at".**
-The state of a criterion is derived from its proofs and from what changed
-in the repository since (`criterion_status`). The CLI answers "what changed
-since" with git. The server never reads a repository (decision 0006), and a
-project may have none: a non-developer can create a project and write
-intents before any code exists.
+**1. The state of a criterion depends on the repository.** The rule so far:
+"a new commit reopens only the criteria it touches". A proof names the
+files it depends on, and the CLI asks git what changed since the proof's
+commit. Two problems:
+
+- The server never reads a repository (decision 0006). Having the binary
+  report what changed leaves out every commit made by someone who does not
+  run the binary.
+- The rule itself does not last. A central file is named by the proofs of
+  dozens of criteria, some shipped months ago. One edit turns them all back
+  to "To do", and nobody plays them all again by hand. The project is young
+  enough that this has not hurt yet.
 
 **2. The snapshot holds facts nothing records yet.** Where an intent came
 from, its zone, whether it shipped, what a run is doing right now, its
@@ -30,54 +40,82 @@ session is today a secret sent as a bearer credential.
 
 ## Proposal
 
-### 1. The binary reports what it observes; a criterion is judged where it was last observed
+### 1. A proof is played again, not reopened
 
-The binary is the only part that sees the repository. It tells the server
-what it sees, as facts:
+**A proof is a dated fact.** "At commit `C`, on this day, this criterion
+held (or failed), and here is what shows it." It stays true. It gets old.
 
-> At commit `H`, on branch `b`: since commit `P`, these files changed.
-> Or: it cannot be told (`P` is not an ancestor of `H`).
+**Playing a proof again records a new proof**, for the same criterion, at a
+newer commit. Nothing new to store: proofs are already append-only facts
+(decision 0003), tied to a commit, with the time they were recorded.
 
-`P` ranges over the commits the project's proofs are tied to; the binary
-asks the server for that list first. It reports when a session starts and
-ends, after a proof is attached, and when a person runs a command.
-Observations are append-only facts like the rest (decision 0003).
+**The state of a criterion comes from its proofs alone.** The rules that
+choose the deciding proof stay as they are (the latest decides; a finding
+is not cleared by a later proof of a lower level; a proof does not lower
+the level of an earlier one with the same verdict). What goes away is
+every question asked to git:
 
-The server then derives each criterion with the same function as the CLI,
-`criterion_status`, with this rule for where to stand:
+- a change of files no longer reopens a criterion;
+- `criterion_status` no longer takes a head commit and a history;
+- "reopened" and "cannot be told from this commit" are no longer reasons
+  for a state.
 
-- **A criterion is judged at the latest observed commit that descends from
-  its latest proof's commit.** Not at one commit for the whole project.
-- No such observation yet: the criterion is judged at its proof's own
-  commit, and the snapshot says it was not looked at since.
-- No proof: "To do · No proof yet", as today. No repository is needed.
+**A criterion always shows how old its proof is**: the commit it was played
+at and how long ago, even when CI plays it at every commit and it is always
+fresh. "Done · Tested, at `a1b2c3d`, 12 days ago." The count of commits
+since is shown when something that sees the repository has reported it
+(CI, below); otherwise only the time is. This is how "not observed is never
+shown as nothing to report" holds now: an old proof looks old.
 
-So `Snapshot::head` goes away, and each criterion carries the commit it was
-judged at. The app shows it ("as of `a1b2c3d`").
+**A person can ask to be told about proofs not played for a long time.**
+The limit is a setting of the project. The files a proof names (`covers`)
+are kept: they are no longer a trigger, they are what an alert can point
+at ("the files this proof depends on changed since").
 
-Why per criterion and not one head for the project: several people work on
-several branches. With one head, the last machine to report would decide
-the state of everyone's criteria, and a proof made on another branch would
-flip to "not observed" each time. Standing on a descendant of the proof's
-own commit asks the only question that matters: did something the proof
-depends on change after it.
+**Proofs are light, and CI plays them wherever it can.** This is the norm:
 
-What this does not solve, said now:
+- A "Tested" proof names its test in a form CI can match, not in free
+  text as today.
+- A step in the project's own CI runs `trame` with a token and reports,
+  for the commit it ran on, which of those tests passed and failed. The
+  server records a proof for each criterion they back: "Done · Tested" at
+  that commit, or "Broken" with the failing test.
+- CI runs for every commit, whoever wrote it and with whatever tool. A
+  developer without the binary is covered.
+- Trame does not run the tests. The project's CI does, as it already did.
 
-- **Squash merges.** The commit on the main branch does not descend from
-  the proof's commit, so nothing observed there counts for that proof. The
-  criterion stays as it was last seen on its branch, with that commit
-  shown. Carrying a proof across a squash needs its own design (compare
-  trees, or re-attach at merge).
-- **Nobody runs the binary.** Then nothing is observed and the snapshot
-  says so. The server does not guess.
-- A report is the word of a token's holder, like a proof is.
+**A proof CI cannot play is the exception.** "Claimed", "Explained" and
+"Double-checked" need a person or an agent. So "Tested" is where a
+criterion is meant to end up, and the other levels are steps on the way
+or cases with no test possible. For those:
+
+- a person can play the proof again later, by hand or in their own agent
+  session, which records a new proof;
+- the app shows what is due to be played again. **It never starts an
+  agent** (decision 0004): it says what to do, the person does it.
+
+What this gives up, said now:
+
+- A change under an "Explained" or "Double-checked" proof is not noticed
+  by itself. The proof gets old and an alert can say its files changed.
+  Nothing turns it back to "To do".
+- Until the CI report exists, no proof is played again automatically:
+  every proof shows the age it had when a session attached it.
+- With CI reporting from several branches, "the latest proof decides"
+  would let a failing branch mark a criterion "Broken" for everyone. Which
+  branch decides is settled with the CI report (pull request 13), not
+  here. Sessions attach proofs as they do today.
+
+What it removes: squash merges stop being a problem. CI plays the test
+at the commit on the main branch, whatever that commit descends from.
 
 ### 2. A real snapshot only holds what is recorded
 
 The first real snapshot contains: intents with criteria and approval, the
 latest plan, proofs, runs (who, branch, session, ended or not, intent and
-step), decisions, signals, and the derived state of each criterion.
+step), decisions, signals, and the derived state of each criterion with
+the commit and time of the proof that decides it. `Snapshot::head` goes
+away.
 
 Everything else becomes optional in `Snapshot` and absent from a real
 project until something records it:
@@ -93,9 +131,8 @@ project until something records it:
 | Triage proposals | Absent: grouping signals is out of scope (CLAUDE.md) |
 | Agents connected | Runs not ended, counted. Not a live connection count |
 
-A screen shows an absent fact as absent. It never fills in a default: "not
-observed is never shown as nothing to report". The sample dataset stays,
-for working on the screens, behind the same types.
+A screen shows an absent fact as absent. It never fills in a default. The
+sample dataset stays, for working on the screens, behind the same types.
 
 The server computes the snapshot (`GET /v1/projects/{id}/snapshot`), so
 every client shows the same state. The app refreshes it by polling
@@ -119,36 +156,47 @@ every client shows the same state. The app refreshes it by polling
 
 | # | Pull request | Shows that |
 | --- | --- | --- |
-| 9a | Observations: the store keeps them, the binary reports them | The server can tell what changed since a proof |
-| 9b | The snapshot route and its wire types; `Snapshot` loses its single head and its invented facts become optional | A real project has a snapshot, equal to what the CLI derives in the same repository |
+| 9a | `core`: a criterion's state from its proofs alone; a proof carries when it was recorded; the CLI and the MCP server stop asking git what changed, and show the age | The state is the same with or without a repository |
+| 9b | The snapshot route and its wire types; `Snapshot` loses its head and its invented facts become optional | A real project has a snapshot, equal to what the CLI shows |
 | 9c | The app: sign-in, choosing a project, the real snapshot; one address and the session cookie | The app shows a real project |
+| 10, 11, 12 | As in decision 0006 | |
+| 13 | CI plays the proofs: a test named so CI can match it, the report from CI, which branch decides | A commit from someone without the binary updates the proofs |
+| 14 | Alerts on proofs not played for a long time, and what is due to be played again by hand | Nobody has to remember an old proof |
 
-Then pull request 10 (the write actions) as planned.
+13 and 14 are integrations, which the second slice left out. This record
+brings them in, after the app works on a real project.
 
 ## Alternatives considered
 
-### A. Judge every criterion at its proof's own commit, and stop there
+### A. The binary reports what changed; a criterion is judged where it was last observed
 
-- For: nothing to build; no observation, no report.
-- Against: a criterion never reopens on the server. "A new commit reopens
-  only the criteria it touches" would hold in the terminal and not in the
-  app, which is where people look.
-- Verdict: it is the fallback when nothing was observed, not the design.
+The first version of this record. The binary tells the server, for each
+proof's commit, which files changed since; the server derives the state
+with the rule "a new commit reopens the criteria it touches".
 
-### B. One head per project (the main branch)
-
-- For: matches the current `Snapshot`; simple to explain.
-- Against: work in progress lives on other branches, where its proofs
-  would all be "not observed" until merged; and a squash merge breaks it
-  the same way as in the proposal.
+- For: keeps the existing rule; no need for CI.
+- Against: blind to commits by people without the binary; breaks on
+  squash merges; two branches that descend from the same proof bring back
+  "the last machine to report decides" (raised in review); and it carries
+  to the whole team a rule that floods old criteria with "To do".
 - Verdict: rejected.
 
-### C. The server reads the repository (a GitHub app)
+### B. The server reads the repository (a GitHub app)
 
-- For: no reliance on the binary; knows merges.
-- Against: one integration per host, access to the user's code, and
-  decision 0006 says the server never reads a repository in v1.
-- Verdict: later, as a source of observations among others.
+- For: sees every commit, knows merges.
+- Against: one integration per host, access to the user's code, and it
+  still answers "which files changed", which is the wrong question.
+- Verdict: rejected. What CI reports is narrower and says more: the test
+  passed or failed.
+
+### C. Keep the reopening by files, for intents not shipped yet only
+
+- For: catches a change under an "Explained" proof while the work is
+  still in progress.
+- Against: needs git on the server side all the same, and "shipped" is a
+  fact nothing records yet.
+- Verdict: not now. An alert that names the changed files covers most of
+  it once something reports them.
 
 ### D. Keep bearer sessions in the browser's storage
 
@@ -156,13 +204,19 @@ Then pull request 10 (the write actions) as planned.
 - Against: any script running in the page can read the session.
 - Verdict: rejected for the browser.
 
+## Answered by Aurélien (2026-12-02)
+
+1. A proof CI cannot play is played again by the person, in their own
+   session. The app never starts an agent.
+2. "Tested" is the norm; the other levels are steps or exceptions.
+3. A test proof must name its test so CI can match it.
+4. The reopening by changed files is dropped.
+
 ## To decide
 
-1. **Per-criterion judging from the binary's observations** (section 1), or
-   alternative A for now and observations later.
-2. **Squash merges** are left unsolved by this record. If Trame's own users
-   mostly squash, this has to come before the app is shown to them.
-3. **Invented facts become optional and absent** (section 2). Some screens
+1. **13 and 14 come after 12**, or earlier. Trame's own repository would
+   be the first to use them.
+2. **Invented facts become optional and absent** (section 2). Some screens
    will look emptier on a real project than in the mockups: triage has
    nothing to show, a run has no live activity.
-4. **One address and a session cookie** (section 3).
+3. **One address and a session cookie** (section 3).
