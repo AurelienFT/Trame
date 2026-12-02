@@ -4,6 +4,9 @@
 server and its Postgres in Docker, so you can look at them in a browser. It is for looking, not for
 production.
 
+To run Trame for real, on a machine reachable from the internet, see
+[deploy.md](deploy.md).
+
 ## Start
 
 Docker must be running.

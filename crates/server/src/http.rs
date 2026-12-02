@@ -60,6 +60,9 @@ pub trait Projects: Send + Sync + 'static {
 
     /// Opens one project.
     fn open(&self, project: u64) -> Result<Box<dyn Store + Send>, StoreError>;
+
+    /// Checks that the storage answers, without reading anything from it.
+    fn reachable(&self) -> Result<(), StoreError>;
 }
 
 impl Projects for Database {
@@ -77,6 +80,10 @@ impl Projects for Database {
 
     fn open(&self, project: u64) -> Result<Box<dyn Store + Send>, StoreError> {
         Ok(Box::new(Database::open(self, ProjectId::new(project))?))
+    }
+
+    fn reachable(&self) -> Result<(), StoreError> {
+        self.ping()
     }
 }
 
@@ -299,6 +306,7 @@ pub fn router(app: App) -> Router {
         .route("/proofs/{proof}/evidence", post(raise_proof))
         .route("/criteria/{criterion}/proofs", get(proofs_for));
     Router::new()
+        .route("/v1/health", get(health))
         .route("/v1/sign-in", post(start_sign_in))
         .route("/v1/sign-in/confirm", post(finish_sign_in))
         .route("/v1/sign-out", post(sign_out))
@@ -326,9 +334,17 @@ pub fn router(app: App) -> Router {
         .with_state(app)
 }
 
-/// Serves the API on `listener` until the process stops.
-pub async fn serve(listener: tokio::net::TcpListener, app: App) -> std::io::Result<()> {
-    axum::serve(listener, router(app)).await
+/// Serves the API on `listener` until `stop` completes. From then on no new
+/// connection is taken, and the requests already received are answered
+/// before this returns.
+pub async fn serve(
+    listener: tokio::net::TcpListener,
+    app: App,
+    stop: impl Future<Output = ()> + Send + 'static,
+) -> std::io::Result<()> {
+    axum::serve(listener, router(app))
+        .with_graceful_shutdown(stop)
+        .await
 }
 
 // --- Answers ---------------------------------------------------------------
@@ -394,7 +410,7 @@ impl IntoResponse for Failure {
             Problem::NotSignedIn => StatusCode::UNAUTHORIZED,
             Problem::NeedsSession { .. } | Problem::NotAllowed => StatusCode::FORBIDDEN,
             Problem::NotFound { .. } => StatusCode::NOT_FOUND,
-            Problem::TooManySignInCodes => StatusCode::TOO_MANY_REQUESTS,
+            Problem::TooManySignInCodes | Problem::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Problem::BadRequest => StatusCode::BAD_REQUEST,
             Problem::Internal => StatusCode::INTERNAL_SERVER_ERROR,
             _ => StatusCode::UNPROCESSABLE_ENTITY,
@@ -574,6 +590,38 @@ async fn sign_out(State(app): State<App>, headers: HeaderMap) -> Response {
         response.headers_mut().insert(SET_COOKIE, forget);
     }
     response
+}
+
+/// Says whether the server can do its work: it answers, and so does its
+/// storage. Open to anyone, and says nothing else: what watches the server
+/// (a proxy, a monitor) has no credential.
+async fn health(State(app): State<App>) -> Response {
+    let reachable = tokio::task::spawn_blocking(move || app.projects.reachable()).await;
+    match reachable {
+        Ok(Ok(())) => Json(Health { status: "ok" }).into_response(),
+        // Why the storage does not answer stays in the server's log.
+        Ok(Err(error)) => {
+            eprintln!("trame-server: health: {error}");
+            unavailable()
+        }
+        Err(_) => unavailable(),
+    }
+}
+
+/// What `/v1/health` answers when all is well.
+#[derive(Serialize)]
+struct Health {
+    status: &'static str,
+}
+
+fn unavailable() -> Response {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(Health {
+            status: "unavailable",
+        }),
+    )
+        .into_response()
 }
 
 /// Tells the caller who the server takes it for.

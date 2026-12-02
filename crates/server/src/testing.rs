@@ -89,6 +89,14 @@ impl Projects for SqliteProjects {
         }
         Ok(Box::new(SqliteStore::open(self.path(project))?))
     }
+
+    fn reachable(&self) -> Result<(), StoreError> {
+        if self.dir.is_dir() {
+            Ok(())
+        } else {
+            Err(StoreError::Backend("the test's directory is gone".into()))
+        }
+    }
 }
 
 /// Accounts kept in memory, with the same contract as the Postgres ones
@@ -327,7 +335,7 @@ pub fn serve(app: App) -> std::io::Result<String> {
     ))))?;
     let address = listener.local_addr()?;
     std::thread::spawn(move || {
-        let _ = runtime.block_on(crate::http::serve(listener, app));
+        let _ = runtime.block_on(crate::http::serve(listener, app, std::future::pending()));
     });
     Ok(format!("http://{address}"))
 }

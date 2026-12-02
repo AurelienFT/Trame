@@ -135,6 +135,9 @@ pub enum Problem {
     /// usable. It is the same answer whether or not the address has an
     /// account.
     TooManySignInCodes,
+    /// Too many requests came from the caller's network in a short time.
+    /// Answered by the proxy in front of the server, not by the server.
+    TooManyRequests,
     /// An organisation keeps at least one owner.
     LastOwner,
     /// The request could not be read.
@@ -322,6 +325,7 @@ impl From<Refusal> for StoreError {
             | Problem::NotAllowed
             | Problem::SignInCodeRefused
             | Problem::TooManySignInCodes
+            | Problem::TooManyRequests
             | Problem::LastOwner
             | Problem::BadRequest
             | Problem::Internal => return untyped(),
