@@ -203,6 +203,23 @@ brings them in, after the app works on a real project.
   service of `compose.yaml`, with `TRAME_HOST=0.0.0.0` inside its container
   and its port published on the machine only.
 
+## The app on a real project, as built
+
+- **A project's screens live under its address**: `/projects/7`,
+  `/projects/7/intents/3`. A link can be shared and a reload stays where it
+  was. `/` is where a person signs in and chooses a project.
+- **The sample project is `/projects/sample`**, open without an account,
+  and says on every screen that it is sample data.
+- **The app reads; it changes nothing yet.** An action says so when it is
+  pressed. Pull request 10 makes them real.
+- **A project is loaded when its page opens**, and ages are counted from
+  that moment. It is not refreshed while the page stays open: polling is
+  still to do.
+- **Where nothing is recorded, the screen says so**: triage ("signals are
+  not grouped into proposals yet"), a run's time ("not recorded"), a run's
+  activity. The origin of an intent falls back to who proposed it, which
+  is recorded.
+
 ## Alternatives considered
 
 ### A. The binary reports what changed; a criterion is judged where it was last observed

@@ -15,6 +15,21 @@ dioxus = { version = "0.7.10", features = ["router"] }
 # Domain types only, without the SQLite backend, so the app builds for the
 # browser.
 trame-core.workspace = true
+# The wire types of the server's API, and their conversion to the domain's.
+trame-api = { path = "../api" }
+# HTTP to the server. It uses the browser's own `fetch` on the web, so the
+# session cookie is the browser's business, and a real client on desktop and
+# mobile: one codebase. No TLS of its own yet: the desktop and mobile builds
+# are not shipped.
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+# To read the server's answers into the wire types.
+serde = { version = "1", features = ["derive"] }
+
+# In the browser: the page's own address, to reach the API on it, and the
+# clock, to say how old a proof is.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Window", "Location"] }
+js-sys = "0.3"
 
 [features]
 default = ["web"]

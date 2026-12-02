@@ -1787,3 +1787,39 @@ button.runs-row {
   gap: 8px;
   max-width: 60ch;
 }
+
+/* The first page: sign in, then choose a project. */
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 60ch;
+  margin: 0 auto;
+  padding-top: 48px;
+}
+
+.home-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.home-trouble {
+  color: var(--broken);
+}
+
+.home-aside {
+  margin-top: 24px;
+  color: var(--text-muted);
+}
+
+a.home-project {
+  display: block;
+  color: var(--text);
+  text-decoration: none;
+}
+
+a.home-project:hover {
+  background: var(--surface-raised);
+}

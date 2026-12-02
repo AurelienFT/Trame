@@ -3,12 +3,12 @@
 use dioxus::prelude::*;
 use trame_core::{CriterionId, IntentId, Verdict};
 
-use crate::app::{Go, use_notice, use_snapshot};
+use crate::app::{Go, use_loaded_at, use_notice, use_snapshot};
 use crate::components::{Handoff, ItemList, Rich, VerdictTag};
 use crate::screens::phone::Validate;
 use crate::view::Target;
 use crate::view::intent::{
-    Certificate, CriterionRow, IntentView, certificate, default_criterion, intent_view,
+    Certificate, CriterionRow, IntentView, certificate, default_criterion, intent_view, played,
 };
 
 /// What each verdict means, in the order of the legend.
@@ -22,7 +22,9 @@ const LEGEND: [(Verdict, &str); 4] = [
 /// The page of the intent with this identifier. On a phone it is the
 /// validation screen.
 #[component]
-pub fn Intent(id: u64) -> Element {
+pub fn Intent(project: String, id: u64) -> Element {
+    // The project is already loaded by the frame around this screen.
+    let _ = project;
     rsx! {
         div { class: "wide-only", Wide { id } }
         div { class: "phone-only", Validate { id } }
@@ -35,6 +37,7 @@ fn Wide(id: u64) -> Element {
     let mut picked = use_signal(|| None::<CriterionId>);
     let mut challenge = use_signal(|| false);
     let notice = use_notice();
+    let loaded_at = use_loaded_at();
 
     let Some(view) = intent_view(&snapshot, IntentId::new(id)) else {
         return rsx! {
@@ -72,6 +75,7 @@ fn Wide(id: u64) -> Element {
                             for row in view.criteria.clone() {
                                 Criterion {
                                     key: "{row.id.get()}",
+                                    played: played(&snapshot, row.id, loaded_at),
                                     selected: selected == Some(row.id),
                                     on_pick: move |id| {
                                         picked.set(Some(id));
@@ -132,7 +136,7 @@ fn Wide(id: u64) -> Element {
                 if let Some(cert) = cert {
                     Proof {
                         cert: cert.clone(),
-                        on_diff: move |_| notice.not_connected(),
+                        on_diff: move |_| notice.nothing_changed(),
                         on_challenge: move |_| challenge.set(true),
                     }
                     if challenge() {
@@ -171,7 +175,7 @@ fn Header(view: IntentView) -> Element {
                     r#type: "button",
                     class: "button validate-button",
                     disabled: !view.can_validate,
-                    onclick: move |_| notice.not_connected(),
+                    onclick: move |_| notice.nothing_changed(),
                     "Validate and ship"
                 }
                 span { class: "small tone-muted", "{view.validate_note}" }
@@ -181,7 +185,12 @@ fn Header(view: IntentView) -> Element {
 }
 
 #[component]
-fn Criterion(row: CriterionRow, selected: bool, on_pick: EventHandler<CriterionId>) -> Element {
+fn Criterion(
+    row: CriterionRow,
+    played: Option<String>,
+    selected: bool,
+    on_pick: EventHandler<CriterionId>,
+) -> Element {
     rsx! {
         button {
             r#type: "button",
@@ -192,6 +201,12 @@ fn Criterion(row: CriterionRow, selected: bool, on_pick: EventHandler<CriterionI
                 span { class: "criterion-statement", "{row.statement}" }
                 span { class: "criterion-note",
                     Rich { text: row.note }
+                }
+                // How old the proof is, always: an old proof must look old.
+                if let Some(played) = played {
+                    span { class: "criterion-note small",
+                        Rich { text: played }
+                    }
                 }
             }
             VerdictTag { verdict: row.verdict }

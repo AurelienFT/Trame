@@ -4,6 +4,7 @@
 //! be tested without rendering. User-facing words for verdicts and levels
 //! always come from `Verdict::label` and `Level::label`.
 
+pub mod home;
 pub mod intent;
 pub mod overview;
 pub mod runs;

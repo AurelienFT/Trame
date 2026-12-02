@@ -156,8 +156,15 @@ docker compose down
 
 ## What to know
 
-- The app still shows sample data. The server is there and the app's
-  address reaches it, but the app does not sign in or read a project yet.
+- The app shows real projects. Open http://localhost:4001, type an email
+  address, and paste the code from `docker compose logs server`. A project
+  must exist first: create an organisation and a project with the `curl`
+  lines above or with `trame init --server`; the app cannot create them
+  yet. It cannot change anything yet either: it reads.
+- The app loads a project when its page opens. Reload the page to see what
+  changed since.
+- The sample project is still there, at http://localhost:4001/projects/sample,
+  without an account.
 - The server's data lives in the Postgres container, which has no volume:
   `docker compose down` erases every account and project.
 - The Dioxus CLI version in `docker/app.Dockerfile` must be the `dioxus`

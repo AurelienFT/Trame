@@ -77,8 +77,11 @@ pub struct Row {
     pub author: String,
     /// Its branch.
     pub branch: String,
-    /// Time spent, when it started.
+    /// Time spent, when it is known.
     pub time: Option<String>,
+    /// Why no time is shown: the run waits for its turn, or nothing records
+    /// how long a run takes. The two are not the same.
+    pub no_time: &'static str,
     /// Cost so far, when the tool reports one.
     pub cost: Option<String>,
     /// Its state in words.
@@ -245,6 +248,10 @@ fn row(snapshot: &Snapshot, run: &RunEntry) -> Row {
         author: run.run.author().name().to_owned(),
         branch: run.run.branch().unwrap_or_default().to_owned(),
         time: run.minutes.map(duration),
+        no_time: match run.state {
+            RunState::Queued { .. } => "not started",
+            _ => "not recorded",
+        },
         cost: run.cost_cents.map(cost),
         state: state_words(snapshot, run),
         kind: kind(&run.state),
@@ -675,6 +682,35 @@ mod tests {
         );
         assert!(repro.activity.is_empty());
         assert_eq!(run_detail(&snapshot, RunId::new(0)), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_run_whose_time_nothing_records_is_not_said_to_be_unstarted() -> Result<(), Error> {
+        let mut snapshot = sample::build()?;
+        let view = runs_view(&snapshot);
+        let rows = |view: &RunsView| -> Vec<Row> {
+            view.groups.iter().flat_map(|g| g.rows.clone()).collect()
+        };
+        // In the sample, the only runs without a time are the queued ones.
+        for row in rows(&view).iter().filter(|row| row.time.is_none()) {
+            assert_eq!((row.kind, row.no_time), (StateKind::Queued, "not started"));
+        }
+
+        // A real project: a run is running and nothing says for how long.
+        for run in &mut snapshot.runs {
+            if run.state == RunState::Running {
+                run.minutes = None;
+            }
+        }
+        let running: Vec<Row> = rows(&runs_view(&snapshot))
+            .into_iter()
+            .filter(|row| row.kind == StateKind::Running)
+            .collect();
+        assert!(!running.is_empty());
+        for row in running {
+            assert_eq!((row.time, row.no_time), (None, "not recorded"));
+        }
         Ok(())
     }
 }
