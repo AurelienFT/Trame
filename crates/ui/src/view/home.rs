@@ -1,6 +1,6 @@
 //! The first page: which project to open.
 
-use trame_api::organisation::Role;
+use trame_api::organisation::{Member, Role};
 
 use crate::data::server::Workspace;
 
@@ -16,6 +16,8 @@ pub struct Choice {
 /// An organisation and the projects to choose from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
+    /// The organisation's number on the server.
+    pub id: u64,
     /// The organisation's name.
     pub organisation: String,
     /// The person's part in it, in plain words.
@@ -41,6 +43,7 @@ pub fn groups(workspaces: &[Workspace]) -> Vec<Group> {
                 .collect();
             projects.sort_by_key(|project| (project.name.to_lowercase(), project.id));
             Group {
+                id: workspace.membership.organisation.id,
                 organisation: workspace.membership.organisation.name.clone(),
                 role: match workspace.membership.role {
                     Role::Owner => "You own it",
@@ -58,14 +61,61 @@ pub fn groups(workspaces: &[Workspace]) -> Vec<Group> {
 pub fn nothing_to_open(groups: &[Group]) -> Option<&'static str> {
     if groups.is_empty() {
         Some(
-            "You are not in any organisation yet. Ask someone to invite the address you \
-             signed in with.",
+            "You are not in any organisation yet. Create one below, or ask someone to invite \
+             the address you signed in with.",
         )
     } else if groups.iter().all(|group| group.projects.is_empty()) {
-        Some("There is no project yet. Creating one from here is not possible yet.")
+        Some("There is no project yet. Create one below, in the organisation it belongs to.")
     } else {
         None
     }
+}
+
+/// Someone in an organisation, as its people page lists them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonRow {
+    /// Their address: what they are invited and removed by.
+    pub email: String,
+    /// Their name, or that they have not signed in yet.
+    pub line: String,
+    /// Their part, in plain words.
+    pub role: &'static str,
+    /// Whether the person looking may remove them.
+    pub can_remove: bool,
+    /// Whether this is the person looking.
+    pub you: bool,
+}
+
+/// The people of an organisation, owners first, then by address.
+///
+/// Only an owner removes someone. The only owner cannot be removed: the
+/// server refuses it, so the button is not offered.
+pub fn people(members: &[Member], my_email: &str, my_role: Role) -> Vec<PersonRow> {
+    let owners = members
+        .iter()
+        .filter(|member| member.role == Role::Owner)
+        .count();
+    let mut rows: Vec<PersonRow> = members
+        .iter()
+        .map(|member| {
+            let only_owner = member.role == Role::Owner && owners == 1;
+            PersonRow {
+                email: member.email.clone(),
+                line: match &member.name {
+                    Some(name) => name.clone(),
+                    None => "Invited, has not signed in yet".to_owned(),
+                },
+                role: match member.role {
+                    Role::Owner => "Owner",
+                    Role::Member => "Member",
+                },
+                can_remove: my_role == Role::Owner && !only_owner,
+                you: member.email == my_email,
+            }
+        })
+        .collect();
+    rows.sort_by_key(|row| (row.role != "Owner", row.email.clone()));
+    rows
 }
 
 #[cfg(test)]
@@ -117,8 +167,60 @@ mod tests {
     fn an_empty_list_says_why_and_what_to_do() {
         let none = nothing_to_open(&[]).unwrap_or_default();
         assert!(none.contains("not in any organisation"), "{none}");
+        assert!(none.contains("Create one below"), "{none}");
         let empty = groups(&[workspace(1, "Alpha", Role::Owner, &[])]);
         let no_project = nothing_to_open(&empty).unwrap_or_default();
         assert!(no_project.contains("no project yet"), "{no_project}");
+    }
+
+    fn member(email: &str, role: Role, name: Option<&str>) -> Member {
+        Member {
+            email: email.to_owned(),
+            role,
+            name: name.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn an_owner_may_remove_anyone_but_the_only_owner() {
+        let members = [
+            member("zoe@example.org", Role::Member, None),
+            member("ada@example.org", Role::Owner, Some("ada")),
+            member("bob@example.org", Role::Member, Some("bob")),
+        ];
+        let rows = people(&members, "ada@example.org", Role::Owner);
+        let shown: Vec<(&str, &str, bool, bool)> = rows
+            .iter()
+            .map(|row| (row.email.as_str(), row.role, row.can_remove, row.you))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("ada@example.org", "Owner", false, true),
+                ("bob@example.org", "Member", true, false),
+                ("zoe@example.org", "Member", true, false),
+            ]
+        );
+        assert_eq!(rows[2].line, "Invited, has not signed in yet");
+        assert_eq!(rows[1].line, "bob");
+    }
+
+    #[test]
+    fn with_two_owners_either_can_be_removed_and_a_member_removes_nobody() {
+        let members = [
+            member("ada@example.org", Role::Owner, Some("ada")),
+            member("grace@example.org", Role::Owner, Some("grace")),
+            member("bob@example.org", Role::Member, Some("bob")),
+        ];
+        assert!(
+            people(&members, "ada@example.org", Role::Owner)
+                .iter()
+                .all(|row| row.can_remove)
+        );
+        assert!(
+            people(&members, "bob@example.org", Role::Member)
+                .iter()
+                .all(|row| !row.can_remove)
+        );
     }
 }

@@ -174,7 +174,7 @@ fn SignIn(on_signed_in: EventHandler<()>) -> Element {
 /// The projects the person can open.
 #[component]
 fn Projects(person: Person, on_signed_out: EventHandler<()>) -> Element {
-    let workspaces = use_resource(server::workspaces);
+    let mut workspaces = use_resource(server::workspaces);
     let mut trouble = use_signal(|| None::<Trouble>);
     let state = workspaces.read().clone();
 
@@ -217,7 +217,15 @@ fn Projects(person: Person, on_signed_out: EventHandler<()>) -> Element {
                         section { class: "section", aria_label: "{group.organisation}",
                             div { class: "section-head",
                                 h2 { class: "section-title", "{group.organisation}" }
-                                span { class: "section-note", "{group.role}" }
+                                span { class: "section-note",
+                                    "{group.role} · "
+                                    Link {
+                                        to: Route::Organisation {
+                                            organisation: group.id,
+                                        },
+                                        "People"
+                                    }
+                                }
                             }
                             if group.projects.is_empty() {
                                 p { class: "tone-muted", "No project in this organisation yet." }
@@ -235,9 +243,117 @@ fn Projects(person: Person, on_signed_out: EventHandler<()>) -> Element {
                                     }
                                 }
                             }
+                            NewProject { organisation: group.id }
                         }
                     }
+                    NewOrganisation { on_created: move |()| workspaces.restart() }
                 }
+            }
+        }
+    }
+}
+
+/// Creates a project in an organisation, then opens it.
+#[component]
+fn NewProject(organisation: u64) -> Element {
+    let mut name = use_signal(String::new);
+    let mut trouble = use_signal(|| None::<Trouble>);
+    let mut busy = use_signal(|| false);
+    let field = format!("new-project-{organisation}");
+
+    let create = move |event: FormEvent| {
+        event.prevent_default();
+        let wanted = name().trim().to_owned();
+        if wanted.is_empty() || busy() {
+            return;
+        }
+        busy.set(true);
+        spawn(async move {
+            match server::create_project(organisation, &wanted).await {
+                Ok(project) => {
+                    navigator().push(Route::Overview {
+                        project: project.id.to_string(),
+                    });
+                }
+                Err(found) => trouble.set(Some(found)),
+            }
+            busy.set(false);
+        });
+    };
+
+    rsx! {
+        form { class: "home-inline", onsubmit: create,
+            label { class: "label", r#for: "{field}", "New project" }
+            input {
+                id: "{field}",
+                class: "field",
+                r#type: "text",
+                placeholder: "Its name",
+                required: true,
+                value: "{name}",
+                oninput: move |event| name.set(event.value()),
+            }
+            button { r#type: "submit", class: "button", disabled: busy(),
+                if busy() { "Creating…" } else { "Create project" }
+            }
+        }
+        if let Some(found) = trouble() {
+            p { class: "home-trouble", role: "alert", "{found}" }
+        }
+    }
+}
+
+/// Creates an organisation. Whoever creates it owns it.
+#[component]
+fn NewOrganisation(on_created: EventHandler<()>) -> Element {
+    let mut name = use_signal(String::new);
+    let mut trouble = use_signal(|| None::<Trouble>);
+    let mut busy = use_signal(|| false);
+
+    let create = move |event: FormEvent| {
+        event.prevent_default();
+        let wanted = name().trim().to_owned();
+        if wanted.is_empty() || busy() {
+            return;
+        }
+        busy.set(true);
+        spawn(async move {
+            match server::create_organisation(&wanted).await {
+                Ok(_) => {
+                    name.set(String::new());
+                    trouble.set(None);
+                    on_created.call(());
+                }
+                Err(found) => trouble.set(Some(found)),
+            }
+            busy.set(false);
+        });
+    };
+
+    rsx! {
+        section { class: "section", aria_label: "New organisation",
+            div { class: "section-head",
+                h2 { class: "section-title", "New organisation" }
+                span { class: "section-note",
+                    "A team, a company or just you. Projects live in one, and its people see them all."
+                }
+            }
+            form { class: "home-inline", onsubmit: create,
+                label { class: "label", r#for: "new-organisation", "Name" }
+                input {
+                    id: "new-organisation",
+                    class: "field",
+                    r#type: "text",
+                    required: true,
+                    value: "{name}",
+                    oninput: move |event| name.set(event.value()),
+                }
+                button { r#type: "submit", class: "button", disabled: busy(),
+                    if busy() { "Creating…" } else { "Create organisation" }
+                }
+            }
+            if let Some(found) = trouble() {
+                p { class: "home-trouble", role: "alert", "{found}" }
             }
         }
     }

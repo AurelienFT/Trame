@@ -157,10 +157,9 @@ docker compose down
 ## What to know
 
 - The app shows real projects. Open http://localhost:4001, type an email
-  address, and paste the code from `docker compose logs server`. A project
-  must exist first: create an organisation and a project with the `curl`
-  lines above or with `trame init --server`; the app cannot create them
-  yet. It cannot change anything yet either: it reads.
+  address, and paste the code from `docker compose logs server`. From
+  there you create an organisation and a project, and invite people.
+  Inside a project the app only reads for now.
 - The app loads a project when its page opens. Reload the page to see what
   changed since.
 - The sample project is still there, at http://localhost:4001/projects/sample,

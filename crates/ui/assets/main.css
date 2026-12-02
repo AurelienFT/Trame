@@ -1823,3 +1823,31 @@ a.home-project {
 a.home-project:hover {
   background: var(--surface-raised);
 }
+
+/* A one-field form on the first pages: label, field, button on one line. */
+.home-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.home-inline .field {
+  flex: 1 1 16ch;
+  width: auto;
+}
+
+.home-person {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.home-person-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
