@@ -36,6 +36,10 @@ impl Projects for Down {
     fn open(&self, _: u64) -> Result<Box<dyn Store + Send>, StoreError> {
         Err(StoreError::Backend("password=hunter2 rejected".into()))
     }
+
+    fn reachable(&self) -> Result<(), StoreError> {
+        Err(StoreError::Backend("password=hunter2 rejected".into()))
+    }
 }
 
 /// What a test sends when the server believes any caller.

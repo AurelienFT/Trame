@@ -184,6 +184,7 @@ fn a_refusal_about_the_caller_keeps_its_sentence_and_its_code() -> TestResult {
         Problem::NotAllowed,
         Problem::SignInCodeRefused,
         Problem::TooManySignInCodes,
+        Problem::TooManyRequests,
     ] {
         let error = StoreError::from(Refusal::new(problem, "sign in first"));
         let StoreError::Backend(detail) = error else {
@@ -191,5 +192,27 @@ fn a_refusal_about_the_caller_keeps_its_sentence_and_its_code() -> TestResult {
         };
         assert!(detail.to_string().contains("sign in first"));
     }
+    Ok(())
+}
+
+/// The proxy in front of the server answers by itself when a network sends
+/// too many requests, or when the server is away. What it answers is
+/// written in its configuration, and must be a refusal clients can read.
+#[test]
+fn what_the_production_proxy_answers_by_itself_is_a_refusal() -> TestResult {
+    let configuration = include_str!("../../../deploy/app.nginx.conf");
+    let mut answers = Vec::new();
+    for line in configuration.lines() {
+        let Some((_, rest)) = line.trim().split_once("return ") else {
+            continue;
+        };
+        let (Some(start), Some(end)) = (rest.find('\''), rest.rfind('\'')) else {
+            continue;
+        };
+        let refusal: Refusal = serde_json::from_str(&rest[start + 1..end])?;
+        assert!(!refusal.message.is_empty());
+        answers.push(refusal.error);
+    }
+    assert_eq!(answers, [Problem::TooManyRequests, Problem::Internal]);
     Ok(())
 }

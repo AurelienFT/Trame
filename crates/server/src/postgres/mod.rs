@@ -75,6 +75,11 @@ impl Database {
         self.config.connect(NoTls).map_err(backend)
     }
 
+    /// Checks that the database answers.
+    pub fn ping(&self) -> Result<(), StoreError> {
+        self.connect()?.batch_execute("SELECT 1").map_err(backend)
+    }
+
     /// Brings the schema to the version this build understands. Safe to call
     /// at every start and from several processes at once. A database written
     /// by a newer Trame is refused and left untouched.

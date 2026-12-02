@@ -302,6 +302,7 @@ Answered by Aurélien on 2026-11-30.
    see the section above.
 5. **Repositories.** One per project.
 6. **Hosting and domain.** Later. Not needed before pull request 11.
+   Answered on 2026-12-02: see decision 0008.
 
 Still open, and not Aurélien's to answer now:
 

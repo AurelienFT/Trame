@@ -28,8 +28,9 @@ getrandom = "0.4"
 sha2 = "0.11"
 serde = { version = "1", features = ["derive"] }
 # The async runtime axum runs on. Store calls are synchronous and run on its
-# blocking threads.
-tokio = { version = "1", features = ["rt-multi-thread", "net"] }
+# blocking threads. `signal` and `macros`: the binary waits for whichever
+# stop signal comes first, and stops cleanly.
+tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "macros"] }
 # Sends the sign-in codes over SMTP, to whichever provider the operator
 # configures. Blocking, like the store calls; TLS with rustls, so the image
 # needs no system TLS library.

@@ -115,7 +115,36 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     runtime.block_on(async {
         let listener = tokio::net::TcpListener::bind(address).await?;
         eprintln!("trame-server: listening on http://{address}, {reach}");
-        trame_server::http::serve(listener, app).await
+        trame_server::http::serve(listener, app, asked_to_stop()).await
     })?;
+    eprintln!("trame-server: stopped, every request received was answered");
     Ok(())
+}
+
+/// Completes when the process is asked to stop: `SIGTERM`, which is what
+/// `docker stop` and a restart send, or Ctrl-C. If the signals cannot be
+/// listened to, it never completes and the server runs until it is killed.
+async fn asked_to_stop() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut terminate) => {
+                tokio::select! {
+                    _ = terminate.recv() => {}
+                    _ = tokio::signal::ctrl_c() => {}
+                }
+            }
+            Err(_) => interrupted().await,
+        }
+    }
+    #[cfg(not(unix))]
+    interrupted().await;
+    eprintln!("trame-server: asked to stop, finishing the requests in progress");
+}
+
+async fn interrupted() {
+    if tokio::signal::ctrl_c().await.is_err() {
+        std::future::pending::<()>().await;
+    }
 }
