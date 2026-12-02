@@ -6,6 +6,7 @@ use dioxus::prelude::*;
 use crate::app::{use_notice, use_snapshot};
 use crate::components::Rich;
 use crate::screens::phone::TriageCard;
+use crate::screens::write::Signals;
 use crate::view::triage::{Detail, Filter, detail, filters, rows, selected, summary};
 
 /// The Triage screen. On a phone it shows one proposal at a time.
@@ -31,6 +32,7 @@ pub fn Triage(project: String) -> Element {
                         "{waiting} signals were filed on this project."
                     }
                 }
+                Signals {}
             }
         };
     }

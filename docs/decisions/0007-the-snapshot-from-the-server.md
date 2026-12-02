@@ -210,10 +210,14 @@ brings them in, after the app works on a real project.
   was. `/` is where a person signs in and chooses a project.
 - **The sample project is `/projects/sample`**, open without an account,
   and says on every screen that it is sample data.
-- **Inside a project the app reads; it changes nothing yet.** An action
-  says so when it is pressed. Around projects it writes: creating an
-  organisation and a project, inviting and removing people
-  (`/organisations/4`).
+- **What a person does is done in the app**: creating an organisation and
+  a project, inviting and removing people (`/organisations/4`), writing an
+  intent with its criteria (`/projects/7/new-intent`), adding a criterion,
+  approving an intent, filing a signal. After each, the project is loaded
+  again and every screen shows what the server now holds.
+- **The other buttons of the mockups do nothing yet and say so** when
+  pressed: validating and shipping, steering a run, accepting a proposal.
+  Nothing records these yet.
 - **A project is loaded when its page opens**, and ages are counted from
   that moment. It is not refreshed while the page stays open: polling is
   still to do.

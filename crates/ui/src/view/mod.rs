@@ -10,6 +10,7 @@ pub mod overview;
 pub mod runs;
 pub mod today;
 pub mod triage;
+pub mod write;
 
 use trame_core::{Actor, IntentId, IntentKind, Verdict};
 
@@ -37,6 +38,8 @@ pub enum Target {
     Overview,
     /// An intent's page.
     Intent(IntentId),
+    /// The page where a person writes a new intent.
+    NewIntent,
     /// The triage screen.
     Triage,
     /// The runs screen.

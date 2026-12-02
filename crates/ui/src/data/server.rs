@@ -8,7 +8,8 @@ use trame_api::account::{FinishSignIn, Me, Person, SignedInBrowser, StartSignIn}
 use trame_api::organisation::{
     ByEmail, Member, Membership, NewOrganisation, NewProject, Organisation, Project,
 };
-use trame_api::{Problem, Refusal};
+use trame_api::request::{ApproveIntent, FileSignal, ProposeCriterion, ProposeIntent};
+use trame_api::{Actor, ActorKind, IntentKind, Problem, Refusal};
 use trame_core::Moment;
 
 use super::Snapshot;
@@ -249,6 +250,62 @@ pub async fn remove(organisation: u64, email: &str) -> Result<Vec<Member>, Troub
         &body,
     )
     .await
+}
+
+/// Who the app says it acts as. The server does not believe it: a session
+/// acts as the person signed in, whatever name is declared
+/// (decision 0006). The name only has to be there.
+fn myself() -> Actor {
+    Actor {
+        kind: ActorKind::Person,
+        name: "the person signed in".to_owned(),
+    }
+}
+
+/// Files a signal: something that could become work.
+pub async fn file_signal(project: u64, summary: &str) -> Result<(), Trouble> {
+    let body = FileSignal {
+        summary: summary.trim().to_owned(),
+        source: myself(),
+    };
+    post::<_, trame_api::Signal>(&format!("/v1/projects/{project}/signals"), &body)
+        .await
+        .map(drop)
+}
+
+/// Proposes an intent. Returns its number.
+pub async fn propose_intent(
+    project: u64,
+    kind: IntentKind,
+    title: &str,
+    reason: &str,
+) -> Result<u64, Trouble> {
+    let body = ProposeIntent {
+        kind,
+        title: title.trim().to_owned(),
+        reason: reason.trim().to_owned(),
+        by: myself(),
+    };
+    post::<_, trame_api::Intent>(&format!("/v1/projects/{project}/intents"), &body)
+        .await
+        .map(|intent| intent.id)
+}
+
+/// Adds a criterion to an intent.
+pub async fn propose_criterion(project: u64, intent: u64, statement: &str) -> Result<(), Trouble> {
+    let body = ProposeCriterion {
+        statement: statement.trim().to_owned(),
+        by: myself(),
+    };
+    let path = format!("/v1/projects/{project}/intents/{intent}/criteria");
+    post::<_, trame_api::Intent>(&path, &body).await.map(drop)
+}
+
+/// Approves an intent, as the person signed in. Only a person can.
+pub async fn approve_intent(project: u64, intent: u64) -> Result<(), Trouble> {
+    let body = ApproveIntent { by: myself() };
+    let path = format!("/v1/projects/{project}/intents/{intent}/approval");
+    post::<_, trame_api::Intent>(&path, &body).await.map(drop)
 }
 
 /// One project, as the server holds it now.

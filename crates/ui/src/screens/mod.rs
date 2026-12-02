@@ -8,3 +8,4 @@ pub mod overview;
 pub mod phone;
 pub mod runs;
 pub mod triage;
+pub mod write;

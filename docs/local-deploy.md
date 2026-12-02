@@ -158,8 +158,9 @@ docker compose down
 
 - The app shows real projects. Open http://localhost:4001, type an email
   address, and paste the code from `docker compose logs server`. From
-  there you create an organisation and a project, and invite people.
-  Inside a project the app only reads for now.
+  there you create an organisation and a project, invite people, write
+  an intent and its criteria, approve it, and file a signal. Nothing of
+  this needs a terminal or a repository.
 - The app loads a project when its page opens. Reload the page to see what
   changed since.
 - The sample project is still there, at http://localhost:4001/projects/sample,

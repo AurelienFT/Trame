@@ -14,6 +14,7 @@ use crate::screens::organisation::Organisation;
 use crate::screens::overview::Overview;
 use crate::screens::runs::Runs;
 use crate::screens::triage::Triage;
+use crate::screens::write::NewIntent;
 use crate::view::{Target, nav_counts, project_line};
 
 const MAIN_CSS: Asset = asset!("/assets/main.css");
@@ -46,6 +47,8 @@ mod routes {
                 Overview { project: String },
                 #[route("/intents/:id")]
                 Intent { project: String, id: u64 },
+                #[route("/new-intent")]
+                NewIntent { project: String },
                 #[route("/runs")]
                 Runs { project: String },
                 #[route("/triage")]
@@ -71,30 +74,72 @@ pub fn route_to(target: Target, project: &str) -> Route {
             project,
             id: id.get(),
         },
+        Target::NewIntent => Route::NewIntent { project },
         Target::Runs => Route::Runs { project },
         Target::Triage => Route::Triage { project },
     }
 }
 
-/// The project every screen reads. Provided once it is loaded.
+/// What was last loaded of a project.
 #[derive(Clone)]
 struct Loaded {
-    /// Its name in the address: a number, or `sample`.
-    project: Rc<str>,
     snapshot: Rc<Snapshot>,
     /// When it was loaded: ages are counted from then.
     at: Moment,
 }
 
+/// The project every screen reads. Provided once it is loaded. What was
+/// loaded is a signal: when the project is loaded again, every screen that
+/// reads it is drawn again.
+#[derive(Clone)]
+struct Shown {
+    /// Its name in the address: a number, or `sample`.
+    project: Rc<str>,
+    loaded: Signal<Loaded>,
+}
+
+/// A project a person can change: its number on the server, and how to
+/// load it again once something was changed.
+#[derive(Clone, Copy)]
+pub struct Project {
+    /// Its number on the server.
+    pub number: u64,
+    loaded: Signal<Loaded>,
+}
+
+impl Project {
+    /// Loads the project again, so that the screens show what the server
+    /// now holds. When that fails, what was loaded stays: the next thing
+    /// the person does will say what is wrong.
+    pub async fn refresh(mut self) {
+        if let Ok(snapshot) = server::snapshot(self.number).await {
+            self.loaded.set(Loaded {
+                snapshot: Rc::new(snapshot),
+                at: server::now(),
+            });
+        }
+    }
+}
+
+/// The project being shown, as something a person can change. `None` for
+/// the sample project, which nobody can change.
+pub fn use_project() -> Option<Project> {
+    let shown = use_context::<Shown>();
+    Some(Project {
+        number: shown.project.parse().ok()?,
+        loaded: shown.loaded,
+    })
+}
+
 /// The project being shown.
 pub fn use_snapshot() -> Rc<Snapshot> {
-    use_context::<Loaded>().snapshot
+    use_context::<Shown>().loaded.read().snapshot.clone()
 }
 
 /// The moment the project being shown was loaded. A proof's age is said as
 /// of then, so the page does not contradict itself while it is open.
 pub fn use_loaded_at() -> Moment {
-    use_context::<Loaded>().at
+    use_context::<Shown>().loaded.read().at
 }
 
 /// A line that tells the person what an action did, or did not do.
@@ -178,7 +223,7 @@ fn Opening(project: String) -> Element {
             }
         },
         Some(Ok((snapshot, at))) => rsx! {
-            Frame { project, snapshot: snapshot.clone(), at: at.unix_seconds() }
+            Frame { project, first: snapshot.clone(), at: at.unix_seconds() }
         },
         Some(Err(Trouble::SignedOut)) => rsx! {
             main { class: "main fallback",
@@ -235,7 +280,7 @@ pub fn Go(
     } else {
         class
     };
-    let project = use_context::<Loaded>().project;
+    let project = use_context::<Shown>().project;
     rsx! {
         Link { to: route_to(to, &project), class, {children} }
     }
@@ -244,13 +289,18 @@ pub fn Go(
 /// The frame around every screen of a loaded project: side navigation on
 /// wide windows, a tab bar on phones.
 #[component]
-fn Frame(project: String, snapshot: Rc<Snapshot>, at: u64) -> Element {
+fn Frame(project: String, first: Rc<Snapshot>, at: u64) -> Element {
     let sample = project == SAMPLE;
-    use_context_provider(|| Loaded {
+    // `first` is what opening the project loaded. From then on the signal
+    // holds what is shown, and a refresh writes to it.
+    use_context_provider(|| Shown {
         project: Rc::from(project.as_str()),
-        snapshot: snapshot.clone(),
-        at: Moment::from_unix_seconds(at),
+        loaded: Signal::new(Loaded {
+            snapshot: first,
+            at: Moment::from_unix_seconds(at),
+        }),
     });
+    let snapshot = use_snapshot();
     let counts = nav_counts(&snapshot);
     let route = use_route::<Route>();
     let first_intent = snapshot.intents.first().map(|entry| entry.intent.id());
@@ -424,6 +474,15 @@ mod tests {
             }
             .to_string(),
             "/projects/7/intents/3"
+        );
+        // "new-intent" is its own page, not an intent whose number is unread.
+        assert_eq!(
+            "/projects/7/new-intent".parse::<Route>().ok(),
+            Some(Route::NewIntent { project: project() })
+        );
+        assert_eq!(
+            route_to(Target::NewIntent, "7"),
+            Route::NewIntent { project: project() }
         );
         assert_eq!(
             "/projects/sample/runs".parse::<Route>().ok(),

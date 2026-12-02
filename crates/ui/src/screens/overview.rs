@@ -50,6 +50,7 @@ fn Wide() -> Element {
                     }
                 }
                 button { class: "button primary", r#type: "submit", "Draft criteria" }
+                Go { to: Target::NewIntent, class: "small", "Or write the intent yourself" }
             }
         }
 
