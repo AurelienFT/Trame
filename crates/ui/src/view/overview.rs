@@ -144,7 +144,10 @@ fn needs_you(snapshot: &Snapshot) -> Vec<Need> {
         Need {
             label: "Signals to triage",
             count: snapshot.triage().len(),
-            text: if snapshot.triage().is_empty() {
+            text: if snapshot.proposals.is_none() {
+                // Not "none waiting": nobody knows.
+                "Signals are not grouped into proposals yet.".to_owned()
+            } else if snapshot.triage().is_empty() {
                 "No proposal is waiting.".to_owned()
             } else {
                 format!(
@@ -666,6 +669,27 @@ mod tests {
                     "Decided by Maya · given to every new run"
                 ),
             ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn triage_that_nothing_records_is_not_said_to_be_empty() -> Result<(), Error> {
+        let mut snapshot = sample::build()?;
+        snapshot.proposals = Some(Vec::new());
+        let empty = overview(&snapshot);
+        snapshot.proposals = None;
+        let unrecorded = overview(&snapshot);
+        let text = |view: &Overview| {
+            view.needs_you
+                .iter()
+                .find(|need| need.label == "Signals to triage")
+                .map(|need| need.text.clone())
+        };
+        assert_eq!(text(&empty).as_deref(), Some("No proposal is waiting."));
+        assert_eq!(
+            text(&unrecorded).as_deref(),
+            Some("Signals are not grouped into proposals yet.")
         );
         Ok(())
     }

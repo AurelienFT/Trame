@@ -10,7 +10,30 @@ use crate::view::triage::{Detail, Filter, detail, filters, rows, selected, summa
 
 /// The Triage screen. On a phone it shows one proposal at a time.
 #[component]
-pub fn Triage() -> Element {
+pub fn Triage(project: String) -> Element {
+    // The project is already loaded by the frame around this screen.
+    let _ = project;
+    let snapshot = use_snapshot();
+    // Nothing groups signals into proposals: saying "0 proposals" would be
+    // saying that triage is empty, which nobody knows.
+    if snapshot.proposals.is_none() {
+        let waiting = snapshot.signals.len();
+        return rsx! {
+            div { class: "fallback",
+                h1 { class: "page-title", "Triage" }
+                p { class: "page-lead",
+                    "Signals are not grouped into proposals yet, so there is nothing to triage here."
+                }
+                p { class: "page-lead",
+                    if waiting == 1 {
+                        "1 signal was filed on this project."
+                    } else {
+                        "{waiting} signals were filed on this project."
+                    }
+                }
+            }
+        };
+    }
     rsx! {
         div { class: "wide-only", Wide {} }
         div { class: "phone-only", TriageCard {} }
@@ -135,25 +158,25 @@ fn Selected(detail: Detail) -> Element {
                 button {
                     r#type: "button",
                     class: "button primary accept",
-                    onclick: move |_| notice.not_connected(),
+                    onclick: move |_| notice.nothing_changed(),
                     "Accept as intent"
                 }
                 button {
                     r#type: "button",
                     class: "button wide",
-                    onclick: move |_| notice.not_connected(),
+                    onclick: move |_| notice.nothing_changed(),
                     "Edit criteria"
                 }
                 button {
                     r#type: "button",
                     class: "button wide",
-                    onclick: move |_| notice.not_connected(),
+                    onclick: move |_| notice.nothing_changed(),
                     "Merge into an intent"
                 }
                 button {
                     r#type: "button",
                     class: "button wide quiet",
-                    onclick: move |_| notice.not_connected(),
+                    onclick: move |_| notice.nothing_changed(),
                     "Dismiss"
                 }
             }

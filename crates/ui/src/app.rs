@@ -4,7 +4,11 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
+use trame_core::Moment;
+
+use crate::data::server::{self, Trouble};
 use crate::data::{ProjectClient, Snapshot, sample::SampleClient};
+use crate::screens::home::Home;
 use crate::screens::intent::Intent;
 use crate::screens::overview::Overview;
 use crate::screens::runs::Runs;
@@ -25,56 +29,87 @@ mod routes {
 
     use super::*;
 
-    /// Every screen of the app.
+    /// Every screen of the app. A project's screens live under its own
+    /// address, so a link to one can be shared. `project` is the project's
+    /// number on the server, or `sample` for the sample project.
     #[derive(Debug, Clone, PartialEq, Routable)]
     #[rustfmt::skip]
     pub enum Route {
-        #[layout(Shell)]
-            #[route("/")]
-            Overview {},
-            #[route("/intents/:id")]
-            Intent { id: u64 },
-            #[route("/runs")]
-            Runs {},
-            #[route("/triage")]
-            Triage {},
-            #[route("/:..segments")]
-            NotFound { segments: Vec<String> },
+        #[route("/")]
+        Home {},
+        #[nest("/projects/:project")]
+            #[layout(Shell)]
+                #[route("/")]
+                Overview { project: String },
+                #[route("/intents/:id")]
+                Intent { project: String, id: u64 },
+                #[route("/runs")]
+                Runs { project: String },
+                #[route("/triage")]
+                Triage { project: String },
+            #[end_layout]
+        #[end_nest]
+        #[route("/:..segments")]
+        NotFound { segments: Vec<String> },
     }
 }
 
 pub use routes::Route;
 
-/// The route a target leads to.
-pub fn route_to(target: Target) -> Route {
+/// The name of the sample project in an address.
+pub const SAMPLE: &str = "sample";
+
+/// The route a target leads to, in `project`.
+pub fn route_to(target: Target, project: &str) -> Route {
+    let project = project.to_owned();
     match target {
-        Target::Overview => Route::Overview {},
-        Target::Intent(id) => Route::Intent { id: id.get() },
-        Target::Runs => Route::Runs {},
-        Target::Triage => Route::Triage {},
+        Target::Overview => Route::Overview { project },
+        Target::Intent(id) => Route::Intent {
+            project,
+            id: id.get(),
+        },
+        Target::Runs => Route::Runs { project },
+        Target::Triage => Route::Triage { project },
     }
 }
 
-/// The project every screen reads. Provided once, at the root.
+/// The project every screen reads. Provided once it is loaded.
 #[derive(Clone)]
-struct Loaded(Rc<Snapshot>);
+struct Loaded {
+    /// Its name in the address: a number, or `sample`.
+    project: Rc<str>,
+    snapshot: Rc<Snapshot>,
+    /// When it was loaded: ages are counted from then.
+    at: Moment,
+}
 
 /// The project being shown.
 pub fn use_snapshot() -> Rc<Snapshot> {
-    use_context::<Loaded>().0
+    use_context::<Loaded>().snapshot
+}
+
+/// The moment the project being shown was loaded. A proof's age is said as
+/// of then, so the page does not contradict itself while it is open.
+pub fn use_loaded_at() -> Moment {
+    use_context::<Loaded>().at
 }
 
 /// A line that tells the person what an action did, or did not do.
 #[derive(Clone, Copy)]
-pub struct Notice(Signal<Option<&'static str>>);
+pub struct Notice {
+    text: Signal<Option<&'static str>>,
+    sample: bool,
+}
 
 impl Notice {
-    /// Says that the action changed nothing. There is no server behind the
-    /// app yet, and it must not pretend otherwise.
-    pub fn not_connected(mut self) {
-        self.0.set(Some(
-            "Nothing was changed: this preview shows sample data and is not connected to a project yet.",
-        ));
+    /// Says that the action changed nothing. The app only reads for now,
+    /// and it must not pretend otherwise.
+    pub fn nothing_changed(mut self) {
+        self.text.set(Some(if self.sample {
+            "Nothing was changed: this is the sample project, which nobody can change."
+        } else {
+            "Nothing was changed: this cannot be done from the app yet."
+        }));
     }
 }
 
@@ -86,31 +121,76 @@ pub fn use_notice() -> Notice {
 /// The root component.
 #[component]
 pub fn App() -> Element {
-    // The one place that chooses where data comes from.
-    let loaded = use_hook(|| SampleClient.snapshot().map(Rc::new));
     rsx! {
         document::Title { "Trame" }
         Fonts {}
         document::Stylesheet { href: MAIN_CSS }
-        match loaded {
-            Ok(snapshot) => rsx! {
-                Project { snapshot }
-            },
-            Err(error) => rsx! {
-                main { class: "main fallback",
-                    h1 { class: "page-title", "The project could not be loaded" }
-                    p { class: "page-lead", "{error}" }
-                }
-            },
-        }
+        Router::<Route> {}
+    }
+}
+
+/// Where a project's data comes from. The one place that chooses.
+async fn load(project: &str) -> Result<Snapshot, Trouble> {
+    if project == SAMPLE {
+        // The sample dataset is built in; it only fails if it breaks a
+        // rule of the domain, which its own tests rule out.
+        return SampleClient.snapshot().map_err(|_| Trouble::Unreadable);
+    }
+    match project.parse() {
+        Ok(number) => server::snapshot(number).await,
+        // Not a project's address: the same answer as a project that does
+        // not exist.
+        Err(_) => Err(Trouble::Refused(
+            "there is no project at this address".to_owned(),
+        )),
+    }
+}
+
+/// The frame around a project's screens. It loads the project first: the
+/// screens are only shown once there is something true to show.
+#[component]
+fn Shell(project: String) -> Element {
+    rsx! {
+        // Another project is another load, not the same one with new props.
+        Opening { key: "{project}", project }
     }
 }
 
 #[component]
-fn Project(snapshot: Rc<Snapshot>) -> Element {
-    use_context_provider(|| Loaded(snapshot));
-    rsx! {
-        Router::<Route> {}
+fn Opening(project: String) -> Element {
+    let address = project.clone();
+    let loaded = use_resource(move || {
+        let project = address.clone();
+        async move {
+            load(&project)
+                .await
+                .map(|snapshot| (Rc::new(snapshot), server::now()))
+        }
+    });
+    let state = loaded.read();
+    match &*state {
+        None => rsx! {
+            main { class: "main fallback",
+                p { class: "page-lead", "Opening the project…" }
+            }
+        },
+        Some(Ok((snapshot, at))) => rsx! {
+            Frame { project, snapshot: snapshot.clone(), at: at.unix_seconds() }
+        },
+        Some(Err(Trouble::SignedOut)) => rsx! {
+            main { class: "main fallback",
+                h1 { class: "page-title", "Sign in to open this project" }
+                p { class: "page-lead", "You are not signed in, or your session has ended." }
+                Link { to: Route::Home {}, "Sign in" }
+            }
+        },
+        Some(Err(trouble)) => rsx! {
+            main { class: "main fallback",
+                h1 { class: "page-title", "The project could not be opened" }
+                p { class: "page-lead", "{trouble}" }
+                Link { to: Route::Home {}, "Back to your projects" }
+            }
+        },
     }
 }
 
@@ -139,7 +219,7 @@ fn Fonts() -> Element {
     }
 }
 
-/// A link to a target's screen.
+/// A link to a target's screen, in the project being shown.
 #[component]
 pub fn Go(
     to: Target,
@@ -152,24 +232,34 @@ pub fn Go(
     } else {
         class
     };
+    let project = use_context::<Loaded>().project;
     rsx! {
-        Link { to: route_to(to), class, {children} }
+        Link { to: route_to(to, &project), class, {children} }
     }
 }
 
-/// The frame around every screen: side navigation on wide windows, a tab bar
-/// on phones.
+/// The frame around every screen of a loaded project: side navigation on
+/// wide windows, a tab bar on phones.
 #[component]
-fn Shell() -> Element {
-    let snapshot = use_snapshot();
+fn Frame(project: String, snapshot: Rc<Snapshot>, at: u64) -> Element {
+    let sample = project == SAMPLE;
+    use_context_provider(|| Loaded {
+        project: Rc::from(project.as_str()),
+        snapshot: snapshot.clone(),
+        at: Moment::from_unix_seconds(at),
+    });
     let counts = nav_counts(&snapshot);
     let route = use_route::<Route>();
     let first_intent = snapshot.intents.first().map(|entry| entry.intent.id());
-    let on_overview = matches!(route, Route::Overview {});
+    let on_overview = matches!(route, Route::Overview { .. });
     let on_intent = matches!(route, Route::Intent { .. });
-    let on_runs = matches!(route, Route::Runs {});
-    let on_triage = matches!(route, Route::Triage {});
-    let mut notice = use_context_provider(|| Notice(Signal::new(None)));
+    let on_runs = matches!(route, Route::Runs { .. });
+    let on_triage = matches!(route, Route::Triage { .. });
+    let mut notice = use_context_provider(|| Notice {
+        text: Signal::new(None),
+        sample,
+    });
+    let triage_recorded = snapshot.proposals.is_some();
 
     rsx! {
         // On a phone an intent's page ends with its own action bar.
@@ -182,12 +272,20 @@ fn Shell() -> Element {
                 div { class: "project",
                     span { class: "project-name", "{snapshot.project.name}" }
                     span { class: "project-line", "{project_line(&snapshot)}" }
+                    if sample {
+                        span { class: "project-line", "Sample data, not a real project" }
+                    }
+                    Link { to: Route::Home {}, class: "project-line", "All projects" }
                 }
                 div { class: "nav-group",
                     Go { to: Target::Overview, class: "nav-link", current: on_overview, "Overview" }
                     Go { to: Target::Triage, class: "nav-link", current: on_triage,
                         "Triage"
-                        span { class: "nav-count", "{counts.triage}" }
+                        // No count when nothing groups signals: "0" would
+                        // say that triage is empty.
+                        if triage_recorded {
+                            span { class: "nav-count", "{counts.triage}" }
+                        }
                     }
                     if let Some(intent) = first_intent {
                         Go {
@@ -225,13 +323,13 @@ fn Shell() -> Element {
                     }
                 }
             }
-            if let Some(text) = (notice.0)() {
+            if let Some(text) = (notice.text)() {
                 div { class: "notice", role: "status",
                     span { "{text}" }
                     button {
                         r#type: "button",
                         class: "link-button",
-                        onclick: move |_| notice.0.set(None),
+                        onclick: move |_| notice.text.set(None),
                         "Close"
                     }
                 }
@@ -257,10 +355,10 @@ fn Pending(label: String) -> Element {
 fn NotFound(segments: Vec<String>) -> Element {
     let path = segments.join("/");
     rsx! {
-        div { class: "fallback",
+        main { class: "main fallback",
             h1 { class: "page-title", "Nothing at this address" }
             p { class: "page-lead", "There is no page at /{path}." }
-            Go { to: Target::Overview, "Back to the overview" }
+            Link { to: Route::Home {}, "Back to your projects" }
         }
     }
 }
@@ -271,29 +369,67 @@ mod tests {
     use trame_core::IntentId;
 
     #[test]
-    fn every_target_has_a_route() {
-        assert_eq!(route_to(Target::Overview), Route::Overview {});
+    fn every_target_has_a_route_in_its_project() {
+        let project = || "7".to_owned();
         assert_eq!(
-            route_to(Target::Intent(IntentId::new(3))),
-            Route::Intent { id: 3 }
+            route_to(Target::Overview, "7"),
+            Route::Overview { project: project() }
         );
-        assert_eq!(route_to(Target::Runs), Route::Runs {});
-        assert_eq!(route_to(Target::Triage), Route::Triage {});
+        assert_eq!(
+            route_to(Target::Intent(IntentId::new(3)), "7"),
+            Route::Intent {
+                project: project(),
+                id: 3
+            }
+        );
+        assert_eq!(
+            route_to(Target::Runs, "7"),
+            Route::Runs { project: project() }
+        );
+        assert_eq!(
+            route_to(Target::Triage, SAMPLE),
+            Route::Triage {
+                project: "sample".to_owned()
+            }
+        );
     }
 
     #[test]
     fn routes_round_trip_through_their_address() {
-        assert_eq!("/".parse::<Route>().ok(), Some(Route::Overview {}));
-        assert_eq!(Route::Overview {}.to_string(), "/");
+        let project = || "7".to_owned();
+        assert_eq!("/".parse::<Route>().ok(), Some(Route::Home {}));
+        assert_eq!(Route::Home {}.to_string(), "/");
         assert_eq!(
-            "/intents/3".parse::<Route>().ok(),
-            Some(Route::Intent { id: 3 })
+            "/projects/7".parse::<Route>().ok(),
+            Some(Route::Overview { project: project() })
         );
-        assert_eq!(Route::Intent { id: 3 }.to_string(), "/intents/3");
-        assert_eq!("/runs".parse::<Route>().ok(), Some(Route::Runs {}));
-        assert_eq!("/triage".parse::<Route>().ok(), Some(Route::Triage {}));
+        assert_eq!(
+            "/projects/7/intents/3".parse::<Route>().ok(),
+            Some(Route::Intent {
+                project: project(),
+                id: 3
+            })
+        );
+        assert_eq!(
+            Route::Intent {
+                project: project(),
+                id: 3
+            }
+            .to_string(),
+            "/projects/7/intents/3"
+        );
+        assert_eq!(
+            "/projects/sample/runs".parse::<Route>().ok(),
+            Some(Route::Runs {
+                project: "sample".to_owned()
+            })
+        );
+        assert_eq!(
+            "/projects/7/triage".parse::<Route>().ok(),
+            Some(Route::Triage { project: project() })
+        );
         assert!(matches!(
-            "/intents/three".parse::<Route>(),
+            "/projects/7/intents/three".parse::<Route>(),
             Ok(Route::NotFound { .. })
         ));
         assert!(matches!(

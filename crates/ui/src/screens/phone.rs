@@ -6,11 +6,11 @@
 use dioxus::prelude::*;
 use trame_core::{CriterionId, IntentId};
 
-use crate::app::{Go, use_notice, use_snapshot};
+use crate::app::{Go, use_loaded_at, use_notice, use_snapshot};
 use crate::components::{Rich, VerdictTag};
 use crate::screens::intent::Proof;
 use crate::view::Target;
-use crate::view::intent::{certificate, intent_view};
+use crate::view::intent::{certificate, intent_view, played};
 use crate::view::today::today;
 use crate::view::triage::{Filter, detail, rows};
 
@@ -53,7 +53,7 @@ pub fn Today() -> Element {
                         button {
                             r#type: "button",
                             class: "button phone-button",
-                            onclick: move |_| notice.not_connected(),
+                            onclick: move |_| notice.nothing_changed(),
                             "{option}"
                         }
                     }
@@ -170,7 +170,7 @@ pub fn TriageCard() -> Element {
                     button {
                         r#type: "button",
                         class: "button primary phone-accept",
-                        onclick: move |_| notice.not_connected(),
+                        onclick: move |_| notice.nothing_changed(),
                         "Accept as intent"
                     }
                     div { class: "phone-answers",
@@ -178,7 +178,7 @@ pub fn TriageCard() -> Element {
                             button {
                                 r#type: "button",
                                 class: if quiet { "button phone-button round quiet-text" } else { "button phone-button round" },
-                                onclick: move |_| notice.not_connected(),
+                                onclick: move |_| notice.nothing_changed(),
                                 "{label}"
                             }
                         }
@@ -194,6 +194,7 @@ pub fn TriageCard() -> Element {
 pub fn Validate(id: u64) -> Element {
     let snapshot = use_snapshot();
     let notice = use_notice();
+    let loaded_at = use_loaded_at();
     let mut picked = use_signal(|| None::<CriterionId>);
 
     let Some(view) = intent_view(&snapshot, IntentId::new(id)) else {
@@ -230,6 +231,12 @@ pub fn Validate(id: u64) -> Element {
                         VerdictTag { verdict: row.verdict }
                         span { class: "tone-soft", "{row.chip.clone().unwrap_or_default()}" }
                     }
+                    // How old the proof is, always: an old proof must look old.
+                    if let Some(played) = played(&snapshot, row.id, loaded_at) {
+                        span { class: "phone-meta",
+                            Rich { text: played }
+                        }
+                    }
                 }
             }
         }
@@ -237,8 +244,8 @@ pub fn Validate(id: u64) -> Element {
         if let Some(cert) = cert {
             Proof {
                 cert,
-                on_diff: move |_| notice.not_connected(),
-                on_challenge: move |_| notice.not_connected(),
+                on_diff: move |_| notice.nothing_changed(),
+                on_challenge: move |_| notice.nothing_changed(),
                 actions: false,
             }
         }
@@ -258,13 +265,13 @@ pub fn Validate(id: u64) -> Element {
                 r#type: "button",
                 class: "button validate-button phone-accept",
                 disabled: !view.can_validate,
-                onclick: move |_| notice.not_connected(),
+                onclick: move |_| notice.nothing_changed(),
                 "Validate and ship"
             }
             button {
                 r#type: "button",
                 class: "button phone-button round",
-                onclick: move |_| notice.not_connected(),
+                onclick: move |_| notice.nothing_changed(),
                 "Send back with a note"
             }
         }

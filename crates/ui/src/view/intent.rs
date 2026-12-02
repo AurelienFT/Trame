@@ -2,7 +2,7 @@
 //! the proof behind one criterion.
 
 use trame_core::{
-    Actor, Approval, Basis, CriterionId, Evidence, IntentId, Level, Proof, StepId, Verdict,
+    Actor, Approval, Basis, CriterionId, Evidence, IntentId, Level, Moment, Proof, StepId, Verdict,
 };
 
 use super::{
@@ -226,6 +226,21 @@ fn criterion_row(
         verdict: shown.verdict,
         chip: level_chip(shown),
     }
+}
+
+/// When the proof that decides a criterion was played: the commit and how
+/// long before `now`. `None` without a proof.
+///
+/// It is always said, even for a proof played a moment ago: an old proof
+/// must look old (decision 0007).
+pub fn played(snapshot: &Snapshot, criterion: CriterionId, now: Moment) -> Option<String> {
+    let status = snapshot.status(criterion);
+    let (commit, recorded) = (status.played_at()?, status.recorded_at()?);
+    Some(format!(
+        "Proof played at `{}`, {}",
+        commit.short(),
+        recorded.ago(now)
+    ))
 }
 
 /// One line on what the deciding proof rests on.
@@ -841,6 +856,36 @@ mod tests {
         assert_eq!(row.chip.as_deref(), Some("Tested, needs a second check"));
         let cert = certificate(&snapshot, view.id, row.id).ok_or(Error::NoCriteria)?;
         assert_eq!(cert.owed.as_deref(), Some("Tested, needs a second check."));
+        Ok(())
+    }
+
+    #[test]
+    fn a_proved_criterion_says_the_commit_and_the_age_of_its_proof() -> Result<(), Error> {
+        let snapshot = sample::build()?;
+        let view = guest(&snapshot).ok_or(Error::NoCriteria)?;
+        let proved = view
+            .criteria
+            .iter()
+            .find(|row| snapshot.status(row.id).played_at().is_some())
+            .ok_or(Error::NoCriteria)?;
+        let recorded = snapshot
+            .status(proved.id)
+            .recorded_at()
+            .ok_or(Error::NoCriteria)?;
+        let later = Moment::from_unix_seconds(recorded.unix_seconds() + 12 * 86_400);
+        assert_eq!(
+            played(&snapshot, proved.id, later).as_deref(),
+            Some("Proof played at `a41f9c2`, 12 days ago")
+        );
+        assert_eq!(
+            played(&snapshot, proved.id, recorded).as_deref(),
+            Some("Proof played at `a41f9c2`, just now")
+        );
+
+        // Without a proof there is nothing to date.
+        let autocomplete = snapshot.intents[3].intent.id();
+        let unproved = intent_view(&snapshot, autocomplete).ok_or(Error::NoCriteria)?;
+        assert_eq!(played(&snapshot, unproved.criteria[0].id, later), None);
         Ok(())
     }
 }

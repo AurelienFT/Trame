@@ -1,0 +1,262 @@
+//! The Trame server, as the app reaches it.
+//!
+//! In a browser the API is on the page's own address, under `/v1`, and the
+//! session is a cookie the browser keeps and this code never sees
+//! (decision 0007). Nothing here stores a secret.
+
+use trame_api::account::{FinishSignIn, Me, Person, SignedInBrowser, StartSignIn};
+use trame_api::organisation::{Membership, Project};
+use trame_api::{Problem, Refusal};
+use trame_core::Moment;
+
+use super::Snapshot;
+
+/// Why the server did not give what was asked. `Display` is what the person
+/// reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Trouble {
+    /// Nobody is signed in, or the session ended.
+    SignedOut,
+    /// The server refused, and says why in plain words.
+    Refused(String),
+    /// The server could not be reached.
+    Unreachable,
+    /// The server answered something this app does not understand.
+    Unreadable,
+}
+
+impl std::fmt::Display for Trouble {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SignedOut => write!(f, "You are not signed in."),
+            Self::Refused(why) => write!(f, "{}", sentence(why)),
+            Self::Unreachable => write!(
+                f,
+                "The Trame server cannot be reached. Check your connection and try again."
+            ),
+            Self::Unreadable => write!(
+                f,
+                "The server's answer could not be read. This app may be older than the server: \
+                 reload the page."
+            ),
+        }
+    }
+}
+
+/// The server's reason, as a sentence: capital first, full stop last.
+fn sentence(why: &str) -> String {
+    let mut chars = why.trim().chars();
+    let Some(first) = chars.next() else {
+        return "The server refused.".to_owned();
+    };
+    let mut text: String = first.to_uppercase().chain(chars).collect();
+    if !text.ends_with(['.', '!', '?']) {
+        text.push('.');
+    }
+    text
+}
+
+/// What a refusal means for the person.
+pub fn trouble_from(status: u16, refusal: Option<Refusal>) -> Trouble {
+    match refusal {
+        Some(refusal) if refusal.error == Problem::NotSignedIn => Trouble::SignedOut,
+        Some(refusal) => Trouble::Refused(refusal.message),
+        None if status == 401 => Trouble::SignedOut,
+        None => Trouble::Unreadable,
+    }
+}
+
+/// An organisation the person belongs to, with its projects.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Workspace {
+    /// The organisation and the person's role in it.
+    pub membership: Membership,
+    /// Its projects.
+    pub projects: Vec<Project>,
+}
+
+/// The address of the API: the page's own in a browser.
+#[cfg(target_arch = "wasm32")]
+fn origin() -> Option<String> {
+    web_sys::window()?.location().origin().ok()
+}
+
+/// Outside a browser there is no page: the server on this machine.
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(clippy::unnecessary_wraps)]
+fn origin() -> Option<String> {
+    Some("http://127.0.0.1:4002".to_owned())
+}
+
+fn url(path: &str) -> Result<String, Trouble> {
+    origin()
+        .map(|origin| format!("{origin}{path}"))
+        .ok_or(Trouble::Unreachable)
+}
+
+/// The current moment, by the clock of the machine the app runs on.
+#[cfg(target_arch = "wasm32")]
+pub fn now() -> Moment {
+    // Milliseconds since 1970; a clock before that reads as 1970.
+    let seconds = (js_sys::Date::now() / 1000.0).max(0.0);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    Moment::from_unix_seconds(seconds as u64)
+}
+
+/// The current moment, by the clock of the machine the app runs on.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn now() -> Moment {
+    Moment::now()
+}
+
+async fn read<T: serde::de::DeserializeOwned>(
+    sent: Result<reqwest::Response, reqwest::Error>,
+) -> Result<T, Trouble> {
+    let response = sent.map_err(|_| Trouble::Unreachable)?;
+    let status = response.status();
+    if status.is_success() {
+        return response.json().await.map_err(|_| Trouble::Unreadable);
+    }
+    Err(trouble_from(
+        status.as_u16(),
+        response.json::<Refusal>().await.ok(),
+    ))
+}
+
+async fn get<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, Trouble> {
+    read(reqwest::Client::new().get(url(path)?).send().await).await
+}
+
+async fn post<B: serde::Serialize, T: serde::de::DeserializeOwned>(
+    path: &str,
+    body: &B,
+) -> Result<T, Trouble> {
+    read(
+        reqwest::Client::new()
+            .post(url(path)?)
+            .json(body)
+            .send()
+            .await,
+    )
+    .await
+}
+
+/// An answer with nothing in it.
+#[derive(serde::Deserialize)]
+struct Nothing {}
+
+/// Who is signed in. `Ok(None)` when nobody is.
+pub async fn me() -> Result<Option<Person>, Trouble> {
+    match get::<Me>("/v1/me").await {
+        Ok(me) => Ok(Some(me.person)),
+        Err(Trouble::SignedOut) => Ok(None),
+        Err(trouble) => Err(trouble),
+    }
+}
+
+/// Asks the server to send a sign-in code to `email`.
+pub async fn start_sign_in(email: &str) -> Result<(), Trouble> {
+    let body = StartSignIn {
+        email: email.to_owned(),
+    };
+    post::<_, Nothing>("/v1/sign-in", &body).await.map(drop)
+}
+
+/// Exchanges the code for a session, kept by the browser in a cookie.
+pub async fn finish_sign_in(code: &str) -> Result<Person, Trouble> {
+    let body = FinishSignIn {
+        code: code.trim().to_owned(),
+        cookie: true,
+    };
+    post::<_, SignedInBrowser>("/v1/sign-in/confirm", &body)
+        .await
+        .map(|signed_in| signed_in.person)
+}
+
+/// Ends the session.
+pub async fn sign_out() -> Result<(), Trouble> {
+    // A write without a body says it was built on purpose.
+    let sent = reqwest::Client::new()
+        .post(url("/v1/sign-out")?)
+        .header("x-trame-request", "1")
+        .send()
+        .await;
+    read::<Nothing>(sent).await.map(drop)
+}
+
+/// The organisations the person belongs to, each with its projects.
+pub async fn workspaces() -> Result<Vec<Workspace>, Trouble> {
+    let memberships: Vec<Membership> = get("/v1/organisations").await?;
+    let mut workspaces = Vec::with_capacity(memberships.len());
+    for membership in memberships {
+        let path = format!("/v1/organisations/{}/projects", membership.organisation.id);
+        workspaces.push(Workspace {
+            projects: get(&path).await?,
+            membership,
+        });
+    }
+    Ok(workspaces)
+}
+
+/// One project, as the server holds it now.
+pub async fn snapshot(project: u64) -> Result<Snapshot, Trouble> {
+    let wire: trame_api::snapshot::Snapshot =
+        get(&format!("/v1/projects/{project}/snapshot")).await?;
+    // The states are derived again here and compared with the server's.
+    Snapshot::try_from(wire).map_err(|_| Trouble::Unreadable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn refusal(error: Problem, message: &str) -> Option<Refusal> {
+        Some(Refusal::new(error, message))
+    }
+
+    #[test]
+    fn a_refusal_for_lack_of_session_means_signed_out() {
+        assert_eq!(
+            trouble_from(401, refusal(Problem::NotSignedIn, "sign in first")),
+            Trouble::SignedOut
+        );
+        // Also when the body could not be read.
+        assert_eq!(trouble_from(401, None), Trouble::SignedOut);
+    }
+
+    #[test]
+    fn another_refusal_keeps_the_servers_words_as_a_sentence() {
+        let trouble = trouble_from(
+            422,
+            refusal(
+                Problem::SignInCodeRefused,
+                "this sign-in code is not valid: ask for a new one",
+            ),
+        );
+        assert_eq!(
+            trouble.to_string(),
+            "This sign-in code is not valid: ask for a new one."
+        );
+        assert_eq!(
+            trouble_from(404, refusal(Problem::NotAllowed, "No.")).to_string(),
+            "No."
+        );
+    }
+
+    #[test]
+    fn an_answer_that_cannot_be_read_says_so_and_blames_nobody() {
+        assert_eq!(trouble_from(500, None), Trouble::Unreadable);
+        assert!(Trouble::Unreadable.to_string().contains("reload the page"));
+        assert!(
+            Trouble::Unreachable
+                .to_string()
+                .contains("cannot be reached")
+        );
+    }
+
+    #[test]
+    fn the_clock_is_after_this_code_was_written() {
+        // 2026-01-01.
+        assert!(now() > Moment::from_unix_seconds(1_767_225_600));
+    }
+}
