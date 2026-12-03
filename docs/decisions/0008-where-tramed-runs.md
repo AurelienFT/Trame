@@ -84,7 +84,9 @@ Everything is in `deploy/`, and `docs/deploy.md` says how to use it.
 4. **Building on the machine.** It needs no registry and no secret in CI,
    but compiling takes memory and minutes. The other way is for CI to
    publish images and for the machine to pull them.
-5. **The landing page is not part of this.** It stays where it is hosted
+5. ~~The landing page is not part of this.~~ Since decision 0010 the
+   machine serves it at `/`, from the `landing/` folder of the repository.
+   Before that: it stays where it is hosted
    today.
 
 ## Not known yet

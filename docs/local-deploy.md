@@ -1,4 +1,4 @@
-# Running Tramed's sites on your machine
+# Running Tramed on your machine
 
 `compose.yaml` at the repository root starts the landing page, the app, the
 server and its Postgres in Docker, so you can look at them in a browser. It is for looking, not for
@@ -17,13 +17,17 @@ docker compose up --build -d
 
 | What | Address | Source |
 | --- | --- | --- |
-| Landing page | http://localhost:4000 | `landing/` |
-| App | http://localhost:4001 | `crates/ui`, built for the web |
+| Landing page | http://localhost:4001 | `landing/` |
+| App | http://localhost:4001/login, and every address but `/` | `crates/ui`, built for the web |
 | API, as the app reaches it | http://localhost:4001/v1 | passed on to the server |
 | Server | http://localhost:4002 | `crates/server` |
 | Postgres | localhost:4003 | `postgres:18-alpine`, user and password `tramed` |
 
 All listen on this machine only (`127.0.0.1`).
+
+The landing page, the app and the API are one site, as they are at
+`tramed.app` (decisions 0008 and 0010): the landing page is at `/`, the app
+is everywhere else.
 
 The app and the API share one address: the browser talks to one site, and
 its session is kept in a cookie the page's code cannot read (decision 0007).
@@ -206,3 +210,5 @@ docker compose down
 - For work on the app itself, `dx serve --web` in `crates/ui` is faster:
   it reloads on each change. This setup is for seeing everything together.
 - The Markdown notes in `landing/` are not served.
+- The app's image holds no landing page: `compose.yaml` gives it the
+  `landing/` folder. Started without it, `/` is the app's first page.

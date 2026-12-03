@@ -55,6 +55,12 @@ docker compose -f deploy/compose.yaml logs server
 `/v1/health` answers 200 when the server and its database both answer, and
 503 otherwise. It needs no credential and says nothing else.
 
+## What is served
+
+One site: the landing page at `/`, read from the `landing/` folder of the
+repository, and the app at every other address (`/login`,
+`/<organisation>/<project>`). The API is under `/v1`.
+
 ## What is reachable
 
 Only the proxy, on ports 80 and 443. Port 80 is for obtaining the

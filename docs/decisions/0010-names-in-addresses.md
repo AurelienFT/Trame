@@ -83,6 +83,20 @@ Pull request b, as built:
 - Opening a project asks the server twice: what the address leads to,
   then the project.
 
+Pull request c, as built:
+
+- One nginx answers for the whole site. `/` is the landing page. Any other
+  address is, in this order: a file of the app, a file of the landing page
+  (`styles.css`), a page of the app.
+- The landing page is not in the app's image: the `landing/` folder is
+  given to the container, locally and in production. A change to it needs
+  no rebuild.
+- The landing page has a "Sign in" link to `/login`. It does not know
+  whether the person is signed in: `/login` then shows their projects.
+- Locally the landing page no longer has a port of its own.
+- It is still deployed to Cloudflare on its own (`wrangler.jsonc`). That
+  is Aurélien's to remove.
+
 Renaming an organisation or a project comes after, with its page. The
 schema is ready for it: a project's name is no longer in the append-only
 `projects` table.
