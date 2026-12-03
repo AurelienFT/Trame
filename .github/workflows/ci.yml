@@ -10,6 +10,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Whether this repository can report its test runs to a Tramed server:
+  # the token is a secret, absent on a fork's pull request.
+  CAN_REPORT: ${{ secrets.TRAMED_TOKEN != '' }}
 
 jobs:
   check:
@@ -36,12 +39,34 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      # What the tests print is kept: it is what is reported to Tramed below.
+      # `pipefail`, or a failing test would be hidden by `tee`.
+      - run: |
+          set -o pipefail
+          cargo test --workspace 2>&1 | tee test-run.txt
       # The tests that need Postgres are ignored by default, so that they are
       # reported as not run where there is none. Here there is one.
-      - run: cargo test -p tramed-server -- --ignored
+      - run: |
+          set -o pipefail
+          cargo test -p tramed-server -- --ignored 2>&1 | tee test-run-postgres.txt
         env:
           TRAMED_TEST_POSTGRES_URL: postgres://tramed:tramed@localhost:5432/postgres
+      # Tramed plays its own proofs (decision 0011): tells the server which
+      # tests passed and failed at this commit. Also when a test failed:
+      # that is what turns a criterion "Broken". On a branch other than
+      # main the server records nothing. Never fails the job.
+      #
+      # Does nothing until the repository is connected to a server
+      # (`[server]` in tramed.toml) and a token is in the TRAMED_TOKEN
+      # secret: see docs/ci.md.
+      - name: Report the test run to Tramed
+        if: ${{ !cancelled() && env.CAN_REPORT == 'true' }}
+        continue-on-error: true
+        run: >-
+          cargo run --quiet -p tramed-cli -- ci report
+          --cargo-test test-run.txt --cargo-test test-run-postgres.txt
+        env:
+          TRAMED_TOKEN: ${{ secrets.TRAMED_TOKEN }}
       # The domain types must build for the browser, without the SQLite backend.
       - run: cargo check -p tramed-core --no-default-features --target wasm32-unknown-unknown
       # So must what crosses the network: the app decodes it.

@@ -117,7 +117,10 @@ impl Machine {
             .current_dir(self.repo.path())
             .env("TRAMED_CONFIG_DIR", self.config.path())
             .env_remove("TRAMED_TOKEN")
-            .env_remove("CLAUDE_PROJECT_DIR");
+            .env_remove("CLAUDE_PROJECT_DIR")
+            // These tests may themselves run in CI.
+            .env_remove("GITHUB_HEAD_REF")
+            .env_remove("GITHUB_REF_NAME");
         command
     }
 
@@ -831,6 +834,184 @@ fn importing_needs_something_to_import_and_a_new_project() -> TestResult {
         online.remote().projects(&session, organisation)?[0]
             .imported
             .is_none()
+    );
+    Ok(())
+}
+
+// --- CI reports a test run ---------------------------------------------------
+
+/// Commits a file in the machine's repository, on `main`, and returns the
+/// commit.
+fn commit_something(machine: &Machine) -> Result<String, Failure> {
+    std::fs::write(machine.repo.path().join("file.txt"), "content")?;
+    for args in [
+        &["add", "-A"][..],
+        &["commit", "-q", "-m", "work"],
+        &["branch", "-M", "main"],
+    ] {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(machine.repo.path())
+            .output()?;
+        assert!(out.status.success(), "git {args:?}: {}", stderr(&out));
+    }
+    let out = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(machine.repo.path())
+        .output()?;
+    Ok(stdout(&out).trim().to_owned())
+}
+
+#[test]
+fn ci_reports_a_test_run_and_the_proofs_are_played_again() -> TestResult {
+    use tramed_core::{CommitSha, CriterionId, Evidence, Level, ProofProposal, Verdict};
+
+    let online = Online::start()?;
+    let (ada, _, _) = ada_signed_in(&online)?;
+    let server = online.address.as_str();
+    assert!(
+        ada.tramed(&["init", "--server", server, "--new", "engine"])?
+            .status
+            .success()
+    );
+    ada.tramed(&["intent", "propose", "--title", "Store", "--reason", "r"])?;
+    ada.tramed(&["intent", "criterion", "1", "What is written is kept"])?;
+    let head = commit_something(&ada)?;
+
+    // A session attached a proof that names its tests, some commits ago.
+    let mut store = HttpStore::new(server, 1).signed_in(&ada.token(&online)?);
+    store.attach_proof(ProofProposal {
+        criterion: CriterionId::new(1),
+        commit: CommitSha::parse(&"a".repeat(40))?,
+        verdict: Verdict::Established,
+        claimed_level: Level::T2,
+        evidence: Evidence::Test {
+            name: "store::tests::kept, read_back".into(),
+        },
+        covers: Vec::new(),
+        author: Actor::agent("claude")?,
+    })?;
+
+    // CI ran the tests. What cargo printed, and what another tool wrote.
+    let results = ada.repo.path().join("cargo-test.txt");
+    std::fs::write(
+        &results,
+        "running 2 tests\ntest store::tests::kept ... ok\ntest other ... ok\n",
+    )?;
+    let junit = ada.repo.path().join("junit.xml");
+    std::fs::write(
+        &junit,
+        r#"<testsuite><testcase classname="it" name="read_back"/></testsuite>"#,
+    )?;
+    let (results, junit) = (results.display().to_string(), junit.display().to_string());
+
+    // The branch checked out is the project's main branch.
+    let out = ada.tramed(&["ci", "report", "--cargo-test", &results, "--junit", &junit])?;
+    assert!(out.status.success(), "{}", stderr(&out));
+    let said = stdout(&out);
+    let short: String = head.chars().take(7).collect();
+    assert!(
+        said.contains(&format!("Reported 3 tests at {short} on main.")),
+        "{said}"
+    );
+    assert!(
+        said.contains("intent 1, criterion 1  Done · Tested"),
+        "{said}"
+    );
+
+    let proofs = store.proofs_for(CriterionId::new(1))?;
+    assert_eq!(proofs.len(), 2);
+    assert_eq!(proofs[1].commit().as_str(), head);
+    assert_eq!(proofs[1].author(), &Actor::integration("ci")?);
+    assert_eq!(proofs[1].verdict(), Verdict::Established);
+    let shown = stdout(&ada.tramed(&["intent", "show", "1"])?);
+    assert!(
+        shown.contains(&format!("Done · Tested at {short}")),
+        "{shown}"
+    );
+
+    // A pull request breaks a test: it is told, and nothing is recorded.
+    std::fs::write(&results, "test store::tests::kept ... FAILED\n")?;
+    let out = ada
+        .command(&["ci", "report", "--cargo-test", &results, "--junit", &junit])
+        .env("GITHUB_HEAD_REF", "feat/faster")
+        .env("GITHUB_REF_NAME", "12/merge")
+        .stdin(Stdio::null())
+        .output()?;
+    assert!(out.status.success(), "{}", stderr(&out));
+    let said = stdout(&out);
+    assert!(said.contains("on feat/faster."), "{said}");
+    assert!(
+        said.contains(
+            "Only main decides the state of this project's criteria: nothing was recorded."
+        ),
+        "{said}"
+    );
+    assert!(said.contains("Broken: store::tests::kept failed"), "{said}");
+    assert_eq!(store.proofs_for(CriterionId::new(1))?.len(), 2);
+
+    // The same on main, at a commit CI names itself, is recorded.
+    let later = "c".repeat(40);
+    let out = ada.tramed(&[
+        "ci",
+        "report",
+        "--cargo-test",
+        &results,
+        "--junit",
+        &junit,
+        "--branch",
+        "main",
+        "--commit",
+        &later,
+    ])?;
+    assert!(out.status.success(), "{}", stderr(&out));
+    let proofs = store.proofs_for(CriterionId::new(1))?;
+    assert_eq!(proofs.len(), 3);
+    assert_eq!(proofs[2].verdict(), Verdict::Broken);
+    assert_eq!(proofs[2].commit().as_str(), later);
+    Ok(())
+}
+
+#[test]
+fn a_report_that_cannot_be_made_says_why_and_fails() -> TestResult {
+    let online = Online::start()?;
+    let (ada, _, _) = ada_signed_in(&online)?;
+    let results = ada.repo.path().join("cargo-test.txt");
+    std::fs::write(&results, "test a_test ... ok\n")?;
+    let results = results.display().to_string();
+    commit_something(&ada)?;
+
+    let fails_saying = |out: Output, why: &str| {
+        assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+        assert!(stderr(&out).contains(why), "{}", stderr(&out));
+    };
+    // Not connected to a server.
+    fails_saying(
+        ada.tramed(&["ci", "report", "--cargo-test", &results])?,
+        "not connected to a server",
+    );
+    assert!(
+        ada.tramed(&["init", "--server", &online.address, "--new", "engine"])?
+            .status
+            .success()
+    );
+    // No results, results that are not there, results with no test in them.
+    fails_saying(ada.tramed(&["ci", "report"])?, "give the test results");
+    fails_saying(
+        ada.tramed(&["ci", "report", "--junit", "nowhere.xml"])?,
+        "nowhere.xml",
+    );
+    let empty = ada.repo.path().join("empty.txt");
+    std::fs::write(&empty, "Compiling\n")?;
+    fails_saying(
+        ada.tramed(&["ci", "report", "--cargo-test", &empty.display().to_string()])?,
+        "no test was found",
+    );
+    // No token on this machine, as in a CI job whose secret is not set.
+    std::fs::remove_file(ada.credentials())?;
+    fails_saying(
+        ada.tramed(&["ci", "report", "--cargo-test", &results])?,
+        "Run `tramed login`",
     );
     Ok(())
 }

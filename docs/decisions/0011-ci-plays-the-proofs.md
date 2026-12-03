@@ -68,6 +68,21 @@ Anything that reaches the project with a token can report.
 | a | This record; the rule in `core`; the route and the main-branch setting on the server | A reported run on main moves the criteria; one on a branch moves nothing |
 | b | `tramed ci report`, reading JUnit XML and `cargo test` output; the step in Tramed's own CI; what an agent is told about naming tests | A push to main updates Tramed's own proofs |
 
+Pull request b, as built:
+
+- `tramed ci report --junit <file> --cargo-test <file>` reads the results,
+  sends them, and prints what was played. `docs/ci.md` says how to use it.
+- The two formats are read by the binary itself, with no library. From
+  JUnit XML it reads the `<testcase>` elements and nothing else: a test is
+  `<classname>.<name>`, failed if it holds a `<failure>` or an `<error>`,
+  not run if it holds a `<skipped>`.
+- It exits with 1 when it could not report, and with 0 otherwise,
+  whatever the tests did.
+- An agent attaching a test proof is told how to name tests, and is told
+  when its proof names none that CI can find.
+- Tramed's own CI reports after its tests, once the repository is
+  connected to a server and holds a token.
+
 ## To confirm
 
 1. **A proof whose tests did not all run is not played**, even when the
