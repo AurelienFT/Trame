@@ -97,7 +97,7 @@ pub fn definitions() -> Value {
                     "criterion": { "type": "integer", "minimum": 1, "description": "The criterion's number, as shown by read_memory." },
                     "verdict": { "type": "string", "enum": ["done", "to_do", "gap_found", "broken"], "description": "done: the criterion holds. to_do: work remains. gap_found: the reasoning misses a case. broken: a failing case is confirmed." },
                     "evidence": { "type": "string", "enum": ["claim", "code", "test", "fix"], "description": "claim: your word only. code: code you cite at this commit. test: a test or command kept in the repository. fix: for a bug fix, a test that failed before the fix and passes now." },
-                    "detail": { "type": "string", "description": "For claim: what you claim. For code: why the cited code shows it. For test and fix: the test name or the command." },
+                    "detail": { "type": "string", "description": "For claim: what you claim. For code: why the cited code shows it. For test and fix: the names of the tests, exactly as the test tool prints them, separated by commas, and nothing else (`store::tests::kept, store::tests::read_back`). The project's CI plays the proof again at each commit by finding these names in its test run; a sentence or a command is not a name and cannot be played." },
                     "location": { "type": "string", "description": "Required for code evidence: where the code is, for example crates/core/src/plan.rs:42." },
                     "covers": { "type": "array", "items": { "type": "string" }, "description": "Files or directories the proof depends on, relative to the repository root." }
                 },
@@ -452,6 +452,12 @@ fn attach_proof(
     }
 
     let named_files = !covers.is_empty();
+    // Only a proof backed by a test can be played again by CI, and only if
+    // it says which tests.
+    let names_no_test = matches!(
+        evidence,
+        Evidence::Test { .. } | Evidence::FixConfirmed { .. }
+    ) && evidence.test_names().is_empty();
     let proof = store
         .attach_proof(ProofProposal {
             criterion,
@@ -474,6 +480,11 @@ fn attach_proof(
     if !named_files {
         out.push_str(
             " It names no files: name the ones it depends on, so that a later change to them can be pointed out.",
+        );
+    }
+    if names_no_test {
+        out.push_str(
+            " It names no test that CI can find: give the tests' names as the test tool prints them, separated by commas, with no sentence around them, so that CI can play this proof again.",
         );
     }
     Ok(out)

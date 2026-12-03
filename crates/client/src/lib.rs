@@ -339,6 +339,21 @@ impl Server {
         )
     }
 
+    /// Reports a test run of the project's CI. The server plays again the
+    /// proofs that name its tests and says what it did.
+    pub fn report_test_run(
+        &self,
+        secret: &str,
+        project: u64,
+        run: &tramed_api::ci::TestRun,
+    ) -> Result<tramed_api::ci::Replayed, Failure> {
+        self.post(
+            Some(secret),
+            &format!("/v1/projects/{project}/test-runs"),
+            run,
+        )
+    }
+
     /// Adds a project that holds what `archive` holds: everything a local
     /// database recorded, with its numbers, authors and dates. Approvals
     /// are not part of an archive.

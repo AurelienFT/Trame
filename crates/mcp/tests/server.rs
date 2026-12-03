@@ -513,7 +513,7 @@ fn proof_args(extra: Value) -> Value {
         "criterion": 1,
         "verdict": "done",
         "evidence": "test",
-        "detail": "cargo test -p tramed-cli list",
+        "detail": "intent::tests::lists_every_intent",
         "covers": ["crates/cli"]
     });
     if let (Some(args), Some(extra)) = (args.as_object_mut(), extra.as_object()) {
@@ -522,6 +522,25 @@ fn proof_args(extra: Value) -> Value {
         }
     }
     args
+}
+
+#[test]
+fn a_test_proof_is_told_when_it_names_no_test_ci_can_find() -> TestResult {
+    let hint = "It names no test that CI can find";
+    let mut client = working_client()?;
+    // A command is not a name.
+    let command = json!({ "detail": "cargo test -p tramed-cli list" });
+    let text = client.ok("attach_proof", proof_args(command))?;
+    assert!(text.contains(hint), "{text}");
+    // Names, as the test tool prints them.
+    let named = json!({ "detail": "store::tests::kept, store::tests::read_back" });
+    let text = client.ok("attach_proof", proof_args(named))?;
+    assert!(!text.contains(hint), "{text}");
+    // A proof that is not a test has no test to name.
+    let claim = json!({ "evidence": "claim", "detail": "I checked" });
+    let text = client.ok("attach_proof", proof_args(claim))?;
+    assert!(!text.contains(hint), "{text}");
+    Ok(())
 }
 
 #[test]

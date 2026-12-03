@@ -1,6 +1,7 @@
 //! The `tramed` binary.
 
 mod account;
+mod ci;
 mod claude_code;
 mod config;
 mod credentials;
@@ -87,6 +88,32 @@ enum Command {
     /// Work with intents: a feature or fix, its reason and its criteria.
     #[command(subcommand)]
     Intent(IntentCommand),
+    /// For the project's CI.
+    #[command(subcommand)]
+    Ci(CiCommand),
+}
+
+#[derive(Debug, Subcommand)]
+enum CiCommand {
+    /// Tell the server which tests passed and failed at this commit, so
+    /// that the proofs that name them are played again. Tramed runs no
+    /// test: give it what your test tool wrote. Needs `TRAMED_TOKEN`.
+    Report {
+        /// A JUnit XML file. Can be given several times.
+        #[arg(long, value_name = "FILE")]
+        junit: Vec<std::path::PathBuf>,
+        /// A file holding what `cargo test` printed. Can be given several
+        /// times.
+        #[arg(long, value_name = "FILE")]
+        cargo_test: Vec<std::path::PathBuf>,
+        /// The commit the tests ran on. Defaults to the one checked out.
+        #[arg(long)]
+        commit: Option<String>,
+        /// The branch that commit is on. Defaults to what CI says, then to
+        /// the branch checked out.
+        #[arg(long)]
+        branch: Option<String>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -307,6 +334,21 @@ fn run(cli: Cli) -> Result<ExitCode, CliError> {
             } else {
                 ExitCode::FAILURE
             })
+        }
+        Command::Ci(CiCommand::Report {
+            junit,
+            cargo_test,
+            commit,
+            branch,
+        }) => {
+            let asked = ci::Report {
+                junit,
+                cargo_test,
+                commit,
+                branch,
+            };
+            print!("{}", ci::report(&current_dir()?, asked)?);
+            Ok(ExitCode::SUCCESS)
         }
         Command::Login { server, email } => {
             let server = server_named(server)?;

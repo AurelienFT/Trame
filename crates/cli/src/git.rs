@@ -58,6 +58,14 @@ impl Git {
             .map_err(|e| CliError::Git(e.to_string()))
     }
 
+    /// The branch checked out. `None` when a commit is checked out on its
+    /// own, as CI does.
+    pub fn branch(&self) -> Result<Option<String>, CliError> {
+        let out = self.run(&["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+        let name = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        Ok((out.status.success() && !name.is_empty()).then_some(name))
+    }
+
     /// The person at the keyboard, from `git config user.name`.
     pub fn person(&self) -> Result<Actor, CliError> {
         let out = self.run(&["config", "user.name"])?;

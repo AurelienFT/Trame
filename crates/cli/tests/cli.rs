@@ -393,7 +393,7 @@ fn the_whole_loop_from_an_agents_proof_to_what_the_person_sees() -> TestResult {
             ("start_run", serde_json::json!({ "intent": 1 })),
             (
                 "attach_proof",
-                serde_json::json!({ "criterion": 1, "verdict": "done", "evidence": "test", "detail": "cargo test list", "covers": ["src"] }),
+                serde_json::json!({ "criterion": 1, "verdict": "done", "evidence": "test", "detail": "intent::tests::lists_every_intent", "covers": ["src"] }),
             ),
         ],
     )?;
@@ -411,7 +411,7 @@ fn the_whole_loop_from_an_agents_proof_to_what_the_person_sees() -> TestResult {
         p,
         &[(
             "attach_proof",
-            serde_json::json!({ "criterion": 1, "verdict": "done", "evidence": "test", "detail": "cargo test list", "covers": ["src"] }),
+            serde_json::json!({ "criterion": 1, "verdict": "done", "evidence": "test", "detail": "intent::tests::lists_every_intent", "covers": ["src"] }),
         )],
     )?;
     assert!(!proved[0].1, "{proved:?}");
