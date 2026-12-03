@@ -182,6 +182,7 @@ mod tests {
                     name: (*name).to_owned(),
                     organisation: id,
                     address: tramed_api::address::plain(name),
+                    main_branch: "main".to_owned(),
                     imported: None,
                 })
                 .collect(),

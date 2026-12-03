@@ -85,6 +85,9 @@ pub enum Removal {
     LastOwner,
 }
 
+/// The branch a new project takes as the one that decides.
+pub const DEFAULT_MAIN_BRANCH: &str = "main";
+
 /// A project, as the organisation sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectInfo {
@@ -97,6 +100,8 @@ pub struct ProjectInfo {
     /// Its name in an address. No two projects of one organisation share
     /// one.
     pub address: String,
+    /// The branch that decides the state of its criteria.
+    pub main_branch: String,
     /// Set when the project was moved here from a local database.
     pub imported: Option<Import>,
 }
@@ -118,6 +123,7 @@ impl From<&ProjectInfo> for wire::Project {
             name: project.name.clone(),
             organisation: project.organisation,
             address: project.address.clone(),
+            main_branch: project.main_branch.clone(),
             imported: project.imported.as_ref().map(|import| wire::Import {
                 by: import.by.clone(),
                 at: import.at.unix_seconds(),

@@ -282,5 +282,5 @@ with the rule "a new commit reopens the criteria it touches".
 
 ## Still open
 
-With CI reporting from several branches, which branch decides the state of
-a criterion. Settled with pull request 13.
+Nothing. Which branch decides when CI reports from several was settled on
+2026-12-03: the main branch alone (decision 0011).

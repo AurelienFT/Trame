@@ -84,6 +84,9 @@ pub struct Project {
     /// `/<organisation>/<address>`. No two projects of one organisation
     /// share one.
     pub address: String,
+    /// The branch that decides the state of its criteria: only a test run
+    /// on it records proofs.
+    pub main_branch: String,
     /// Present when the project was moved to the server from a local
     /// database.
     #[serde(default, skip_serializing_if = "Option::is_none")]

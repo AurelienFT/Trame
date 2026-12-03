@@ -83,6 +83,10 @@ impl Projects for Slow {
         self.inner.import(organisation, named, archive, by)
     }
 
+    fn set_main_branch(&self, project: u64, branch: &str) -> Result<(), StoreError> {
+        self.inner.set_main_branch(project, branch)
+    }
+
     fn reachable(&self) -> Result<(), StoreError> {
         let _ = self.asked.send(());
         std::thread::sleep(Duration::from_millis(400));

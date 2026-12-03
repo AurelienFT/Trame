@@ -23,6 +23,7 @@ pub mod level;
 pub mod path;
 pub mod plan;
 pub mod proof;
+pub mod replay;
 pub mod run;
 pub mod signal;
 pub mod snapshot;
