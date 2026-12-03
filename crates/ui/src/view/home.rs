@@ -183,6 +183,7 @@ mod tests {
                     organisation: id,
                     address: tramed_api::address::plain(name),
                     main_branch: "main".to_owned(),
+                    play_again_after_days: Some(30),
                     imported: None,
                 })
                 .collect(),

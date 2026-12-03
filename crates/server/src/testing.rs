@@ -16,7 +16,8 @@ use tramed_core::{Archive, Moment, SqliteStore, Store, StoreError};
 use crate::accounts::{Accounts, Caller, Digest, Mailer, Person, first_name_for};
 use crate::http::{App, Projects};
 use crate::organisations::{
-    DEFAULT_MAIN_BRANCH, Import, Member, Organisation, Organisations, ProjectInfo, Removal, Role,
+    DEFAULT_MAIN_BRANCH, DEFAULT_PLAY_AGAIN_AFTER_DAYS, Import, Member, Organisation,
+    Organisations, ProjectInfo, Removal, Role,
 };
 
 /// Projects kept as SQLite files in a temporary directory.
@@ -80,6 +81,7 @@ impl Projects for SqliteProjects {
             organisation,
             address: address.to_owned(),
             main_branch: DEFAULT_MAIN_BRANCH.to_owned(),
+            play_again_after_days: Some(DEFAULT_PLAY_AGAIN_AFTER_DAYS),
             imported: None,
         };
         SqliteStore::open(self.path(project.id))?;
@@ -138,6 +140,7 @@ impl Projects for SqliteProjects {
             organisation,
             address: address.to_owned(),
             main_branch: DEFAULT_MAIN_BRANCH.to_owned(),
+            play_again_after_days: Some(DEFAULT_PLAY_AGAIN_AFTER_DAYS),
             imported: Some(Import {
                 by: by.to_owned(),
                 at: Moment::now(),
@@ -159,6 +162,20 @@ impl Projects for SqliteProjects {
         match known.iter_mut().find(|p| p.id == project) {
             Some(found) => {
                 found.main_branch = branch.to_owned();
+                Ok(())
+            }
+            None => Err(StoreError::NotFound {
+                what: "project",
+                id: project,
+            }),
+        }
+    }
+
+    fn set_play_again_after(&self, project: u64, days: Option<u32>) -> Result<(), StoreError> {
+        let mut known = self.known()?;
+        match known.iter_mut().find(|p| p.id == project) {
+            Some(found) => {
+                found.play_again_after_days = days;
                 Ok(())
             }
             None => Err(StoreError::NotFound {

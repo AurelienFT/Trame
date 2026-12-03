@@ -65,6 +65,22 @@ impl CriterionStatus {
         }
     }
 
+    /// Whether the proof behind a "Done" is due to be played again: it was
+    /// played more than `after_days` days before `now` (decision 0007).
+    ///
+    /// Only a "Done" gets old this way. Work that is owed, a gap or a
+    /// failing case already asks for attention, whatever its age.
+    pub fn is_due(&self, now: Moment, after_days: u32) -> bool {
+        const DAY: u64 = 24 * 60 * 60;
+        match (self.verdict, self.recorded_at()) {
+            (Verdict::Established, Some(played)) => {
+                now.unix_seconds().saturating_sub(played.unix_seconds())
+                    > u64::from(after_days) * DAY
+            }
+            _ => false,
+        }
+    }
+
     /// One line in plain words, as seen at `now`: the verdict, the level,
     /// the commit and the age of the deciding proof, and what is missing.
     /// For example `Done · Tested at a1b2c3d, 12 days ago` or
@@ -231,6 +247,39 @@ mod tests {
             criterion_status(&broken).summary(day(3)),
             "Broken · Tested at bbbbbbb, 2 days ago · A failing case is confirmed."
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_done_is_due_once_its_proof_is_older_than_the_limit() -> Result<(), Error> {
+        // Played on day 1.
+        let done = criterion_status(&[proof(1, 'a', Verdict::Established, Level::T2)?]);
+        assert!(!done.is_due(day(1), 30));
+        assert!(
+            !done.is_due(day(31), 30),
+            "exactly the limit is not past it"
+        );
+        assert!(done.is_due(day(32), 30));
+        assert!(done.is_due(day(400), 30));
+        // A reader's clock that is behind never makes a proof due.
+        assert!(!done.is_due(day(0), 30));
+        // Played again on day 40: the newer proof is the one that ages.
+        let again = criterion_status(&[
+            proof(1, 'a', Verdict::Established, Level::T2)?,
+            proof(40, 'b', Verdict::Established, Level::T2)?,
+        ]);
+        assert!(!again.is_due(day(60), 30));
+        assert!(again.is_due(day(71), 30));
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_done_is_due_to_be_played_again() -> Result<(), Error> {
+        for verdict in [Verdict::Owed, Verdict::Invalid, Verdict::Broken] {
+            let status = criterion_status(&[proof(1, 'a', verdict, Level::T2)?]);
+            assert!(!status.is_due(day(400), 30), "{verdict:?}");
+        }
+        assert!(!criterion_status(&[]).is_due(day(400), 30));
         Ok(())
     }
 

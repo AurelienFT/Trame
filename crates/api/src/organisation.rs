@@ -87,6 +87,10 @@ pub struct Project {
     /// The branch that decides the state of its criteria: only a test run
     /// on it records proofs.
     pub main_branch: String,
+    /// After how many days a proof behind a "Done" is due to be played
+    /// again. Absent when the project asks for no such reminder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play_again_after_days: Option<u32>,
     /// Present when the project was moved to the server from a local
     /// database.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -45,6 +45,10 @@ impl Projects for Down {
         Err(StoreError::Backend("password=hunter2 rejected".into()))
     }
 
+    fn set_play_again_after(&self, _: u64, _: Option<u32>) -> Result<(), StoreError> {
+        Err(StoreError::Backend("password=hunter2 rejected".into()))
+    }
+
     fn import(
         &self,
         _: u64,

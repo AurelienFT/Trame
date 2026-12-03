@@ -85,6 +85,9 @@ pub enum Removal {
     LastOwner,
 }
 
+/// After how many days a new project's proofs are due to be played again.
+pub const DEFAULT_PLAY_AGAIN_AFTER_DAYS: u32 = 30;
+
 /// The branch a new project takes as the one that decides.
 pub const DEFAULT_MAIN_BRANCH: &str = "main";
 
@@ -102,6 +105,9 @@ pub struct ProjectInfo {
     pub address: String,
     /// The branch that decides the state of its criteria.
     pub main_branch: String,
+    /// After how many days a proof behind a "Done" is due to be played
+    /// again. `None`: no reminder.
+    pub play_again_after_days: Option<u32>,
     /// Set when the project was moved here from a local database.
     pub imported: Option<Import>,
 }
@@ -124,6 +130,7 @@ impl From<&ProjectInfo> for wire::Project {
             organisation: project.organisation,
             address: project.address.clone(),
             main_branch: project.main_branch.clone(),
+            play_again_after_days: project.play_again_after_days,
             imported: project.imported.as_ref().map(|import| wire::Import {
                 by: import.by.clone(),
                 at: import.at.unix_seconds(),
