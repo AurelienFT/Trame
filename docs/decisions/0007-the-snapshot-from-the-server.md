@@ -253,10 +253,17 @@ refreshes by polling" above and in decision 0006.
   runs (decision 0008). With several processes, a write would have to be
   announced across them.
 
-Not live yet: the list of projects and an organisation's people, which
-are not part of a project. And someone removed from an organisation keeps
-receiving `changed` on a stream already open, until it closes; they can
-no longer read the project.
+**The lists follow too.** A person's list of projects and an
+organisation's people are told when something changes in an organisation:
+a project created or moved in, someone invited or removed
+(`GET /v1/changes`). A person hears about the organisations they belong
+to, about one they were just invited to, and once about one they were
+just removed from.
+
+Not live: an organisation someone creates in another window of their own.
+And someone removed from an organisation keeps receiving `changed` for a
+project on a stream already open, until it closes; they can no longer
+read the project.
 
 ## Pull request 14: proofs due to be played again
 

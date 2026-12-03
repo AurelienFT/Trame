@@ -3,7 +3,7 @@
 use dioxus::prelude::*;
 use tramed_api::organisation::{Member, Membership, Role};
 
-use crate::app::Route;
+use crate::app::{Route, use_changes};
 use crate::data::server::{self, Trouble};
 use crate::view::home::people;
 
@@ -65,6 +65,12 @@ fn People(organisation: u64, opened: Opened) -> Element {
     let my_role = opened.membership.role;
     let my_email = opened.my_email.clone();
     let mut members = use_signal(|| opened.members.clone());
+    // Someone invited or removed by another owner shows without a reload.
+    use_changes(Some(server::MY_CHANGES.to_owned()), move || async move {
+        if let Ok(now) = server::members(organisation).await {
+            members.set(now);
+        }
+    });
     let mut email = use_signal(String::new);
     let mut trouble = use_signal(|| None::<Trouble>);
     let mut said = use_signal(|| None::<String>);

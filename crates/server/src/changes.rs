@@ -18,6 +18,8 @@ use tokio::sync::broadcast;
 pub enum Change {
     /// Something was written to this project.
     Project(u64),
+    /// Something changed in this organisation: its projects or its people.
+    Organisation(u64),
     /// The server is stopping: listeners are let go, so that it can.
     Stopping,
 }
@@ -43,6 +45,11 @@ impl Changes {
         let _ = self.sender.send(Change::Project(project));
     }
 
+    /// Says that the organisation's projects or people changed.
+    pub fn organisation_changed(&self, organisation: u64) {
+        let _ = self.sender.send(Change::Organisation(organisation));
+    }
+
     /// Lets every listener go.
     pub fn stopping(&self) {
         let _ = self.sender.send(Change::Stopping);
@@ -58,6 +65,13 @@ impl Changes {
 /// `/v1/projects/<number>/…`.
 pub fn project_of(path: &str) -> Option<u64> {
     let rest = path.strip_prefix("/v1/projects/")?;
+    rest.split('/').next()?.parse().ok()
+}
+
+/// The organisation a request is about, from its path:
+/// `/v1/organisations/<number>/…`.
+pub fn organisation_of(path: &str) -> Option<u64> {
+    let rest = path.strip_prefix("/v1/organisations/")?;
     rest.split('/').next()?.parse().ok()
 }
 
@@ -78,6 +92,22 @@ mod tests {
             "/projects/7",
         ] {
             assert_eq!(project_of(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn the_organisation_of_a_request_is_read_from_its_path() {
+        assert_eq!(organisation_of("/v1/organisations/4/members"), Some(4));
+        assert_eq!(
+            organisation_of("/v1/organisations/4/projects/import"),
+            Some(4)
+        );
+        for other in [
+            "/v1/organisations",
+            "/v1/organisations/",
+            "/v1/projects/4/signals",
+        ] {
+            assert_eq!(organisation_of(other), None, "{other}");
         }
     }
 

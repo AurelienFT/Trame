@@ -25,6 +25,7 @@
 //! Store calls are synchronous. Each request runs on a blocking thread, so
 //! a slow query does not stall the others.
 
+use std::collections::HashSet;
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
@@ -373,6 +374,7 @@ pub fn router(app: App) -> Router {
         .route("/criteria/{criterion}/proofs", get(proofs_for));
     Router::new()
         .route("/v1/health", get(health))
+        .route("/v1/changes", get(my_changes))
         .route("/v1/addresses/{organisation}", get(organisation_at))
         .route("/v1/addresses/{organisation}/{project}", get(project_at))
         .route("/v1/sign-in", post(start_sign_in))
@@ -1098,14 +1100,21 @@ async fn snapshot(State(app): State<App>, headers: HeaderMap, project: InPath<u6
 /// After a write to a project succeeded, tells the pages that show the
 /// project. A read, a refused write and a write elsewhere tell nobody.
 async fn announce_changes(State(app): State<App>, request: Request, next: Next) -> Response {
-    let project = (request.method() != Method::GET)
-        .then(|| crate::changes::project_of(request.uri().path()))
+    let written = request.method() != Method::GET;
+    let path = request.uri().path();
+    let project = written.then(|| crate::changes::project_of(path)).flatten();
+    let organisation = written
+        .then(|| crate::changes::organisation_of(path))
         .flatten();
     let response = next.run(request).await;
-    if let Some(project) = project
-        && response.status().is_success()
-    {
-        app.changes.changed(project);
+    if response.status().is_success() {
+        if let Some(project) = project {
+            app.changes.changed(project);
+        }
+        // A project created or moved in, someone invited or removed.
+        if let Some(organisation) = organisation {
+            app.changes.organisation_changed(organisation);
+        }
     }
     response
 }
@@ -1145,7 +1154,7 @@ async fn changes(State(app): State<App>, headers: HeaderMap, project: InPath<u64
                     Ok(Change::Project(written)) if written == project => {
                         return Some((changed(), listener));
                     }
-                    Ok(Change::Project(_)) => {}
+                    Ok(Change::Project(_) | Change::Organisation(_)) => {}
                     // Too far behind to know which projects changed: say this
                     // one did, which is always safe.
                     Err(RecvError::Lagged(_)) => return Some((changed(), listener)),
@@ -1158,6 +1167,84 @@ async fn changes(State(app): State<App>, headers: HeaderMap, project: InPath<u64
     let keep_alive = KeepAlive::new().interval(Duration::from_secs(15));
     let mut response = Sse::new(stream).keep_alive(keep_alive).into_response();
     // nginx holds a response back until it is whole, unless told not to.
+    response
+        .headers_mut()
+        .insert("x-accel-buffering", HeaderValue::from_static("no"));
+    response
+}
+
+/// A stream that says `changed` each time something changes in one of the
+/// caller's organisations: a project created, someone invited or removed.
+/// For the pages that list projects and people. Like a project's stream,
+/// it says nothing of what changed.
+///
+/// A person is told about an organisation they belong to, and about one
+/// they have just been invited to or removed from.
+async fn my_changes(State(app): State<App>, headers: HeaderMap) -> Response {
+    let credential = credential(&headers);
+    let found = {
+        let app = app.clone();
+        tokio::task::spawn_blocking(move || {
+            let caller = app.caller(credential)?;
+            let Some((person, _)) = caller.person() else {
+                return Err(no_account());
+            };
+            let mine: HashSet<u64> = app
+                .organisations
+                .of(&person.email)?
+                .into_iter()
+                .map(|(organisation, _)| organisation.id)
+                .collect();
+            Ok((person.email.clone(), mine))
+        })
+        .await
+    };
+    let (email, mine) = match found {
+        Ok(Ok(found)) => found,
+        Ok(Err(refused)) => return refused.into_response(),
+        Err(_) => {
+            return Failure::Store(StoreError::Backend("the operation panicked".into()))
+                .into_response();
+        }
+    };
+    let changed = || Ok::<_, Infallible>(Event::default().event("changed").data("organisations"));
+    let state = (app.changes.listen(), mine, app.organisations.clone(), email);
+    let stream = futures_util::stream::unfold(state, move |state| async move {
+        let (mut listener, mut mine, organisations, email) = state;
+        loop {
+            match listener.recv().await {
+                Ok(Change::Organisation(organisation)) => {
+                    // Theirs before: they are told, also when they were
+                    // just removed. Not theirs before: told if they were
+                    // just invited.
+                    let was_mine = mine.contains(&organisation);
+                    let is_mine = {
+                        let (organisations, email) = (organisations.clone(), email.clone());
+                        tokio::task::spawn_blocking(move || {
+                            organisations.role(organisation, &email)
+                        })
+                        .await
+                    };
+                    let is_mine = matches!(is_mine, Ok(Ok(Some(_))));
+                    if is_mine {
+                        mine.insert(organisation);
+                    } else {
+                        mine.remove(&organisation);
+                    }
+                    if was_mine || is_mine {
+                        return Some((changed(), (listener, mine, organisations, email)));
+                    }
+                }
+                Ok(Change::Project(_)) => {}
+                Err(RecvError::Lagged(_)) => {
+                    return Some((changed(), (listener, mine, organisations, email)));
+                }
+                Ok(Change::Stopping) | Err(RecvError::Closed) => return None,
+            }
+        }
+    });
+    let keep_alive = KeepAlive::new().interval(Duration::from_secs(15));
+    let mut response = Sse::new(stream).keep_alive(keep_alive).into_response();
     response
         .headers_mut()
         .insert("x-accel-buffering", HeaderValue::from_static("no"));

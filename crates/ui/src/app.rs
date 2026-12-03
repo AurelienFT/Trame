@@ -462,28 +462,45 @@ fn Frame(
 /// Keeps the project on screen up to date: when anyone writes to it, the
 /// server says so and the project is loaded again, so every screen shows
 /// what the server now holds without being reloaded.
-///
-/// Writes that come in a burst (a CI report attaches many proofs) are
-/// answered by one load, then one more for what came in meanwhile.
 fn keep_up_to_date(number: Option<u64>) {
-    use futures_util::StreamExt;
-
     let loaded = use_context::<Shown>().loaded;
-    let reload = use_coroutine(move |mut asked: UnboundedReceiver<()>| async move {
-        let Some(number) = number else { return };
-        let project = Project { number, loaded };
-        while asked.next().await.is_some() {
-            // Everything asked so far is answered by the load that follows.
-            while asked.try_recv().is_ok() {}
-            project.refresh().await;
+    // The sample project has no number and nothing to listen to.
+    use_changes(number.map(server::project_changes), move || async move {
+        if let Some(number) = number {
+            Project { number, loaded }.refresh().await;
         }
     });
-    // Kept for as long as the project is on screen; dropping it stops the
-    // listening. The sample project has no number and nothing to listen to.
+}
+
+/// Runs `reload` each time the server says, on `stream`, that something
+/// changed, for as long as the component that calls this is on screen.
+///
+/// Changes that come in a burst (a CI report attaches many proofs) are
+/// answered by one reload, then one more for what came in meanwhile.
+pub fn use_changes<F>(stream: Option<String>, reload: impl FnMut() -> F + 'static)
+where
+    F: Future<Output = ()> + 'static,
+{
+    use futures_util::StreamExt;
+
+    let reload = Rc::new(std::cell::RefCell::new(reload));
+    let asked = use_coroutine(move |mut asked: UnboundedReceiver<()>| {
+        let reload = reload.clone();
+        async move {
+            while asked.next().await.is_some() {
+                // Everything asked so far is answered by the reload that
+                // follows.
+                while asked.try_recv().is_ok() {}
+                let reloading = (reload.borrow_mut())();
+                reloading.await;
+            }
+        }
+    });
+    // Kept for as long as the component is; dropping it stops the listening.
     use_hook(|| {
-        let ask = reload.tx();
-        Rc::new(number.and_then(|number| {
-            server::listen(number, move || {
+        let ask = asked.tx();
+        Rc::new(stream.and_then(|stream| {
+            server::listen(&stream, move || {
                 let _ = ask.unbounded_send(());
             })
         }))
