@@ -112,6 +112,67 @@ pub fn now() -> Moment {
     Moment::now()
 }
 
+/// A page listening to its project's changes. Stops when dropped.
+#[cfg(target_arch = "wasm32")]
+pub struct Listening {
+    source: web_sys::EventSource,
+    // The browser calls these; they live as long as the listening does.
+    _changed: wasm_bindgen::closure::Closure<dyn FnMut()>,
+    _opened: wasm_bindgen::closure::Closure<dyn FnMut()>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for Listening {
+    fn drop(&mut self) {
+        self.source.close();
+    }
+}
+
+/// Calls `changed` each time something is written to the project, by
+/// anyone, and when the connection comes back after being lost: something
+/// may have been written meanwhile. `None` when the browser cannot listen;
+/// the page then shows what it loaded, as before.
+#[cfg(target_arch = "wasm32")]
+pub fn listen(project: u64, changed: impl Fn() + Clone + 'static) -> Option<Listening> {
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::closure::Closure;
+
+    let address = url(&format!("/v1/projects/{project}/changes")).ok()?;
+    // The session cookie goes with it: same site.
+    let source = web_sys::EventSource::new(&address).ok()?;
+    let on_change = changed.clone();
+    let on_changed = Closure::<dyn FnMut()>::new(move || on_change());
+    source
+        .add_event_listener_with_callback("changed", on_changed.as_ref().unchecked_ref())
+        .ok()?;
+    // The first opening is the page arriving; every later one is a
+    // connection that was lost and came back.
+    let mut opened_before = false;
+    let on_opened = Closure::<dyn FnMut()>::new(move || {
+        if opened_before {
+            changed();
+        }
+        opened_before = true;
+    });
+    source.set_onopen(Some(on_opened.as_ref().unchecked_ref()));
+    Some(Listening {
+        source,
+        _changed: on_changed,
+        _opened: on_opened,
+    })
+}
+
+/// Outside a browser nothing listens yet.
+#[cfg(not(target_arch = "wasm32"))]
+pub struct Listening;
+
+/// Outside a browser nothing listens yet: the desktop and mobile builds
+/// are not shipped.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn listen(_project: u64, _changed: impl Fn() + Clone + 'static) -> Option<Listening> {
+    None
+}
+
 async fn read<T: serde::de::DeserializeOwned>(
     sent: Result<reqwest::Response, reqwest::Error>,
 ) -> Result<T, Trouble> {

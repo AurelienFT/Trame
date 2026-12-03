@@ -29,8 +29,13 @@ sha2 = "0.11"
 serde = { version = "1", features = ["derive"] }
 # The async runtime axum runs on. Store calls are synchronous and run on its
 # blocking threads. `signal` and `macros`: the binary waits for whichever
-# stop signal comes first, and stops cleanly.
-tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "macros"] }
+# stop signal comes first, and stops cleanly. `sync`: the channel on which
+# a write to a project is announced to the pages that show it. `time`: the
+# line that keeps such a stream open.
+tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "macros", "sync", "time"] }
+# Turns that channel into the stream of events a page listens to. Already
+# in the lock file through axum; only its `stream::unfold` is used.
+futures-util = { version = "0.3", default-features = false }
 # Sends the sign-in codes over SMTP, to whichever provider the operator
 # configures. Blocking, like the store calls; TLS with rustls, so the image
 # needs no system TLS library.

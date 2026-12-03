@@ -24,12 +24,18 @@ tramed-api = { path = "../api" }
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 # To read the server's answers into the wire types.
 serde = { version = "1", features = ["derive"] }
+# To wait for the next "the project changed" in the task that reloads it.
+# Already in the lock file through Dioxus.
+futures-util = { version = "0.3", default-features = false }
 
-# In the browser: the page's own address, to reach the API on it, and the
-# clock, to say how old a proof is.
+# In the browser: the page's own address, to reach the API on it, the
+# clock, to say how old a proof is, and the stream on which the server says
+# that a project changed (`EventSource`, with `wasm-bindgen` to hand it a
+# function to call).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-web-sys = { version = "0.3", features = ["Window", "Location"] }
+web-sys = { version = "0.3", features = ["Window", "Location", "EventSource"] }
 js-sys = "0.3"
+wasm-bindgen = "0.2"
 
 [features]
 default = ["web"]

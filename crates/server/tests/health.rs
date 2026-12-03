@@ -110,6 +110,8 @@ fn a_request_in_progress_is_answered_when_the_server_is_asked_to_stop() -> TestR
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_io()
+        // The stream of changes sends a line every few seconds.
+        .enable_time()
         .build()?;
     let listener = runtime.block_on(tokio::net::TcpListener::bind(SocketAddr::from((
         Ipv4Addr::LOCALHOST,

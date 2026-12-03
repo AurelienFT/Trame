@@ -432,6 +432,8 @@ pub fn serve(app: App) -> std::io::Result<String> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_io()
+        // The stream of changes sends a line every few seconds.
+        .enable_time()
         .build()?;
     let listener = runtime.block_on(tokio::net::TcpListener::bind(SocketAddr::from((
         Ipv4Addr::LOCALHOST,
@@ -455,6 +457,7 @@ pub fn in_memory() -> std::io::Result<(App, Arc<Outbox>)> {
         organisations: Arc::new(InMemoryOrganisations::beside(accounts)),
         mailer: outbox.clone(),
         cookies: Default::default(),
+        changes: Default::default(),
     };
     Ok((app, outbox))
 }

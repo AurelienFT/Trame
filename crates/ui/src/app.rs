@@ -365,6 +365,7 @@ fn Frame(
             at: Moment::from_unix_seconds(at),
         }),
     });
+    keep_up_to_date(number);
     let snapshot = use_snapshot();
     let counts = nav_counts(&snapshot);
     let route = use_route::<Route>();
@@ -456,6 +457,37 @@ fn Frame(
             }
         }
     }
+}
+
+/// Keeps the project on screen up to date: when anyone writes to it, the
+/// server says so and the project is loaded again, so every screen shows
+/// what the server now holds without being reloaded.
+///
+/// Writes that come in a burst (a CI report attaches many proofs) are
+/// answered by one load, then one more for what came in meanwhile.
+fn keep_up_to_date(number: Option<u64>) {
+    use futures_util::StreamExt;
+
+    let loaded = use_context::<Shown>().loaded;
+    let reload = use_coroutine(move |mut asked: UnboundedReceiver<()>| async move {
+        let Some(number) = number else { return };
+        let project = Project { number, loaded };
+        while asked.next().await.is_some() {
+            // Everything asked so far is answered by the load that follows.
+            while asked.try_recv().is_ok() {}
+            project.refresh().await;
+        }
+    });
+    // Kept for as long as the project is on screen; dropping it stops the
+    // listening. The sample project has no number and nothing to listen to.
+    use_hook(|| {
+        let ask = reload.tx();
+        Rc::new(number.and_then(|number| {
+            server::listen(number, move || {
+                let _ = ask.unbounded_send(());
+            })
+        }))
+    });
 }
 
 /// A navigation entry whose screen has no mockup yet.
