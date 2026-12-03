@@ -3,10 +3,11 @@
 
 use dioxus::prelude::*;
 
-use crate::app::{Go, use_snapshot};
-use crate::components::{Handoff, ItemList, Section};
+use crate::app::{Go, use_loaded_at, use_snapshot};
+use crate::components::{Handoff, ItemList, Rich, Section};
 use crate::screens::phone::Today;
 use crate::view::Target;
+use crate::view::due::{due_note, due_rows};
 use crate::view::overview::{Need, STAGES, Stage, Thread, draft_prompt, overview};
 
 /// The Overview screen. On a phone it is the Today screen.
@@ -69,6 +70,8 @@ fn Wide() -> Element {
             }
         }
 
+        ToPlayAgain {}
+
         div { class: "columns",
             Section {
                 class: "threads",
@@ -100,6 +103,38 @@ fn Wide() -> Element {
                     ItemList { items: view.decisions, plain: true }
                 }
             }
+        }
+    }
+}
+
+/// The criteria whose "Done" rests on a proof that got old. Not drawn at
+/// all when the project asks for no reminder.
+#[component]
+pub fn ToPlayAgain() -> Element {
+    let snapshot = use_snapshot();
+    let Some(note) = due_note(&snapshot) else {
+        return rsx! {};
+    };
+    let rows = due_rows(&snapshot, use_loaded_at());
+    rsx! {
+        Section { label: "Proofs to play again", title: "Proofs to play again", note,
+            if rows.is_empty() {
+                p { class: "tone-muted", "None: every \"Done\" rests on a proof played recently enough." }
+            } else {
+                div { class: "card rows",
+                    for row in rows {
+                        div {
+                            Go { to: row.target, class: "item-title",
+                                Rich { text: row.item.title }
+                            }
+                            div { class: "item-meta {row.item.tone.class()}",
+                                Rich { text: row.item.meta }
+                            }
+                        }
+                    }
+                }
+            }
+            Go { to: Target::Settings, class: "small", "Change when a proof is due" }
         }
     }
 }

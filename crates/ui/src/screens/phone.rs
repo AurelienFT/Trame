@@ -9,6 +9,7 @@ use tramed_core::{CriterionId, IntentId};
 use crate::app::{Go, use_loaded_at, use_notice, use_snapshot};
 use crate::components::{Rich, VerdictTag};
 use crate::screens::intent::Proof;
+use crate::screens::overview::ToPlayAgain;
 use crate::screens::write::Editing;
 use crate::view::Target;
 use crate::view::intent::{certificate, intent_view, played};
@@ -63,6 +64,8 @@ pub fn Today() -> Element {
                 }
             }
         }
+
+        ToPlayAgain {}
 
         if let Some((title, meta)) = view.triage {
             Go { to: Target::Triage, class: "card phone-link",

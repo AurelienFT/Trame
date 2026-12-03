@@ -4,6 +4,7 @@
 //! be tested without rendering. User-facing words for verdicts and levels
 //! always come from `Verdict::label` and `Level::label`.
 
+pub mod due;
 pub mod home;
 pub mod intent;
 pub mod overview;
@@ -44,6 +45,8 @@ pub enum Target {
     Triage,
     /// The runs screen.
     Runs,
+    /// The project's settings.
+    Settings,
 }
 
 /// The colour family of a piece of state.

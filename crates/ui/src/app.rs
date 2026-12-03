@@ -13,6 +13,7 @@ use crate::screens::intent::Intent;
 use crate::screens::organisation::Organisation;
 use crate::screens::overview::Overview;
 use crate::screens::runs::Runs;
+use crate::screens::settings::Settings;
 use crate::screens::triage::Triage;
 use crate::screens::write::NewIntent;
 use crate::view::{Target, nav_counts, project_line};
@@ -66,6 +67,8 @@ mod routes {
                 Runs { organisation: String, project: String },
                 #[route("/triage")]
                 Triage { organisation: String, project: String },
+                #[route("/settings")]
+                Settings { organisation: String, project: String },
             #[end_layout]
         #[end_nest]
         #[route("/:..segments")]
@@ -104,6 +107,10 @@ pub fn route_to(target: Target, organisation: &str, project: &str) -> Route {
             project,
         },
         Target::Triage => Route::Triage {
+            organisation,
+            project,
+        },
+        Target::Settings => Route::Settings {
             organisation,
             project,
         },
@@ -163,6 +170,13 @@ pub fn use_project() -> Option<Project> {
         number: shown.number?,
         loaded: shown.loaded,
     })
+}
+
+/// Where the project being shown is: its organisation's name and its own,
+/// as they are in its address.
+pub fn use_address() -> (String, String) {
+    let shown = use_context::<Shown>();
+    (shown.organisation.to_string(), shown.project.to_string())
 }
 
 /// The project being shown.
@@ -359,6 +373,7 @@ fn Frame(
     let on_intent = matches!(route, Route::Intent { .. });
     let on_runs = matches!(route, Route::Runs { .. });
     let on_triage = matches!(route, Route::Triage { .. });
+    let on_settings = matches!(route, Route::Settings { .. });
     let mut notice = use_context_provider(|| Notice {
         text: Signal::new(None),
         sample,
@@ -408,6 +423,7 @@ fn Frame(
                 }
                 div { class: "nav-group",
                     span { class: "nav-heading", "Project rules" }
+                    Go { to: Target::Settings, class: "nav-link", current: on_settings, "Proofs" }
                     Pending { label: "Autonomy" }
                     Pending { label: "Agents" }
                     Pending { label: "Integrations" }
@@ -505,6 +521,14 @@ mod tests {
         assert_eq!(
             route_to(Target::NewIntent, "acme", "web-app").to_string(),
             "/acme/web-app/new-intent"
+        );
+        assert_eq!(
+            route_to(Target::Settings, "acme", "web-app").to_string(),
+            "/acme/web-app/settings"
+        );
+        assert_eq!(
+            "/acme/web-app/settings".parse::<Route>().ok(),
+            Some(route_to(Target::Settings, "acme", "web-app"))
         );
     }
 
