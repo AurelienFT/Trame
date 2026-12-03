@@ -236,10 +236,15 @@ fn criterion_row(
 pub fn played(snapshot: &Snapshot, criterion: CriterionId, now: Moment) -> Option<String> {
     let status = snapshot.status(criterion);
     let (commit, recorded) = (status.played_at()?, status.recorded_at()?);
+    let due = snapshot
+        .project
+        .play_again_after_days
+        .is_some_and(|days| status.is_due(now, days));
     Some(format!(
-        "Proof played at `{}`, {}",
+        "Proof played at `{}`, {}{}",
         commit.short(),
-        recorded.ago(now)
+        recorded.ago(now),
+        if due { ": due to be played again" } else { "" }
     ))
 }
 
@@ -881,6 +886,32 @@ mod tests {
             played(&snapshot, proved.id, recorded).as_deref(),
             Some("Proof played at `a41f9c2`, just now")
         );
+
+        // Past the project's limit, the line of a "Done" says the proof is
+        // due. The "Done" stays: nothing reopens a criterion.
+        let mut reminding = snapshot.clone();
+        reminding.project.play_again_after_days = Some(10);
+        let done = view
+            .criteria
+            .iter()
+            .find(|row| snapshot.status(row.id).verdict() == Verdict::Established)
+            .ok_or(Error::NoCriteria)?;
+        let played_on = snapshot
+            .status(done.id)
+            .recorded_at()
+            .ok_or(Error::NoCriteria)?;
+        let after = |days: u64| Moment::from_unix_seconds(played_on.unix_seconds() + days * 86_400);
+        let line = played(&reminding, done.id, after(12)).unwrap_or_default();
+        assert!(
+            line.ends_with(", 12 days ago: due to be played again"),
+            "{line}"
+        );
+        let line = played(&reminding, done.id, after(9)).unwrap_or_default();
+        assert!(line.ends_with(", 9 days ago"), "{line}");
+        // Without a limit, never.
+        let line = played(&snapshot, done.id, after(400)).unwrap_or_default();
+        assert!(line.ends_with("days ago"), "{line}");
+        assert_eq!(snapshot.status(done.id).verdict(), Verdict::Established);
 
         // Without a proof there is nothing to date.
         let autocomplete = snapshot.intents[3].intent.id();

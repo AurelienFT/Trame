@@ -236,6 +236,21 @@ pub async fn place(organisation: &str, project: Option<&str>) -> Result<Place, T
     }
 }
 
+/// Says which branch decides the state of the project's criteria.
+pub async fn set_main_branch(project: u64, branch: &str) -> Result<Project, Trouble> {
+    let body = tramed_api::ci::MainBranch {
+        branch: branch.trim().to_owned(),
+    };
+    post(&format!("/v1/projects/{project}/main-branch"), &body).await
+}
+
+/// Says after how many days a proof is due to be played again. `None`: no
+/// reminder.
+pub async fn set_play_again_after(project: u64, days: Option<u32>) -> Result<Project, Trouble> {
+    let body = tramed_api::ci::PlayAgainAfter { days };
+    post(&format!("/v1/projects/{project}/play-again-after"), &body).await
+}
+
 /// The people in an organisation.
 pub async fn members(organisation: u64) -> Result<Vec<Member>, Trouble> {
     get(&format!("/v1/organisations/{organisation}/members")).await

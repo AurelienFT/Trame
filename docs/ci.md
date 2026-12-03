@@ -59,8 +59,7 @@ the command prints what the run would change and nothing is kept, so a
 pull request that breaks a test does not show "Broken" to everyone.
 
 The main branch is `main` unless a person changes it:
-`POST /v1/projects/{id}/main-branch` with `{"branch": "trunk"}`, signed
-in. The app has no page for it yet.
+in the app, the project's "Proofs" page.
 
 ## Naming tests in a proof
 

@@ -250,6 +250,20 @@ As built (a):
   which CI plays when it reports them (decision 0011), or none, and then a
   person or their agent plays it again.
 
+As built (b), in the app:
+
+- **The overview lists the proofs to play again**, oldest first: the
+  criterion, its state with the commit and the age, and how it can be
+  played. Each leads to its intent. When none is due the list says so.
+  When the project asks for no reminder the list is not drawn at all:
+  "none is due" would not be true.
+- **A criterion's page says "due to be played again"** next to the commit
+  and the age of its proof. Its state stays "Done": nothing reopens it.
+- **A project has a settings page** (`/<organisation>/<project>/settings`,
+  "Proofs" in the navigation): the number of days, and the branch that
+  decides (decision 0011), which had no page.
+- The sample project has no reminder: its dates are made up.
+
 To confirm:
 
 1. **Nobody is written to.** "Being told" is, for now, what the app shows
