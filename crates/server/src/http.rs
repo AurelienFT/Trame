@@ -37,7 +37,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use tramed_api::{InvalidData, Problem, Refusal, account, archive, organisation, request};
+use tramed_api::{InvalidData, Problem, Refusal, account, address, archive, organisation, request};
 use tramed_core::{
     Archive, CriterionId, IntentId, PlanId, ProofId, RunId, StepId, Store, StoreError,
 };
@@ -51,8 +51,14 @@ use crate::postgres::{Database, ProjectId};
 
 /// Where the server finds its projects.
 pub trait Projects: Send + Sync + 'static {
-    /// Adds an empty project to an organisation.
-    fn create(&self, organisation: u64, name: &str) -> Result<ProjectInfo, StoreError>;
+    /// Adds an empty project to an organisation. `None`, and nothing
+    /// added, when another project of the organisation has this address.
+    fn create(
+        &self,
+        organisation: u64,
+        name: &str,
+        address: &str,
+    ) -> Result<Option<ProjectInfo>, StoreError>;
 
     /// The projects of an organisation, oldest first.
     fn in_organisation(&self, organisation: u64) -> Result<Vec<ProjectInfo>, StoreError>;
@@ -69,19 +75,25 @@ pub trait Projects: Send + Sync + 'static {
     /// Adds a project that holds what `archive` holds, each fact with the
     /// number, the author and the date it has there. `by` names who moves
     /// it here. All or nothing: an archive that breaks a rule leaves no
-    /// project behind.
+    /// project behind. `None`, and nothing added, when another project of
+    /// the organisation has this address.
     fn import(
         &self,
         organisation: u64,
-        name: &str,
+        named: (&str, &str),
         archive: &Archive,
         by: &str,
-    ) -> Result<ProjectInfo, StoreError>;
+    ) -> Result<Option<ProjectInfo>, StoreError>;
 }
 
 impl Projects for Database {
-    fn create(&self, organisation: u64, name: &str) -> Result<ProjectInfo, StoreError> {
-        self.create_project_in(organisation, name)
+    fn create(
+        &self,
+        organisation: u64,
+        name: &str,
+        address: &str,
+    ) -> Result<Option<ProjectInfo>, StoreError> {
+        self.create_project_in(organisation, name, address)
     }
 
     fn in_organisation(&self, organisation: u64) -> Result<Vec<ProjectInfo>, StoreError> {
@@ -103,11 +115,11 @@ impl Projects for Database {
     fn import(
         &self,
         organisation: u64,
-        name: &str,
+        named: (&str, &str),
         archive: &Archive,
         by: &str,
-    ) -> Result<ProjectInfo, StoreError> {
-        self.import_project(organisation, name, archive, by)
+    ) -> Result<Option<ProjectInfo>, StoreError> {
+        self.import_project(organisation, named, archive, by)
     }
 }
 
@@ -331,6 +343,8 @@ pub fn router(app: App) -> Router {
         .route("/criteria/{criterion}/proofs", get(proofs_for));
     Router::new()
         .route("/v1/health", get(health))
+        .route("/v1/addresses/{organisation}", get(organisation_at))
+        .route("/v1/addresses/{organisation}/{project}", get(project_at))
         .route("/v1/sign-in", post(start_sign_in))
         .route("/v1/sign-in/confirm", post(finish_sign_in))
         .route("/v1/sign-out", post(sign_out))
@@ -438,6 +452,7 @@ impl IntoResponse for Failure {
             Problem::NotSignedIn => StatusCode::UNAUTHORIZED,
             Problem::NeedsSession { .. } | Problem::NotAllowed => StatusCode::FORBIDDEN,
             Problem::NotFound { .. } => StatusCode::NOT_FOUND,
+            Problem::NameTaken => StatusCode::CONFLICT,
             Problem::TooManySignInCodes | Problem::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Problem::BadRequest => StatusCode::BAD_REQUEST,
             Problem::Internal => StatusCode::INTERNAL_SERVER_ERROR,
@@ -748,7 +763,11 @@ async fn create_organisation(
             Caller::Trusted => return Err(no_account()),
         };
         let name = named(&body.name, "the organisation")?;
-        let created = app.organisations.create(name, &person.email)?;
+        let address = address::of_organisation(name).map_err(unusable)?;
+        let created = app
+            .organisations
+            .create(name, &address, &person.email)?
+            .ok_or_else(|| taken("another organisation", &address))?;
         Ok(organisation::Organisation::from(&created))
     })
     .await
@@ -846,7 +865,12 @@ async fn create_project(
         let caller = app.caller(credential)?;
         app.role(&caller, id)?;
         let name = named(&body.name, "the project")?;
-        Ok(organisation::Project::from(&app.projects.create(id, name)?))
+        let address = address::of_project(name).map_err(unusable)?;
+        let created = app
+            .projects
+            .create(id, name, &address)?
+            .ok_or_else(|| taken("another project of this organisation", &address))?;
+        Ok(organisation::Project::from(&created))
     })
     .await
 }
@@ -877,11 +901,13 @@ async fn import_project(
             return Err(no_account());
         };
         let name = named(&body.name, "the project")?;
+        let address = address::of_project(name).map_err(unusable)?;
         let archive = Archive::from(body.archive);
         let project = app
             .projects
-            .import(id, name, &archive, &person.name)
-            .map_err(refused_archive)?;
+            .import(id, (name, &address), &archive, &person.name)
+            .map_err(refused_archive)?
+            .ok_or_else(|| taken("another project of this organisation", &address))?;
         Ok(organisation::Project::from(&project))
     })
     .await
@@ -894,6 +920,97 @@ fn refused_archive(error: StoreError) -> Failure {
         StoreError::Corrupt(why) => Failure::Unreadable(format!("nothing was imported: {why}")),
         other => Failure::Store(other),
     }
+}
+
+/// A name that cannot go in an address.
+fn unusable(why: address::Unusable) -> Failure {
+    Refusal::new(Problem::NameUnusable, format!("{why}: choose another name")).into()
+}
+
+/// A name whose address is already someone else's.
+fn taken(by: &str, address: &str) -> Failure {
+    Refusal::new(
+        Problem::NameTaken,
+        format!(
+            "{by} already has this name, or one that reads the same in an address \
+             (`{address}`): choose another name"
+        ),
+    )
+    .into()
+}
+
+/// Where an address leads, for a member of the organisation it names.
+/// Anyone else is answered as if nothing was there.
+fn place(
+    app: &App,
+    caller: &Caller,
+    organisation: &str,
+    project: Option<&str>,
+) -> Result<organisation::Place, Failure> {
+    let Some((person, _)) = caller.person() else {
+        return Err(no_account());
+    };
+    let nothing_there = || {
+        Failure::from(Refusal::new(
+            Problem::NotFound {
+                what: "address".to_owned(),
+                id: 0,
+            },
+            "nothing is at this address, or you are not a member of its organisation",
+        ))
+    };
+    let (found, role) = app
+        .organisations
+        .of(&person.email)?
+        .into_iter()
+        .find(|(found, _)| found.address == organisation)
+        .ok_or_else(nothing_there)?;
+    let project = match project {
+        Some(wanted) => Some(
+            app.projects
+                .in_organisation(found.id)?
+                .iter()
+                .find(|project| project.address == wanted)
+                .map(organisation::Project::from)
+                .ok_or_else(nothing_there)?,
+        ),
+        None => None,
+    };
+    Ok(organisation::Place {
+        membership: organisation::Membership {
+            organisation: (&found).into(),
+            role: role.into(),
+        },
+        project,
+    })
+}
+
+/// The organisation at `/<organisation>`.
+async fn organisation_at(
+    State(app): State<App>,
+    headers: HeaderMap,
+    path: InPath<String>,
+) -> Response {
+    let (credential, organisation) = (credential(&headers), path!(path));
+    blocking(move || place(&app, &app.caller(credential)?, &organisation, None)).await
+}
+
+/// The project at `/<organisation>/<project>`.
+async fn project_at(
+    State(app): State<App>,
+    headers: HeaderMap,
+    path: InPath<(String, String)>,
+) -> Response {
+    let (credential, (organisation, project)) = (credential(&headers), path!(path));
+    blocking(move || {
+        place(
+            &app,
+            &app.caller(credential)?,
+            &organisation,
+            Some(&project),
+        )
+    })
+    .await
 }
 
 /// A name, trimmed. Refused when nothing is left.

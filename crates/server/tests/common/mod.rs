@@ -21,7 +21,7 @@ pub type TestResult = Result<(), Box<dyn std::error::Error>>;
 pub struct Down;
 
 impl Projects for Down {
-    fn create(&self, _: u64, _: &str) -> Result<ProjectInfo, StoreError> {
+    fn create(&self, _: u64, _: &str, _: &str) -> Result<Option<ProjectInfo>, StoreError> {
         Err(StoreError::Backend("password=hunter2 rejected".into()))
     }
 
@@ -41,7 +41,13 @@ impl Projects for Down {
         Err(StoreError::Backend("password=hunter2 rejected".into()))
     }
 
-    fn import(&self, _: u64, _: &str, _: &Archive, _: &str) -> Result<ProjectInfo, StoreError> {
+    fn import(
+        &self,
+        _: u64,
+        _: (&str, &str),
+        _: &Archive,
+        _: &str,
+    ) -> Result<Option<ProjectInfo>, StoreError> {
         Err(StoreError::Backend("password=hunter2 rejected".into()))
     }
 }
@@ -224,7 +230,10 @@ impl Server {
     /// Creates an organisation owned by the session's person, and a
     /// project in it. Returns the project's number.
     pub fn new_project(&self, session: &str) -> Result<u64, Failure> {
-        let organisation = self.new_organisation(session, "Test")?;
+        // No two organisations share a name: each call makes its own.
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let organisation = self.new_organisation(session, &format!("Test {n}"))?;
         Ok(HttpStore::create_project(
             &self.address,
             session,

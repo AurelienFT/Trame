@@ -46,6 +46,13 @@ impl SqliteProjects {
     }
 }
 
+/// Whether a project of the organisation already has this address.
+fn taken(known: &[ProjectInfo], organisation: u64, address: &str) -> bool {
+    known
+        .iter()
+        .any(|p| p.organisation == organisation && p.address == address)
+}
+
 fn locked() -> StoreError {
     StoreError::Backend("a test left its data locked".into())
 }
@@ -57,17 +64,26 @@ impl Drop for SqliteProjects {
 }
 
 impl Projects for SqliteProjects {
-    fn create(&self, organisation: u64, name: &str) -> Result<ProjectInfo, StoreError> {
+    fn create(
+        &self,
+        organisation: u64,
+        name: &str,
+        address: &str,
+    ) -> Result<Option<ProjectInfo>, StoreError> {
         let mut known = self.known()?;
+        if taken(&known, organisation, address) {
+            return Ok(None);
+        }
         let project = ProjectInfo {
             id: known.len() as u64 + 1,
             name: name.to_owned(),
             organisation,
+            address: address.to_owned(),
             imported: None,
         };
         SqliteStore::open(self.path(project.id))?;
         known.push(project.clone());
-        Ok(project)
+        Ok(Some(project))
     }
 
     fn in_organisation(&self, organisation: u64) -> Result<Vec<ProjectInfo>, StoreError> {
@@ -96,11 +112,14 @@ impl Projects for SqliteProjects {
     fn import(
         &self,
         organisation: u64,
-        name: &str,
+        (name, address): (&str, &str),
         archive: &Archive,
         by: &str,
-    ) -> Result<ProjectInfo, StoreError> {
+    ) -> Result<Option<ProjectInfo>, StoreError> {
         let mut known = self.known()?;
+        if taken(&known, organisation, address) {
+            return Ok(None);
+        }
         // A file of its own, so that a refused archive leaves no project:
         // the number is only taken once the archive is in.
         let draft = self.dir.join("import.db");
@@ -116,6 +135,7 @@ impl Projects for SqliteProjects {
             id: known.len() as u64 + 1,
             name: name.to_owned(),
             organisation,
+            address: address.to_owned(),
             imported: Some(Import {
                 by: by.to_owned(),
                 at: Moment::now(),
@@ -129,7 +149,7 @@ impl Projects for SqliteProjects {
             }
         }
         known.push(project.clone());
-        Ok(project)
+        Ok(Some(project))
     }
 
     fn reachable(&self) -> Result<(), StoreError> {
@@ -258,14 +278,23 @@ impl InMemoryOrganisations {
 }
 
 impl Organisations for InMemoryOrganisations {
-    fn create(&self, name: &str, owner: &str) -> Result<Organisation, StoreError> {
+    fn create(
+        &self,
+        name: &str,
+        address: &str,
+        owner: &str,
+    ) -> Result<Option<Organisation>, StoreError> {
         let mut all = self.all.lock().map_err(|_| locked())?;
+        if all.iter().any(|(found, _)| found.address == address) {
+            return Ok(None);
+        }
         let organisation = Organisation {
             id: all.len() as u64 + 1,
             name: name.to_owned(),
+            address: address.to_owned(),
         };
         all.push((organisation.clone(), vec![(owner.to_owned(), Role::Owner)]));
-        Ok(organisation)
+        Ok(Some(organisation))
     }
 
     fn of(&self, email: &str) -> Result<Vec<(Organisation, Role)>, StoreError> {

@@ -4,7 +4,7 @@ use tramed_core::archive::{Archive, Who};
 use tramed_core::{IntentId, Moment, PlanId, ProofId, RunId, StoreError};
 
 use super::intents::load_intent;
-use super::organisations::PROJECT_COLUMNS;
+use super::organisations::{PROJECT_COLUMNS, address_taken};
 use super::proofs::load_proof;
 use super::work::{load_plan, load_run};
 use super::{Database, Tx, backend, get, to_db};
@@ -26,10 +26,10 @@ impl Database {
     pub fn import_project(
         &self,
         organisation: u64,
-        name: &str,
+        (name, address): (&str, &str),
         archive: &Archive,
         by: &str,
-    ) -> Result<ProjectInfo, StoreError> {
+    ) -> Result<Option<ProjectInfo>, StoreError> {
         let organisation_raw = to_db(organisation)?;
         let mut client = self.connect()?;
         let mut tx = client.transaction().map_err(backend)?;
@@ -52,6 +52,15 @@ impl Database {
             )
             .map_err(backend)?;
         let project: i64 = get(&row, 0)?;
+        match tx.execute(
+            "INSERT INTO project_names (project, organisation, name, address)
+             VALUES ($1, $2, $3, $4)",
+            &[&project, &organisation_raw, &name, &address],
+        ) {
+            Ok(_) => {}
+            Err(e) if address_taken(&e) => return Ok(None),
+            Err(e) => return Err(backend(e)),
+        }
         let mut tx = Tx { tx, project };
 
         insert(&mut tx, archive).map_err(refused)?;
@@ -76,7 +85,7 @@ impl Database {
         let row = tx.tx.query_one(&sql, &[&project]).map_err(backend)?;
         let info = super::organisations::project_at(&row)?;
         tx.tx.commit().map_err(backend)?;
-        Ok(info)
+        Ok(Some(info))
     }
 }
 

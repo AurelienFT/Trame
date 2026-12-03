@@ -30,6 +30,9 @@ pub struct Organisation {
     pub id: u64,
     /// Its name.
     pub name: String,
+    /// Its name in an address: `/<address>`. No two organisations share
+    /// one. See [`crate::address`].
+    pub address: String,
 }
 
 /// An organisation the caller belongs to.
@@ -77,6 +80,10 @@ pub struct Project {
     pub name: String,
     /// The organisation it belongs to.
     pub organisation: u64,
+    /// Its name in an address, after its organisation's:
+    /// `/<organisation>/<address>`. No two projects of one organisation
+    /// share one.
+    pub address: String,
     /// Present when the project was moved to the server from a local
     /// database.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,4 +98,14 @@ pub struct Import {
     pub by: String,
     /// When, in seconds since 1970.
     pub at: u64,
+}
+
+/// Where an address leads: `/<organisation>` or `/<organisation>/<project>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Place {
+    /// The organisation, and what the caller may do in it.
+    pub membership: Membership,
+    /// The project, when the address names one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<Project>,
 }

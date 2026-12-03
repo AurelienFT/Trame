@@ -142,6 +142,7 @@ mod tests {
                 organisation: Organisation {
                     id,
                     name: name.to_owned(),
+                    address: tramed_api::address::plain(name),
                 },
                 role,
             },
@@ -151,6 +152,7 @@ mod tests {
                     id: *project,
                     name: (*name).to_owned(),
                     organisation: id,
+                    address: tramed_api::address::plain(name),
                     imported: None,
                 })
                 .collect(),
