@@ -118,7 +118,12 @@ fn the_snapshot_is_what_the_store_holds_and_what_a_client_derives(server: &Serve
     // one built from the store directly, which is what the binary reads.
     let wire: tramed_api::snapshot::Snapshot = serde_json::from_value(answer.clone())?;
     let snapshot = Snapshot::try_from(wire)?;
-    assert_eq!(snapshot, Snapshot::from_store("engine", &hers)?);
+    // The store holds the facts; the server adds the project's settings,
+    // which a store does not hold.
+    let mut from_the_store = Snapshot::from_store("engine", &hers)?;
+    assert_eq!(from_the_store.project.play_again_after_days, None);
+    from_the_store.project.play_again_after_days = Some(30);
+    assert_eq!(snapshot, from_the_store);
 
     assert_eq!(snapshot.project.name, "engine");
     assert_eq!(snapshot.intents[0].plan.as_ref(), Some(&plan));

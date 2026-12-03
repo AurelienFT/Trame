@@ -39,6 +39,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema/0004_imports.sql"),
     include_str!("schema/0005_addresses.sql"),
     include_str!("schema/0006_main_branch.sql"),
+    include_str!("schema/0007_play_again.sql"),
 ];
 
 /// Taken while migrating, so two servers starting together do not both

@@ -229,6 +229,41 @@ at `/<organisation>/<project>`, by name, and the sample at `/sample`.
   activity. The origin of an intent falls back to who proposed it, which
   is recorded.
 
+## Pull request 14: proofs due to be played again
+
+In two pull requests: the rule and the setting on the server (a), then
+what the app shows and where a person changes the setting (b).
+
+As built (a):
+
+- **A proof behind a "Done" is due once it is older than the project's
+  limit**, counted in days from when it was played. Work that is owed, a
+  gap and a failing case are never "due": they already ask for attention.
+- **The limit is a setting of the project**: thirty days for a new
+  project, changed by a person signed in
+  (`POST /v1/projects/{id}/play-again-after`), or removed, and then
+  nothing is ever due.
+- **The server sends the limit with the snapshot**; whoever reads it works
+  out what is due as of their own clock (`Snapshot::due`). Nothing is
+  stored about a proof being due: it follows from its date.
+- **What is due says how it can be played**: the tests its proof names,
+  which CI plays when it reports them (decision 0011), or none, and then a
+  person or their agent plays it again.
+
+To confirm:
+
+1. **Nobody is written to.** "Being told" is, for now, what the app shows
+   when it is opened. Sending something (an email, a message) needs the
+   server to do work on its own schedule, which it does not do yet.
+2. **Thirty days by default**, for every project, including those that
+   exist already.
+3. **The files a proof names are not looked at.** Decision 0007 keeps them
+   for an alert that says "these files changed since"; nothing reports
+   changed files to the server yet.
+4. With CI reporting on every push to the main branch, a proof it plays is
+   never due. What is left is exactly what CI cannot play, and the proofs
+   whose tests stopped running.
+
 ## Alternatives considered
 
 ### A. The binary reports what changed; a criterion is judged where it was last observed

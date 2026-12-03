@@ -96,6 +96,15 @@ pub struct Replayed {
     pub without_a_test: u64,
 }
 
+/// Says after how many days a proof behind a "Done" is due to be played
+/// again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlayAgainAfter {
+    /// The number of days, at least one. Absent or `null`: no reminder.
+    #[serde(default)]
+    pub days: Option<u32>,
+}
+
 /// Says which branch decides the state of the project's criteria.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MainBranch {

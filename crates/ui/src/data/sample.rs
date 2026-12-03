@@ -318,6 +318,8 @@ pub fn build() -> Result<Snapshot, Error> {
         project: Project {
             name: "storefront".to_owned(),
             agents_connected: 3,
+            // The sample's dates are made up: no reminder is drawn from them.
+            play_again_after_days: None,
         },
         intents: vec![guest, coupons, rate_limit, autocomplete, emails],
         proofs: b.proofs,

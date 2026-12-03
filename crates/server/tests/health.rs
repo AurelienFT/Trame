@@ -87,6 +87,10 @@ impl Projects for Slow {
         self.inner.set_main_branch(project, branch)
     }
 
+    fn set_play_again_after(&self, project: u64, days: Option<u32>) -> Result<(), StoreError> {
+        self.inner.set_play_again_after(project, days)
+    }
+
     fn reachable(&self) -> Result<(), StoreError> {
         let _ = self.asked.send(());
         std::thread::sleep(Duration::from_millis(400));

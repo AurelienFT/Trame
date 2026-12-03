@@ -19,8 +19,9 @@
 use std::fmt;
 
 use crate::{
-    Actor, ActorKind, CriterionId, CriterionStatus, Decision, Intent, IntentId, Level, Plan, Proof,
-    RepoPath, Run, Signal, SignalId, StepId, Store, StoreError, Verdict, criterion_status,
+    Actor, ActorKind, CriterionId, CriterionStatus, Decision, Evidence, Intent, IntentId, Level,
+    Moment, Plan, Proof, RepoPath, Run, Signal, SignalId, StepId, Store, StoreError, Verdict,
+    criterion_status,
 };
 
 /// Why a snapshot could not be loaded.
@@ -120,6 +121,7 @@ impl Snapshot {
             project: Project {
                 name: name.to_owned(),
                 agents_connected,
+                play_again_after_days: None,
             },
             intents,
             proofs,
@@ -154,6 +156,48 @@ impl Snapshot {
         criterion_status(&proofs)
     }
 
+    /// The criteria whose proof is due to be played again as of `now`,
+    /// oldest proof first. Empty when the project asks for no reminder.
+    pub fn due(&self, now: Moment) -> Vec<Due> {
+        let Some(after_days) = self.project.play_again_after_days else {
+            return Vec::new();
+        };
+        let mut due = Vec::new();
+        for entry in &self.intents {
+            for criterion in entry.intent.criteria() {
+                let proofs: Vec<Proof> = self
+                    .proofs
+                    .iter()
+                    .filter(|proof| proof.criterion() == criterion.id())
+                    .cloned()
+                    .collect();
+                let status = criterion_status(&proofs);
+                if !status.is_due(now, after_days) {
+                    continue;
+                }
+                let tests = crate::replay::deciding(&proofs)
+                    .map(|proof| {
+                        let mut names: Vec<String> = Vec::new();
+                        for name in proof.evidence().iter().flat_map(Evidence::test_names) {
+                            if !names.iter().any(|known| known == name) {
+                                names.push(name.to_owned());
+                            }
+                        }
+                        names
+                    })
+                    .unwrap_or_default();
+                due.push(Due {
+                    intent: entry.intent.id(),
+                    criterion: criterion.id(),
+                    status,
+                    tests,
+                });
+            }
+        }
+        due.sort_by_key(|due| due.status.recorded_at());
+        due
+    }
+
     /// The signal with this identifier.
     pub fn signal(&self, id: SignalId) -> Option<&SignalEntry> {
         self.signals.iter().find(|entry| entry.signal.id() == id)
@@ -169,6 +213,25 @@ pub struct Project {
     /// agents' runs that have not ended; it is not a count of live
     /// connections, and a session that never said it ended still counts.
     pub agents_connected: usize,
+    /// After how many days a proof behind a "Done" is due to be played
+    /// again. `None` when the project asks for no such reminder, and from
+    /// a store alone, which does not hold the project's settings.
+    pub play_again_after_days: Option<u32>,
+}
+
+/// A criterion whose "Done" rests on a proof that is due to be played
+/// again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Due {
+    /// The intent it belongs to.
+    pub intent: IntentId,
+    /// The criterion.
+    pub criterion: CriterionId,
+    /// Its state, with the commit and the date of the old proof.
+    pub status: CriterionStatus,
+    /// The tests the proof names. Empty when it names none: then CI cannot
+    /// play it, and a person or their agent has to.
+    pub tests: Vec<String>,
 }
 
 /// An intent and what surrounds it.
@@ -618,6 +681,7 @@ mod tests {
             project: Project {
                 name: "storefront".into(),
                 agents_connected: 1,
+                play_again_after_days: None,
             },
             intents: vec![IntentEntry {
                 intent,
@@ -790,6 +854,65 @@ mod tests {
     mod from_a_store {
         use super::*;
         use crate::{SqliteStore, StepDraft, StoreError};
+
+        #[test]
+        fn the_proofs_due_to_be_played_again_are_listed_oldest_first() -> Result<(), StoreError> {
+            let mut store = SqliteStore::open_in_memory()?;
+            let (ada, claude) = (Actor::person("Ada")?, Actor::agent("claude")?);
+            let intent = store.propose_intent(IntentKind::Feature, "Checkout", "Why", &ada)?;
+            for statement in ["Tested", "Explained", "Broken", "Nothing yet"] {
+                store.propose_criterion(intent.id(), statement, &ada)?;
+            }
+            let mut attach = |criterion: u64, verdict, evidence: Evidence| {
+                store.attach_proof(ProofProposal {
+                    criterion: CriterionId::new(criterion),
+                    commit: sha('a')?,
+                    verdict,
+                    claimed_level: evidence.supports(),
+                    evidence,
+                    covers: Vec::new(),
+                    author: claude.clone(),
+                })
+            };
+            let tested = attach(
+                1,
+                Verdict::Established,
+                Evidence::Test {
+                    name: "cart::total, cart::empty".into(),
+                },
+            )?;
+            attach(
+                2,
+                Verdict::Established,
+                Evidence::CodeCitation {
+                    location: "src/a.rs:1".into(),
+                    explanation: "see".into(),
+                },
+            )?;
+            attach(3, Verdict::Broken, Evidence::Test { name: "t".into() })?;
+
+            let mut snapshot = Snapshot::from_store("shop", &store)?;
+            let played = tested.recorded_at().unix_seconds();
+            let later = |days: u64| Moment::from_unix_seconds(played + days * 86_400);
+            // A store alone holds no setting: nothing is due.
+            assert_eq!(snapshot.project.play_again_after_days, None);
+            assert!(snapshot.due(later(400)).is_empty());
+
+            snapshot.project.play_again_after_days = Some(30);
+            assert!(snapshot.due(later(10)).is_empty());
+            let due = snapshot.due(later(40));
+            // The two that are "Done"; not the broken one, not the one
+            // without a proof.
+            let criteria: Vec<u64> = due.iter().map(|due| due.criterion.get()).collect();
+            assert_eq!(criteria, [1, 2]);
+            assert_eq!(due[0].intent, intent.id());
+            assert_eq!(due[0].status.recorded_at(), Some(tested.recorded_at()));
+            // CI can play the first, by these tests; nothing can play the
+            // second but a person or their agent.
+            assert_eq!(due[0].tests, ["cart::total", "cart::empty"]);
+            assert!(due[1].tests.is_empty());
+            Ok(())
+        }
 
         fn step(title: &str) -> StepDraft {
             StepDraft {

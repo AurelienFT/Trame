@@ -15,6 +15,10 @@ use crate::{Decision, Intent, InvalidData, Level, Plan, Proof, Run, Signal, Verd
 pub struct Snapshot {
     /// The project's name.
     pub name: String,
+    /// After how many days a proof behind a "Done" is due to be played
+    /// again. Absent when the project asks for no such reminder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play_again_after_days: Option<u32>,
     /// Intents, in the order they were proposed.
     pub intents: Vec<IntentEntry>,
     /// Every proof, oldest first.
@@ -107,6 +111,7 @@ impl From<&tramed_core::snapshot::Snapshot> for Snapshot {
     fn from(snapshot: &tramed_core::snapshot::Snapshot) -> Self {
         Self {
             name: snapshot.project.name.clone(),
+            play_again_after_days: snapshot.project.play_again_after_days,
             intents: snapshot
                 .intents
                 .iter()
@@ -147,7 +152,8 @@ impl TryFrom<Snapshot> for tramed_core::snapshot::Snapshot {
                 entry.plan.map(TryInto::try_into).transpose()?,
             ));
         }
-        let rebuilt = Self::recorded(
+        let play_again_after_days = wire.play_again_after_days;
+        let mut rebuilt = Self::recorded(
             &wire.name,
             intents,
             wire.proofs
@@ -172,6 +178,7 @@ impl TryFrom<Snapshot> for tramed_core::snapshot::Snapshot {
                 "the states of the criteria do not follow from the proofs",
             ));
         }
+        rebuilt.project.play_again_after_days = play_again_after_days;
         Ok(rebuilt)
     }
 }

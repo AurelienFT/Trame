@@ -27,7 +27,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 const URL_VARIABLE: &str = "TRAMED_TEST_POSTGRES_URL";
 
 /// How many schema scripts this build applies to an empty database.
-const SCHEMA_VERSIONS: i64 = 6;
+const SCHEMA_VERSIONS: i64 = 7;
 
 /// A database of its own, dropped at the end of the test.
 struct TestDb {

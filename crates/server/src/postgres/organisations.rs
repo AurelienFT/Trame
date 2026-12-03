@@ -5,7 +5,8 @@ use tramed_core::{Moment, StoreError};
 
 use super::{Database, backend, from_db, get, to_db};
 use crate::organisations::{
-    DEFAULT_MAIN_BRANCH, Import, Member, Organisation, Organisations, ProjectInfo, Removal, Role,
+    DEFAULT_MAIN_BRANCH, DEFAULT_PLAY_AGAIN_AFTER_DAYS, Import, Member, Organisation,
+    Organisations, ProjectInfo, Removal, Role,
 };
 
 fn role_code(role: Role) -> &'static str {
@@ -26,7 +27,7 @@ fn role_at(row: &Row, index: usize) -> Result<Role, StoreError> {
 /// What [`project_at`] reads, and from where: a project and, if it was
 /// moved here from a local database, by whom and when.
 pub(super) const PROJECT_COLUMNS: &str = "p.id, n.name, p.organisation, i.imported_by,
-     floor(extract(epoch FROM i.imported_at))::bigint, n.address, n.main_branch
+     floor(extract(epoch FROM i.imported_at))::bigint, n.address, n.main_branch, n.play_again_after_days
      FROM projects p JOIN project_names n ON n.project = p.id
      LEFT JOIN project_imports i ON i.project = p.id";
 
@@ -55,6 +56,10 @@ pub(super) fn project_at(row: &Row) -> Result<ProjectInfo, StoreError> {
         organisation: from_db(get(row, 2)?)?,
         address: get(row, 5)?,
         main_branch: get(row, 6)?,
+        play_again_after_days: get::<Option<i32>>(row, 7)?
+            .map(u32::try_from)
+            .transpose()
+            .map_err(|_| StoreError::Corrupt("a negative number of days".into()))?,
         imported,
     })
 }
@@ -246,8 +251,35 @@ impl Database {
             organisation: from_db(organisation)?,
             address: address.to_owned(),
             main_branch: DEFAULT_MAIN_BRANCH.to_owned(),
+            play_again_after_days: Some(DEFAULT_PLAY_AGAIN_AFTER_DAYS),
             imported: None,
         }))
+    }
+
+    /// Says after how many days a proof is due to be played again.
+    pub fn set_play_again_after_of(
+        &self,
+        project: u64,
+        days: Option<u32>,
+    ) -> Result<(), StoreError> {
+        let days = days
+            .map(i32::try_from)
+            .transpose()
+            .map_err(|_| StoreError::Corrupt("too many days".into()))?;
+        let changed = self
+            .connect()?
+            .execute(
+                "UPDATE project_names SET play_again_after_days = $2 WHERE project = $1",
+                &[&to_db(project)?, &days],
+            )
+            .map_err(backend)?;
+        if changed == 0 {
+            return Err(StoreError::NotFound {
+                what: "project",
+                id: project,
+            });
+        }
+        Ok(())
     }
 
     /// Says which branch decides the state of the project's criteria.

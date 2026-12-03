@@ -76,6 +76,10 @@ pub trait Projects: Send + Sync + 'static {
     /// Says which branch decides the state of the project's criteria.
     fn set_main_branch(&self, project: u64, branch: &str) -> Result<(), StoreError>;
 
+    /// Says after how many days a proof behind a "Done" is due to be
+    /// played again. `None`: no reminder.
+    fn set_play_again_after(&self, project: u64, days: Option<u32>) -> Result<(), StoreError>;
+
     /// Checks that the storage answers, without reading anything from it.
     fn reachable(&self) -> Result<(), StoreError>;
 
@@ -117,6 +121,10 @@ impl Projects for Database {
 
     fn set_main_branch(&self, project: u64, branch: &str) -> Result<(), StoreError> {
         self.set_main_branch_of(project, branch)
+    }
+
+    fn set_play_again_after(&self, project: u64, days: Option<u32>) -> Result<(), StoreError> {
+        self.set_play_again_after_of(project, days)
     }
 
     fn reachable(&self) -> Result<(), StoreError> {
@@ -351,6 +359,7 @@ pub fn router(app: App) -> Router {
         .route("/proofs", post(attach_proof))
         .route("/test-runs", post(report_test_run))
         .route("/main-branch", post(set_main_branch))
+        .route("/play-again-after", post(set_play_again_after))
         .route("/proofs/{proof}", get(proof))
         .route("/proofs/{proof}/evidence", post(raise_proof))
         .route("/criteria/{criterion}/proofs", get(proofs_for));
@@ -1059,7 +1068,10 @@ async fn snapshot(State(app): State<App>, headers: HeaderMap, project: InPath<u6
             }));
         };
         let store = app.projects.open(project)?;
-        let snapshot = tramed_core::snapshot::Snapshot::from_store(&found.name, store.as_ref())?;
+        let mut snapshot =
+            tramed_core::snapshot::Snapshot::from_store(&found.name, store.as_ref())?;
+        // The store holds the facts; the project's settings are kept apart.
+        snapshot.project.play_again_after_days = found.play_again_after_days;
         Ok(tramed_api::snapshot::Snapshot::from(&snapshot))
     })
     .await
@@ -1488,6 +1500,38 @@ async fn set_main_branch(
             ));
         }
         app.projects.set_main_branch(project, branch)?;
+        let info = app.projects.find(project)?.ok_or(StoreError::NotFound {
+            what: "project",
+            id: project,
+        })?;
+        Ok(organisation::Project::from(&info))
+    })
+    .await
+}
+
+/// Says after how many days a proof behind a "Done" is due to be played
+/// again, or that the project wants no such reminder. A person signed in
+/// themselves does, as for the branch that decides.
+async fn set_play_again_after(
+    State(app): State<App>,
+    headers: HeaderMap,
+    project: InPath<u64>,
+    body: Body<ci::PlayAgainAfter>,
+) -> Response {
+    let (project, body) = (path!(project), body!(body));
+    let credential = credential(&headers);
+    blocking(move || {
+        let caller = app.caller(credential)?;
+        app.reach(&caller, project)?;
+        if matches!(caller, Caller::Token(_)) {
+            return Err(needs_session("choose when a proof is due to be played again").into());
+        }
+        if body.days.is_some_and(|days| days == 0 || days > 3650) {
+            return Err(Failure::Unreadable(
+                "give a number of days between 1 and 3650, or none for no reminder".to_owned(),
+            ));
+        }
+        app.projects.set_play_again_after(project, body.days)?;
         let info = app.projects.find(project)?.ok_or(StoreError::NotFound {
             what: "project",
             id: project,
