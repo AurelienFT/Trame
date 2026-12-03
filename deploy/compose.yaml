@@ -39,6 +39,8 @@ services:
       dockerfile: docker/app.Dockerfile
     volumes:
       - ./app.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # The landing page, served at `/`.
+      - ../landing:/usr/share/nginx/landing:ro
     depends_on:
       server:
         condition: service_healthy

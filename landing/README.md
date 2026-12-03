@@ -14,12 +14,22 @@ Open the file directly:
 open landing/index.html        # macOS; use xdg-open on Linux
 ```
 
-Or serve the folder, which is closer to how it will be hosted:
+Or serve the folder:
 
 ```sh
 python3 -m http.server 8000 --directory landing
 # then open http://localhost:8000
 ```
+
+Or see it where it lives, at `/` of the same site as the app
+(`docs/local-deploy.md`):
+
+```sh
+docker compose up --build -d
+# then open http://localhost:4001
+```
+
+"Sign in" leads to `/login`, which is the app: it only works there.
 
 ## Notes
 
@@ -35,6 +45,12 @@ python3 -m http.server 8000 --directory landing
   waiting for a real value.
 
 ## Hosting
+
+At `tramed.app` the page is served by the machine that runs the app, at
+`/` (`deploy/`, decisions 0008 and 0010).
+
+It is also still deployed on its own to Cloudflare, as before the app had
+an address. That copy can go once `tramed.app` is up:
 
 `wrangler.jsonc` at the repository root deploys this folder to Cloudflare as
 static files. Cloudflare's build runs `npx wrangler deploy` on `main` and
