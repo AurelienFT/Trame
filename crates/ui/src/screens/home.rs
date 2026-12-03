@@ -3,9 +3,10 @@
 use dioxus::prelude::*;
 use tramed_api::account::Person;
 
-use crate::app::{Route, SAMPLE};
+use crate::app::{Route, SAMPLE, SAMPLE_PROJECT};
 use crate::data::server::{self, Trouble};
-use crate::view::home::{groups, nothing_to_open};
+use crate::view::home::{address_hint, groups, nothing_to_open};
+use tramed_api::address::{of_organisation, of_project};
 
 /// The first page.
 #[component]
@@ -43,13 +44,23 @@ pub fn Home() -> Element {
                 "No account yet? "
                 Link {
                     to: Route::Overview {
-                        project: SAMPLE.to_owned(),
+                        organisation: SAMPLE.to_owned(),
+                        project: SAMPLE_PROJECT.to_owned(),
                     },
                     "Look at the sample project"
                 }
                 ". It is made-up data, to show what Tramed looks like."
             }
         }
+    }
+}
+
+/// The same page at `/login`: the app's first page once the landing page
+/// is at `/`.
+#[component]
+pub fn Login() -> Element {
+    rsx! {
+        Home {}
     }
 }
 
@@ -221,7 +232,7 @@ fn Projects(person: Person, on_signed_out: EventHandler<()>) -> Element {
                                     "{group.role} · "
                                     Link {
                                         to: Route::Organisation {
-                                            organisation: group.id,
+                                            organisation: group.address.clone(),
                                         },
                                         "People"
                                     }
@@ -235,7 +246,8 @@ fn Projects(person: Person, on_signed_out: EventHandler<()>) -> Element {
                                         Link {
                                             key: "{project.id}",
                                             to: Route::Overview {
-                                                project: project.id.to_string(),
+                                                organisation: group.address.clone(),
+                                                project: project.address,
                                             },
                                             class: "card home-project",
                                             span { class: "item-title", "{project.name}" }
@@ -246,7 +258,7 @@ fn Projects(person: Person, on_signed_out: EventHandler<()>) -> Element {
                                     }
                                 }
                             }
-                            NewProject { organisation: group.id }
+                            NewProject { organisation: group.id, address: group.address }
                         }
                     }
                     NewOrganisation { on_created: move |()| workspaces.restart() }
@@ -258,7 +270,8 @@ fn Projects(person: Person, on_signed_out: EventHandler<()>) -> Element {
 
 /// Creates a project in an organisation, then opens it.
 #[component]
-fn NewProject(organisation: u64) -> Element {
+fn NewProject(organisation: u64, address: String) -> Element {
+    let shown_under = address.clone();
     let mut name = use_signal(String::new);
     let mut trouble = use_signal(|| None::<Trouble>);
     let mut busy = use_signal(|| false);
@@ -271,11 +284,13 @@ fn NewProject(organisation: u64) -> Element {
             return;
         }
         busy.set(true);
+        let address = address.clone();
         spawn(async move {
             match server::create_project(organisation, &wanted).await {
                 Ok(project) => {
                     navigator().push(Route::Overview {
-                        project: project.id.to_string(),
+                        organisation: address,
+                        project: project.address,
                     });
                 }
                 Err(found) => trouble.set(Some(found)),
@@ -299,6 +314,9 @@ fn NewProject(organisation: u64) -> Element {
             button { r#type: "submit", class: "button", disabled: busy(),
                 if busy() { "Creating…" } else { "Create project" }
             }
+        }
+        if let Some(hint) = address_hint(&name(), of_project, &format!("/{shown_under}")) {
+            p { class: "tone-muted home-hint", "{hint}" }
         }
         if let Some(found) = trouble() {
             p { class: "home-trouble", role: "alert", "{found}" }
@@ -354,6 +372,9 @@ fn NewOrganisation(on_created: EventHandler<()>) -> Element {
                 button { r#type: "submit", class: "button", disabled: busy(),
                     if busy() { "Creating…" } else { "Create organisation" }
                 }
+            }
+            if let Some(hint) = address_hint(&name(), of_organisation, "") {
+                p { class: "tone-muted home-hint", "{hint}" }
             }
             if let Some(found) = trouble() {
                 p { class: "home-trouble", role: "alert", "{found}" }

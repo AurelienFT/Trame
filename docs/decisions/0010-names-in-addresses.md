@@ -67,6 +67,22 @@ used, or one already taken, the row's number is added (`cafe-du-coin-2`).
 | b | The app: its pages under `/<organisation>/<project>`, sign-in at `/login`, the sample at `/sample` | A link to a project reads like its name |
 | c | One site: the landing page at `/`, the app everywhere else, locally and in production | `tramed.app` is the landing page and `tramed.app/acme/web` a project |
 
+Pull request b, as built:
+
+- `/login` signs in and lists the person's projects. `/` shows the same
+  page until the landing page takes that address (pull request c).
+- `/<organisation>` is the organisation's page: its people.
+- `/<organisation>/<project>` and under it: `/intents/3`, `/new-intent`,
+  `/runs`, `/triage`.
+- `/sample` leads to `/sample/project`, the sample project. No
+  organisation can be called `sample`.
+- An address the old way (`/projects/7`) is no longer read: it says
+  "nothing is at this address".
+- Under a name being typed, the app shows the address it will have, or
+  why it cannot be used. Whether it is free, only the server says.
+- Opening a project asks the server twice: what the address leads to,
+  then the project.
+
 Renaming an organisation or a project comes after, with its page. The
 schema is ready for it: a project's name is no longer in the append-only
 `projects` table.

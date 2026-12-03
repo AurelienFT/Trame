@@ -12,6 +12,8 @@ pub struct Choice {
     pub id: u64,
     /// Its name.
     pub name: String,
+    /// Its name in its address, after its organisation's.
+    pub address: String,
     /// Said under the name when the project was moved to the server from a
     /// local database: its facts carry the authors and dates they had
     /// there.
@@ -25,6 +27,8 @@ pub struct Group {
     pub id: u64,
     /// The organisation's name.
     pub organisation: String,
+    /// The organisation's name in an address.
+    pub address: String,
     /// The person's part in it, in plain words.
     pub role: &'static str,
     /// Its projects, by name.
@@ -44,6 +48,7 @@ pub fn groups(workspaces: &[Workspace], now: Moment) -> Vec<Group> {
                 .map(|project| Choice {
                     id: project.id,
                     name: project.name.clone(),
+                    address: project.address.clone(),
                     moved: project.imported.as_ref().map(|import| {
                         format!(
                             "Moved from a local database by {}, {}",
@@ -57,6 +62,7 @@ pub fn groups(workspaces: &[Workspace], now: Moment) -> Vec<Group> {
             Group {
                 id: workspace.membership.organisation.id,
                 organisation: workspace.membership.organisation.name.clone(),
+                address: workspace.membership.organisation.address.clone(),
                 role: match workspace.membership.role {
                     Role::Owner => "You own it",
                     Role::Member => "You are a member",
@@ -67,6 +73,29 @@ pub fn groups(workspaces: &[Workspace], now: Moment) -> Vec<Group> {
         .collect();
     groups.sort_by_key(|group| group.organisation.to_lowercase());
     groups
+}
+
+/// What to say under a name being typed: the address it will have, or why
+/// it cannot be used. Nothing while nothing is typed. Whether the name is
+/// free is only known to the server.
+pub fn address_hint(
+    name: &str,
+    address: fn(&str) -> Result<String, tramed_api::address::Unusable>,
+    before: &str,
+) -> Option<String> {
+    if name.trim().is_empty() {
+        return None;
+    }
+    Some(match address(name) {
+        Ok(address) => format!("Its address will be {before}/{address}"),
+        Err(why) => {
+            let mut why = why.to_string();
+            if let Some(first) = why.get_mut(0..1) {
+                first.make_ascii_uppercase();
+            }
+            format!("{why}.")
+        }
+    })
 }
 
 /// What to say when there is nothing to open. `None` when there is.
@@ -195,6 +224,38 @@ mod tests {
             Some("Moved from a local database by ada, 3 days ago")
         );
         assert_eq!(listed[0].projects[1].moved, None);
+    }
+
+    #[test]
+    fn projects_and_organisations_carry_their_address() {
+        let listed = groups(
+            &[workspace(1, "Café du Coin", Role::Owner, &[(3, "Web App")])],
+            Moment::from_unix_seconds(0),
+        );
+        assert_eq!(listed[0].address, "cafe-du-coin");
+        assert_eq!(listed[0].projects[0].address, "web-app");
+    }
+
+    #[test]
+    fn a_name_being_typed_shows_its_address_or_why_it_cannot_be_used() {
+        use tramed_api::address::{of_organisation, of_project};
+        assert_eq!(address_hint("  ", of_organisation, ""), None);
+        assert_eq!(
+            address_hint("Café du Coin", of_organisation, "").as_deref(),
+            Some("Its address will be /cafe-du-coin")
+        );
+        assert_eq!(
+            address_hint("Web App", of_project, "/cafe-du-coin").as_deref(),
+            Some("Its address will be /cafe-du-coin/web-app")
+        );
+        assert_eq!(
+            address_hint("Login", of_organisation, "").as_deref(),
+            Some("This name is kept for Tramed's own pages.")
+        );
+        assert_eq!(
+            address_hint("!!!", of_project, "/acme").as_deref(),
+            Some("A name needs at least one letter or digit.")
+        );
     }
 
     #[test]

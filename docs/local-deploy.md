@@ -193,7 +193,10 @@ docker compose down
   this needs a terminal or a repository.
 - The app loads a project when its page opens. Reload the page to see what
   changed since.
-- The sample project is still there, at http://localhost:4001/projects/sample,
+- A project's address reads like its name:
+  http://localhost:4001/<organisation>/<project> (decision 0010). Signing in
+  and choosing a project is at http://localhost:4001/login.
+- The sample project is still there, at http://localhost:4001/sample,
   without an account.
 - The server's data lives in the Postgres container, which has no volume:
   `docker compose down` erases every account and project.

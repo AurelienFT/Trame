@@ -11,9 +11,9 @@ use crate::view::triage::{Detail, Filter, detail, filters, rows, selected, summa
 
 /// The Triage screen. On a phone it shows one proposal at a time.
 #[component]
-pub fn Triage(project: String) -> Element {
+pub fn Triage(organisation: String, project: String) -> Element {
     // The project is already loaded by the frame around this screen.
-    let _ = project;
+    let _ = (organisation, project);
     let snapshot = use_snapshot();
     // Nothing groups signals into proposals: saying "0 proposals" would be
     // saying that triage is empty, which nobody knows.

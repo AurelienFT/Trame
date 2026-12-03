@@ -205,6 +205,9 @@ brings them in, after the app works on a real project.
 
 ## The app on a real project, as built
 
+The addresses below were the first ones. Since decision 0010 a project is
+at `/<organisation>/<project>`, by name, and the sample at `/sample`.
+
 - **A project's screens live under its address**: `/projects/7`,
   `/projects/7/intents/3`. A link can be shared and a reload stays where it
   was. `/` is where a person signs in and chooses a project.
