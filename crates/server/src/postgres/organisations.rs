@@ -5,7 +5,7 @@ use tramed_core::{Moment, StoreError};
 
 use super::{Database, backend, from_db, get, to_db};
 use crate::organisations::{
-    Import, Member, Organisation, Organisations, ProjectInfo, Removal, Role,
+    DEFAULT_MAIN_BRANCH, Import, Member, Organisation, Organisations, ProjectInfo, Removal, Role,
 };
 
 fn role_code(role: Role) -> &'static str {
@@ -26,7 +26,7 @@ fn role_at(row: &Row, index: usize) -> Result<Role, StoreError> {
 /// What [`project_at`] reads, and from where: a project and, if it was
 /// moved here from a local database, by whom and when.
 pub(super) const PROJECT_COLUMNS: &str = "p.id, n.name, p.organisation, i.imported_by,
-     floor(extract(epoch FROM i.imported_at))::bigint, n.address
+     floor(extract(epoch FROM i.imported_at))::bigint, n.address, n.main_branch
      FROM projects p JOIN project_names n ON n.project = p.id
      LEFT JOIN project_imports i ON i.project = p.id";
 
@@ -54,6 +54,7 @@ pub(super) fn project_at(row: &Row) -> Result<ProjectInfo, StoreError> {
         name: get(row, 1)?,
         organisation: from_db(get(row, 2)?)?,
         address: get(row, 5)?,
+        main_branch: get(row, 6)?,
         imported,
     })
 }
@@ -244,8 +245,27 @@ impl Database {
             name: name.to_owned(),
             organisation: from_db(organisation)?,
             address: address.to_owned(),
+            main_branch: DEFAULT_MAIN_BRANCH.to_owned(),
             imported: None,
         }))
+    }
+
+    /// Says which branch decides the state of the project's criteria.
+    pub fn set_main_branch_of(&self, project: u64, branch: &str) -> Result<(), StoreError> {
+        let changed = self
+            .connect()?
+            .execute(
+                "UPDATE project_names SET main_branch = $2 WHERE project = $1",
+                &[&to_db(project)?, &branch],
+            )
+            .map_err(backend)?;
+        if changed == 0 {
+            return Err(StoreError::NotFound {
+                what: "project",
+                id: project,
+            });
+        }
+        Ok(())
     }
 
     /// The projects of an organisation, oldest first.

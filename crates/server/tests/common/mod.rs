@@ -41,6 +41,10 @@ impl Projects for Down {
         Err(StoreError::Backend("password=hunter2 rejected".into()))
     }
 
+    fn set_main_branch(&self, _: u64, _: &str) -> Result<(), StoreError> {
+        Err(StoreError::Backend("password=hunter2 rejected".into()))
+    }
+
     fn import(
         &self,
         _: u64,

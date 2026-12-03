@@ -20,6 +20,7 @@ pub mod account;
 mod actor;
 pub mod address;
 pub mod archive;
+pub mod ci;
 mod decision;
 mod error;
 mod intent;

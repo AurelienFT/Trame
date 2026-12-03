@@ -37,9 +37,13 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use tramed_api::{InvalidData, Problem, Refusal, account, address, archive, organisation, request};
+use tramed_api::{
+    InvalidData, Problem, Refusal, account, address, archive, ci, organisation, request,
+};
+use tramed_core::replay::{self, Played, TestOutcome, TestResult};
 use tramed_core::{
-    Archive, CriterionId, IntentId, PlanId, ProofId, RunId, StepId, Store, StoreError,
+    Archive, CommitSha, CriterionId, Evidence, IntentId, Level, PlanId, ProofId, ProofProposal,
+    RunId, StepId, Store, StoreError, Verdict,
 };
 
 use crate::accounts::{
@@ -68,6 +72,9 @@ pub trait Projects: Send + Sync + 'static {
 
     /// Opens one project.
     fn open(&self, project: u64) -> Result<Box<dyn Store + Send>, StoreError>;
+
+    /// Says which branch decides the state of the project's criteria.
+    fn set_main_branch(&self, project: u64, branch: &str) -> Result<(), StoreError>;
 
     /// Checks that the storage answers, without reading anything from it.
     fn reachable(&self) -> Result<(), StoreError>;
@@ -106,6 +113,10 @@ impl Projects for Database {
 
     fn open(&self, project: u64) -> Result<Box<dyn Store + Send>, StoreError> {
         Ok(Box::new(Database::open(self, ProjectId::new(project))?))
+    }
+
+    fn set_main_branch(&self, project: u64, branch: &str) -> Result<(), StoreError> {
+        self.set_main_branch_of(project, branch)
     }
 
     fn reachable(&self) -> Result<(), StoreError> {
@@ -338,6 +349,8 @@ pub fn router(app: App) -> Router {
         .route("/runs/{run}/resume", post(resume_run))
         .route("/session-run", get(run_for_session))
         .route("/proofs", post(attach_proof))
+        .route("/test-runs", post(report_test_run))
+        .route("/main-branch", post(set_main_branch))
         .route("/proofs/{proof}", get(proof))
         .route("/proofs/{proof}/evidence", post(raise_proof))
         .route("/criteria/{criterion}/proofs", get(proofs_for));
@@ -1338,6 +1351,148 @@ async fn attach_proof(
         Ok(tramed_api::Proof::from(
             &store.attach_proof(body.try_into()?)?,
         ))
+    })
+    .await
+}
+
+/// Takes a test run from the project's CI and plays the proofs it can
+/// (decision 0007). For each criterion whose deciding proof names tests of
+/// the run, a new proof is recorded at the run's commit: the criterion
+/// holds, or it is broken.
+///
+/// Only a run on the project's main branch records. Another branch gets
+/// the same answer and nothing is kept.
+///
+/// The server does not run tests and does not read a repository: it
+/// believes the run as it believes any proof a session attaches.
+async fn report_test_run(
+    State(app): State<App>,
+    headers: HeaderMap,
+    project: InPath<u64>,
+    body: Body<ci::TestRun>,
+) -> Response {
+    let (project, body) = (path!(project), body!(body));
+    let credential = credential(&headers);
+    blocking(move || {
+        let caller = app.caller(credential)?;
+        app.reach(&caller, project)?;
+        let info = app.projects.find(project)?.ok_or(StoreError::NotFound {
+            what: "project",
+            id: project,
+        })?;
+        let author = acting(&caller, body.by.try_into()?)?;
+        let commit = CommitSha::parse(&body.commit).map_err(StoreError::Rule)?;
+        let run: Vec<TestResult> = body
+            .results
+            .into_iter()
+            .map(|result| TestResult {
+                name: result.name,
+                outcome: match result.outcome {
+                    ci::TestOutcome::Passed => TestOutcome::Passed,
+                    ci::TestOutcome::Failed => TestOutcome::Failed,
+                },
+            })
+            .collect();
+        let decides = body.branch.trim() == info.main_branch;
+
+        let mut store = app.projects.open(project)?;
+        let mut criteria = Vec::new();
+        let mut without_a_test = 0;
+        for intent in store.intents()? {
+            for criterion in intent.criteria() {
+                let proofs = store.proofs_for(criterion.id())?;
+                let Some(deciding) = replay::deciding(&proofs) else {
+                    continue;
+                };
+                let mut played = ci::CriterionPlayed {
+                    intent: intent.id().get(),
+                    criterion: criterion.id().get(),
+                    outcome: ci::PlayedOutcome::NotRun,
+                    failed: Vec::new(),
+                    missing: Vec::new(),
+                    proof: None,
+                };
+                let (verdict, tests) = match replay::replay(&proofs, &run) {
+                    Played::NoTestNamed => {
+                        without_a_test += 1;
+                        continue;
+                    }
+                    Played::NotRun { missing } => {
+                        played.missing = missing;
+                        criteria.push(played);
+                        continue;
+                    }
+                    Played::Passed { tests } => {
+                        played.outcome = ci::PlayedOutcome::Passed;
+                        (Verdict::Established, tests)
+                    }
+                    Played::Failed { tests, failed } => {
+                        played.outcome = ci::PlayedOutcome::Failed;
+                        played.failed = failed;
+                        (Verdict::Broken, tests)
+                    }
+                };
+                // The same run reported twice is recorded once.
+                let already = deciding.commit() == &commit
+                    && deciding.verdict() == verdict
+                    && deciding.author() == &author;
+                if decides && !already {
+                    let proof = store.attach_proof(ProofProposal {
+                        criterion: criterion.id(),
+                        commit: commit.clone(),
+                        verdict,
+                        claimed_level: Level::T2,
+                        // The new proof names the same tests, so the next
+                        // run plays it in turn.
+                        evidence: Evidence::Test {
+                            name: tests.join(", "),
+                        },
+                        covers: deciding.covers().to_vec(),
+                        author: author.clone(),
+                    })?;
+                    played.proof = Some(proof.id().get());
+                }
+                criteria.push(played);
+            }
+        }
+        Ok(ci::Replayed {
+            decides,
+            main_branch: info.main_branch,
+            criteria,
+            without_a_test,
+        })
+    })
+    .await
+}
+
+/// Says which branch decides the state of the project's criteria. A person
+/// signed in themselves does: it changes what counts as proof.
+async fn set_main_branch(
+    State(app): State<App>,
+    headers: HeaderMap,
+    project: InPath<u64>,
+    body: Body<ci::MainBranch>,
+) -> Response {
+    let (project, body) = (path!(project), body!(body));
+    let credential = credential(&headers);
+    blocking(move || {
+        let caller = app.caller(credential)?;
+        app.reach(&caller, project)?;
+        if matches!(caller, Caller::Token(_)) {
+            return Err(needs_session("choose the branch that decides").into());
+        }
+        let branch = body.branch.trim();
+        if branch.is_empty() || branch.len() > 200 || branch.contains(char::is_whitespace) {
+            return Err(Failure::Unreadable(
+                "give the branch's name, without spaces".to_owned(),
+            ));
+        }
+        app.projects.set_main_branch(project, branch)?;
+        let info = app.projects.find(project)?.ok_or(StoreError::NotFound {
+            what: "project",
+            id: project,
+        })?;
+        Ok(organisation::Project::from(&info))
     })
     .await
 }
