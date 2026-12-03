@@ -6,7 +6,7 @@
 
 use tramed_api::account::{FinishSignIn, Me, Person, SignedInBrowser, StartSignIn};
 use tramed_api::organisation::{
-    ByEmail, Member, Membership, NewOrganisation, NewProject, Organisation, Project,
+    ByEmail, Member, Membership, NewOrganisation, NewProject, Organisation, Place, Project,
 };
 use tramed_api::request::{ApproveIntent, FileSignal, ProposeCriterion, ProposeIntent};
 use tramed_api::{Actor, ActorKind, IntentKind, Problem, Refusal};
@@ -224,6 +224,16 @@ pub async fn membership(organisation: u64) -> Result<Option<Membership>, Trouble
     Ok(memberships
         .into_iter()
         .find(|membership| membership.organisation.id == organisation))
+}
+
+/// What is at `/<organisation>`, or at `/<organisation>/<project>`. Refused
+/// when nothing is there or the person is not a member: the server does
+/// not tell which.
+pub async fn place(organisation: &str, project: Option<&str>) -> Result<Place, Trouble> {
+    match project {
+        Some(project) => get(&format!("/v1/addresses/{organisation}/{project}")).await,
+        None => get(&format!("/v1/addresses/{organisation}")).await,
+    }
 }
 
 /// The people in an organisation.

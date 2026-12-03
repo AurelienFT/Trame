@@ -23,9 +23,9 @@ const LEGEND: [(Verdict, &str); 4] = [
 /// The page of the intent with this identifier. On a phone it is the
 /// validation screen.
 #[component]
-pub fn Intent(project: String, id: u64) -> Element {
+pub fn Intent(organisation: String, project: String, id: u64) -> Element {
     // The project is already loaded by the frame around this screen.
-    let _ = project;
+    let _ = (organisation, project);
     rsx! {
         div { class: "wide-only", Wide { id } }
         div { class: "phone-only", Validate { id } }

@@ -17,16 +17,14 @@ struct Opened {
 
 /// `Ok(None)`: nobody is signed in. A person who is not in the organisation
 /// gets the server's own refusal, which does not say whether it exists.
-async fn open(organisation: u64) -> Result<Option<Opened>, Trouble> {
+async fn open(organisation: String) -> Result<Option<Opened>, Trouble> {
     let Some(me) = server::me().await? else {
         return Ok(None);
     };
-    let members = server::members(organisation).await?;
-    let Some(membership) = server::membership(organisation).await? else {
-        return Err(Trouble::Refused(format!(
-            "no organisation with id {organisation}"
-        )));
-    };
+    // The address names the organisation; the rest of the API wants its
+    // number.
+    let membership = server::place(&organisation, None).await?.membership;
+    let members = server::members(membership.organisation.id).await?;
     Ok(Some(Opened {
         my_email: me.email,
         membership,
@@ -36,18 +34,18 @@ async fn open(organisation: u64) -> Result<Option<Opened>, Trouble> {
 
 /// The people page of one organisation.
 #[component]
-pub fn Organisation(organisation: u64) -> Element {
-    let opened = use_resource(move || open(organisation));
+pub fn Organisation(organisation: String) -> Element {
+    let opened = use_resource(move || open(organisation.clone()));
     let state = opened.read().clone();
     rsx! {
         main { class: "main home",
-            Link { to: Route::Home {}, "Back to your projects" }
+            Link { to: Route::Login {}, "Back to your projects" }
             match state {
                 None => rsx! {
                     p { class: "page-lead", "Opening the organisation…" }
                 },
                 Some(Ok(Some(found))) => rsx! {
-                    People { organisation, opened: found }
+                    People { organisation: found.membership.organisation.id, opened: found }
                 },
                 Some(Ok(None)) => rsx! {
                     h1 { class: "page-title", "Sign in to see this organisation" }

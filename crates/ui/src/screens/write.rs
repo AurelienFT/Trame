@@ -15,7 +15,7 @@ use crate::view::write::{ApprovalView, KINDS, approval, criteria_lines, filed, k
 
 /// The page where a person writes an intent.
 #[component]
-pub fn NewIntent(project: String) -> Element {
+pub fn NewIntent(organisation: String, project: String) -> Element {
     let Some(writable) = use_project() else {
         return rsx! {
             div { class: "fallback",
@@ -45,7 +45,7 @@ pub fn NewIntent(project: String) -> Element {
         }
         let statements = criteria_lines(&criteria());
         let chosen = kind_from(&kind());
-        let project = project.clone();
+        let (organisation, project) = (organisation.clone(), project.clone());
         busy.set(true);
         spawn(async move {
             let number = writable.number;
@@ -65,6 +65,7 @@ pub fn NewIntent(project: String) -> Element {
                     // The page it goes to must find the intent: load first.
                     writable.refresh().await;
                     navigator().push(Route::Intent {
+                        organisation,
                         project,
                         id: intent,
                     });

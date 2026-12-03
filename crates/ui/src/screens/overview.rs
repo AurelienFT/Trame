@@ -11,9 +11,9 @@ use crate::view::overview::{Need, STAGES, Stage, Thread, draft_prompt, overview}
 
 /// The Overview screen. On a phone it is the Today screen.
 #[component]
-pub fn Overview(project: String) -> Element {
+pub fn Overview(organisation: String, project: String) -> Element {
     // The project is already loaded by the frame around this screen.
-    let _ = project;
+    let _ = (organisation, project);
     rsx! {
         div { class: "wide-only stack-28", Wide {} }
         div { class: "phone-only", Today {} }

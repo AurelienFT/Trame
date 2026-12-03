@@ -12,9 +12,9 @@ const COLUMNS: [&str; 6] = ["Step", "Agent", "Branch", "Time", "Cost", "State"];
 
 /// The Runs screen.
 #[component]
-pub fn Runs(project: String) -> Element {
+pub fn Runs(organisation: String, project: String) -> Element {
     // The project is already loaded by the frame around this screen.
-    let _ = project;
+    let _ = (organisation, project);
     let snapshot = use_snapshot();
     let view = runs_view(&snapshot);
     let mut picked = use_signal(|| None::<RunId>);
