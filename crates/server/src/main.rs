@@ -101,6 +101,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         organisations: database,
         mailer,
         cookies,
+        changes: Default::default(),
     };
 
     let address = SocketAddr::from((host, port));
@@ -111,6 +112,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_io()
+        // The stream of changes sends a line every few seconds.
+        .enable_time()
         .build()?;
     runtime.block_on(async {
         let listener = tokio::net::TcpListener::bind(address).await?;

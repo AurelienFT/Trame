@@ -195,8 +195,9 @@ docker compose down
   there you create an organisation and a project, invite people, write
   an intent and its criteria, approve it, and file a signal. Nothing of
   this needs a terminal or a repository.
-- The app loads a project when its page opens. Reload the page to see what
-  changed since.
+- An open project page stays up to date: when anyone writes to the
+  project (you in another tab, an agent's session, CI), the page shows it
+  within a moment, without being reloaded.
 - A project's address reads like its name:
   http://localhost:4001/<organisation>/<project> (decision 0010). Signing in
   and choosing a project is at http://localhost:4001/login.

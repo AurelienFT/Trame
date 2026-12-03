@@ -222,12 +222,41 @@ at `/<organisation>/<project>`, by name, and the sample at `/sample`.
   pressed: validating and shipping, steering a run, accepting a proposal.
   Nothing records these yet.
 - **A project is loaded when its page opens**, and ages are counted from
-  that moment. It is not refreshed while the page stays open: polling is
-  still to do.
+  that moment. Since "Live updates" below, it is loaded again each time
+  something is written to it.
 - **Where nothing is recorded, the screen says so**: triage ("signals are
   not grouped into proposals yet"), a run's time ("not recorded"), a run's
   activity. The origin of an intent falls back to who proposed it, which
   is recorded.
+
+## Live updates
+
+Asked by Aurélien on 2026-12-03: a page must show what changed without
+being reloaded, also when someone else changed it. This replaces "the app
+refreshes by polling" above and in decision 0006.
+
+- **The server tells the open pages that a project changed.** Every write
+  to a project goes through it, whoever makes it: a person in the app, an
+  agent's session, a hook, CI. When one succeeds, the pages listening to
+  that project get one word, `changed`
+  (`GET /v1/projects/{id}/changes`, a stream of server-sent events).
+- **The page then reads the project again**, with the rights it has. The
+  stream carries no data about the project, so nothing new has to be
+  checked for who may see what.
+- **Writes in a burst are answered by one read**, then one more for what
+  came in meanwhile.
+- **A page that lost its connection reads again when it is back.** The
+  browser reconnects by itself, also after the server restarts.
+- **Only someone who reaches the project listens.** The stream ends when
+  the server stops, so that it can.
+- This lives in the memory of one server process, which is how Tramed
+  runs (decision 0008). With several processes, a write would have to be
+  announced across them.
+
+Not live yet: the list of projects and an organisation's people, which
+are not part of a project. And someone removed from an organisation keeps
+receiving `changed` on a stream already open, until it closes; they can
+no longer read the project.
 
 ## Pull request 14: proofs due to be played again
 

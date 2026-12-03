@@ -25,7 +25,9 @@
 //! Store calls are synchronous. Each request runs on a blocking thread, so
 //! a slow query does not stall the others.
 
+use std::convert::Infallible;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, Request};
@@ -33,6 +35,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -50,8 +53,10 @@ use crate::accounts::{
     Accounts, Caller, Digest, Mailer, Purpose, SESSION_DAYS, acting, email_address, in_session,
     new_secret,
 };
+use crate::changes::{Change, Changes};
 use crate::organisations::{Organisations, ProjectInfo, Removal, Role};
 use crate::postgres::{Database, ProjectId};
+use tokio::sync::broadcast::error::RecvError;
 
 /// Where the server finds its projects.
 pub trait Projects: Send + Sync + 'static {
@@ -155,6 +160,8 @@ pub struct App {
     pub mailer: Arc<dyn Mailer>,
     /// Whether a browser's session cookie may travel without TLS.
     pub cookies: Cookies,
+    /// Where a write to a project is announced to the pages that show it.
+    pub changes: Changes,
 }
 
 /// How a browser's session cookie is protected on the way.
@@ -342,6 +349,7 @@ pub async fn deliberate_writes(request: Request, next: Next) -> Response {
 pub fn router(app: App) -> Router {
     let project = Router::new()
         .route("/snapshot", get(snapshot))
+        .route("/changes", get(changes))
         .route("/signals", get(signals).post(file_signal))
         .route("/decisions", get(decisions).post(record_decision))
         .route("/intents", get(intents).post(propose_intent))
@@ -394,6 +402,10 @@ pub fn router(app: App) -> Router {
         )
         .nest("/v1/projects/{project}", project)
         .fallback(unknown_route)
+        .layer(axum::middleware::from_fn_with_state(
+            app.clone(),
+            announce_changes,
+        ))
         .layer(axum::middleware::from_fn(deliberate_writes))
         .with_state(app)
 }
@@ -406,8 +418,14 @@ pub async fn serve(
     app: App,
     stop: impl Future<Output = ()> + Send + 'static,
 ) -> std::io::Result<()> {
+    let changes = app.changes.clone();
     axum::serve(listener, router(app))
-        .with_graceful_shutdown(stop)
+        .with_graceful_shutdown(async move {
+            stop.await;
+            // A page that listens for changes never finishes its request
+            // by itself: let them go, or the server would wait for ever.
+            changes.stopping();
+        })
         .await
 }
 
@@ -1075,6 +1093,75 @@ async fn snapshot(State(app): State<App>, headers: HeaderMap, project: InPath<u6
         Ok(tramed_api::snapshot::Snapshot::from(&snapshot))
     })
     .await
+}
+
+/// After a write to a project succeeded, tells the pages that show the
+/// project. A read, a refused write and a write elsewhere tell nobody.
+async fn announce_changes(State(app): State<App>, request: Request, next: Next) -> Response {
+    let project = (request.method() != Method::GET)
+        .then(|| crate::changes::project_of(request.uri().path()))
+        .flatten();
+    let response = next.run(request).await;
+    if let Some(project) = project
+        && response.status().is_success()
+    {
+        app.changes.changed(project);
+    }
+    response
+}
+
+/// A stream that says `changed` each time something is written to the
+/// project, for a page to stay up to date without being reloaded. It says
+/// nothing of what changed: the page reads the project again, as it may.
+///
+/// Only someone who reaches the project listens. The stream ends when the
+/// server stops; the page connects again by itself.
+async fn changes(State(app): State<App>, headers: HeaderMap, project: InPath<u64>) -> Response {
+    let project = path!(project);
+    let credential = credential(&headers);
+    let allowed = {
+        let app = app.clone();
+        tokio::task::spawn_blocking(move || {
+            let caller = app.caller(credential)?;
+            app.reach(&caller, project)
+        })
+        .await
+    };
+    match allowed {
+        Ok(Ok(())) => {}
+        Ok(Err(refused)) => return refused.into_response(),
+        Err(_) => {
+            return Failure::Store(StoreError::Backend("the operation panicked".into()))
+                .into_response();
+        }
+    }
+    // A browser drops an event that carries no data, so it carries some,
+    // though there is nothing to say but "changed".
+    let changed = || Ok::<_, Infallible>(Event::default().event("changed").data("project"));
+    let stream =
+        futures_util::stream::unfold(app.changes.listen(), move |mut listener| async move {
+            loop {
+                match listener.recv().await {
+                    Ok(Change::Project(written)) if written == project => {
+                        return Some((changed(), listener));
+                    }
+                    Ok(Change::Project(_)) => {}
+                    // Too far behind to know which projects changed: say this
+                    // one did, which is always safe.
+                    Err(RecvError::Lagged(_)) => return Some((changed(), listener)),
+                    Ok(Change::Stopping) | Err(RecvError::Closed) => return None,
+                }
+            }
+        });
+    // A line every few seconds keeps the proxies in between from closing a
+    // stream that has nothing to say.
+    let keep_alive = KeepAlive::new().interval(Duration::from_secs(15));
+    let mut response = Sse::new(stream).keep_alive(keep_alive).into_response();
+    // nginx holds a response back until it is whole, unless told not to.
+    response
+        .headers_mut()
+        .insert("x-accel-buffering", HeaderValue::from_static("no"));
+    response
 }
 
 // --- Signals and decisions ---------------------------------------------------
