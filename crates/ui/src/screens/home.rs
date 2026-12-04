@@ -3,7 +3,7 @@
 use dioxus::prelude::*;
 use tramed_api::account::Person;
 
-use crate::app::{Route, SAMPLE, SAMPLE_PROJECT};
+use crate::app::{Route, SAMPLE, SAMPLE_PROJECT, use_changes};
 use crate::data::server::{self, Trouble};
 use crate::view::home::{address_hint, groups, nothing_to_open};
 use tramed_api::address::{of_organisation, of_project};
@@ -186,6 +186,12 @@ fn SignIn(on_signed_in: EventHandler<()>) -> Element {
 #[component]
 fn Projects(person: Person, on_signed_out: EventHandler<()>) -> Element {
     let mut workspaces = use_resource(server::workspaces);
+    // A project created elsewhere, an invitation, a removal: the list
+    // follows without being reloaded.
+    use_changes(Some(server::MY_CHANGES.to_owned()), move || {
+        workspaces.restart();
+        async {}
+    });
     let mut trouble = use_signal(|| None::<Trouble>);
     let state = workspaces.read().clone();
 

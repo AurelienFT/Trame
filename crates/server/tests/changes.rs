@@ -207,3 +207,90 @@ fn a_page_that_listens_does_not_keep_the_server_from_stopping() -> TestResult {
     serving.join().map_err(|_| "the server panicked")??;
     Ok(())
 }
+
+fn post(server: &Server, credential: &str, path: &str, body: serde_json::Value) -> TestResult {
+    let (status, answer) = raw(
+        Some(credential),
+        "POST",
+        &server.url(path),
+        Some(&body.to_string()),
+    )?;
+    if status != 200 {
+        return Err(format!("{path} answered {status}: {answer}").into());
+    }
+    Ok(())
+}
+
+#[test]
+fn the_lists_of_projects_and_people_are_told_what_changes_in_an_organisation() -> TestResult {
+    let server = Server::start()?;
+    let ada = server.sign_in("ada@example.org")?;
+    let grace = server.sign_in("grace@example.org")?;
+    let engines = server.new_organisation(&ada, "Engines")?;
+    let projects = format!("/v1/organisations/{engines}/projects");
+    let members = format!("/v1/organisations/{engines}/members");
+    let everything = server.url("/v1/changes");
+
+    let hers = listen(&everything, &ada)?;
+    let graces = listen(&everything, &grace)?;
+    assert!(!told(&hers, A_MOMENT));
+
+    // A project is created, from a terminal: the list in her browser hears.
+    let token = server.token(&ada)?;
+    post(&server, &token, &projects, json!({ "name": "Web" }))?;
+    assert!(told(&hers, SOON), "a new project was not announced");
+    // Someone who is not in the organisation hears nothing of it.
+    assert!(!told(&graces, A_MOMENT), "a stranger was told");
+
+    // Grace is invited: she is told, and so is whoever lists the people.
+    post(
+        &server,
+        &ada,
+        &members,
+        json!({ "email": "grace@example.org" }),
+    )?;
+    assert!(told(&graces, SOON), "the person invited was not told");
+    assert!(told(&hers, SOON));
+    // From then on she hears what happens there.
+    post(&server, &token, &projects, json!({ "name": "API" }))?;
+    assert!(told(&graces, SOON));
+    assert!(told(&hers, SOON));
+
+    // What is written inside a project is that project's business.
+    server
+        .store(1, &token)
+        .file_signal("A test is flaky", &Actor::agent("claude")?)?;
+    assert!(
+        !told(&hers, A_MOMENT),
+        "a write in a project reached the lists"
+    );
+
+    // Removed, she is told once, so that her list loses the organisation,
+    // and then hears no more.
+    let removal = format!("{members}/removal");
+    post(
+        &server,
+        &ada,
+        &removal,
+        json!({ "email": "grace@example.org" }),
+    )?;
+    assert!(told(&graces, SOON), "the person removed was not told");
+    assert!(told(&hers, SOON));
+    post(&server, &token, &projects, json!({ "name": "Docs" }))?;
+    assert!(told(&hers, SOON));
+    assert!(!told(&graces, A_MOMENT), "someone removed still hears");
+
+    // A refused write tells nobody.
+    let (status, _) = raw(
+        Some(&token),
+        "POST",
+        &server.url(&projects),
+        Some(&json!({ "name": "docs" }).to_string()),
+    )?;
+    assert_eq!(status, 409);
+    assert!(!told(&hers, A_MOMENT));
+
+    let (status, _) = raw(None, "GET", &everything, None)?;
+    assert_eq!(status, 401);
+    Ok(())
+}

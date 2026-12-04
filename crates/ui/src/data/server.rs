@@ -128,16 +128,25 @@ impl Drop for Listening {
     }
 }
 
-/// Calls `changed` each time something is written to the project, by
-/// anyone, and when the connection comes back after being lost: something
-/// may have been written meanwhile. `None` when the browser cannot listen;
+/// Where the server says that a project changed.
+pub fn project_changes(project: u64) -> String {
+    format!("/v1/projects/{project}/changes")
+}
+
+/// Where the server says that something changed in one of the person's
+/// organisations: its projects or its people.
+pub const MY_CHANGES: &str = "/v1/changes";
+
+/// Calls `changed` each time the server says so on `stream`, whoever made
+/// the change, and when the connection comes back after being lost:
+/// something may have changed meanwhile. `None` when the browser cannot listen;
 /// the page then shows what it loaded, as before.
 #[cfg(target_arch = "wasm32")]
-pub fn listen(project: u64, changed: impl Fn() + Clone + 'static) -> Option<Listening> {
+pub fn listen(stream: &str, changed: impl Fn() + Clone + 'static) -> Option<Listening> {
     use wasm_bindgen::JsCast;
     use wasm_bindgen::closure::Closure;
 
-    let address = url(&format!("/v1/projects/{project}/changes")).ok()?;
+    let address = url(stream).ok()?;
     // The session cookie goes with it: same site.
     let source = web_sys::EventSource::new(&address).ok()?;
     let on_change = changed.clone();
@@ -169,7 +178,7 @@ pub struct Listening;
 /// Outside a browser nothing listens yet: the desktop and mobile builds
 /// are not shipped.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn listen(_project: u64, _changed: impl Fn() + Clone + 'static) -> Option<Listening> {
+pub fn listen(_stream: &str, _changed: impl Fn() + Clone + 'static) -> Option<Listening> {
     None
 }
 
