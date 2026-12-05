@@ -6,6 +6,7 @@ use dioxus::prelude::*;
 
 use tramed_core::Moment;
 
+use crate::components::{Brand, Callout, FrontMessage, FrontPage};
 use crate::data::server::{self, Trouble};
 use crate::data::{ProjectClient, Snapshot, sample::SampleClient};
 use crate::screens::home::{Home, Login};
@@ -214,9 +215,18 @@ pub fn use_notice() -> Notice {
     use_context::<Notice>()
 }
 
+/// The sign-in code the page was opened with, when the person came by the
+/// link in their sign-in email. Read from the address once, when the app
+/// starts, and emptied when it is used or given up.
+#[derive(Clone, Copy)]
+pub struct SignInLink(pub Signal<Option<String>>);
+
 /// The root component.
 #[component]
 pub fn App() -> Element {
+    // Before the router starts: it writes the address again, and a page
+    // may be built more than once.
+    use_context_provider(|| SignInLink(Signal::new(server::take_sign_in_code())));
     rsx! {
         document::Title { "Tramed" }
         Fonts {}
@@ -269,8 +279,8 @@ fn Opening(organisation: String, project: String) -> Element {
     let state = loaded.read();
     match &*state {
         None => rsx! {
-            main { class: "main fallback",
-                p { class: "page-lead", "Opening the project…" }
+            FrontPage {
+                p { class: "front-wait", role: "status", "Opening the project…" }
             }
         },
         Some(Ok((snapshot, number, at))) => rsx! {
@@ -283,17 +293,17 @@ fn Opening(organisation: String, project: String) -> Element {
             }
         },
         Some(Err(Trouble::SignedOut)) => rsx! {
-            main { class: "main fallback",
-                h1 { class: "page-title", "Sign in to open this project" }
-                p { class: "page-lead", "You are not signed in, or your session has ended." }
-                Link { to: Route::Login {}, "Sign in" }
+            FrontMessage {
+                title: "Sign in to open this project",
+                lead: "You are not signed in, or your session has ended.",
+                Link { to: Route::Login {}, class: "button primary", "Sign in" }
             }
         },
         Some(Err(trouble)) => rsx! {
-            main { class: "main fallback",
-                h1 { class: "page-title", "The project could not be opened" }
-                p { class: "page-lead", "{trouble}" }
-                Link { to: Route::Login {}, "Back to your projects" }
+            FrontMessage {
+                title: "The project could not be opened",
+                Callout { text: "{trouble}" }
+                Link { to: Route::Login {}, class: "button", "Back to your projects" }
             }
         },
     }
@@ -385,10 +395,7 @@ fn Frame(
         // On a phone an intent's page ends with its own action bar.
         div { class: if on_intent { "shell no-tabs" } else { "shell" },
             nav { class: "side", aria_label: "Main",
-                div { class: "brand",
-                    span { class: "brand-mark", aria_hidden: "true" }
-                    span { class: "brand-name", "tramed" }
-                }
+                Brand {}
                 div { class: "project",
                     span { class: "project-name", "{snapshot.project.name}" }
                     span { class: "project-line", "{project_line(&snapshot)}" }
@@ -524,10 +531,10 @@ fn Pending(label: String) -> Element {
 fn NotFound(segments: Vec<String>) -> Element {
     let path = segments.join("/");
     rsx! {
-        main { class: "main fallback",
-            h1 { class: "page-title", "Nothing at this address" }
-            p { class: "page-lead", "There is no page at /{path}." }
-            Link { to: Route::Login {}, "Back to your projects" }
+        FrontMessage {
+            title: "Nothing at this address",
+            lead: "There is no page at /{path}.",
+            Link { to: Route::Login {}, class: "button", "Back to your projects" }
         }
     }
 }

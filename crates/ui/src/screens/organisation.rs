@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 use tramed_api::organisation::{Member, Membership, Role};
 
 use crate::app::{Route, use_changes};
+use crate::components::{Brand, Callout, FrontMessage, FrontPage};
 use crate::data::server::{self, Trouble};
 use crate::view::home::people;
 
@@ -37,26 +38,35 @@ async fn open(organisation: String) -> Result<Option<Opened>, Trouble> {
 pub fn Organisation(organisation: String) -> Element {
     let opened = use_resource(move || open(organisation.clone()));
     let state = opened.read().clone();
-    rsx! {
-        main { class: "main home",
-            Link { to: Route::Login {}, "Back to your projects" }
-            match state {
-                None => rsx! {
-                    p { class: "page-lead", "Opening the organisation…" }
-                },
-                Some(Ok(Some(found))) => rsx! {
-                    People { organisation: found.membership.organisation.id, opened: found }
-                },
-                Some(Ok(None)) => rsx! {
-                    h1 { class: "page-title", "Sign in to see this organisation" }
-                    p { class: "page-lead", "You are not signed in, or your session has ended." }
-                },
-                Some(Err(trouble)) => rsx! {
-                    h1 { class: "page-title", "The organisation could not be opened" }
-                    p { class: "page-lead", role: "alert", "{trouble}" }
-                },
+    match state {
+        None => rsx! {
+            FrontPage {
+                p { class: "front-wait", role: "status", "Opening the organisation…" }
             }
-        }
+        },
+        Some(Ok(Some(found))) => rsx! {
+            main { class: "main home",
+                header { class: "home-top",
+                    Brand {}
+                    Link { to: Route::Login {}, "Back to your projects" }
+                }
+                People { organisation: found.membership.organisation.id, opened: found }
+            }
+        },
+        Some(Ok(None)) => rsx! {
+            FrontMessage {
+                title: "Sign in to see this organisation",
+                lead: "You are not signed in, or your session has ended.",
+                Link { to: Route::Login {}, class: "button primary", "Sign in" }
+            }
+        },
+        Some(Err(trouble)) => rsx! {
+            FrontMessage {
+                title: "The organisation could not be opened",
+                Callout { text: "{trouble}" }
+                Link { to: Route::Login {}, class: "button", "Back to your projects" }
+            }
+        },
     }
 }
 

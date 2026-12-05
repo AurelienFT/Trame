@@ -3,7 +3,8 @@
 use dioxus::prelude::*;
 use tramed_api::account::Person;
 
-use crate::app::{Route, SAMPLE, SAMPLE_PROJECT, use_changes};
+use crate::app::{Route, SAMPLE, SAMPLE_PROJECT, SignInLink, use_changes};
+use crate::components::{AccountBar, Brand, Callout, FrontMessage, FrontPage, Panel, TextField};
 use crate::data::server::{self, Trouble};
 use crate::view::home::{address_hint, groups, nothing_to_open};
 use tramed_api::address::{of_organisation, of_project};
@@ -12,48 +13,56 @@ use tramed_api::address::{of_organisation, of_project};
 #[component]
 pub fn Home() -> Element {
     let mut me = use_resource(server::me);
-    // Read once, when the page opens: the address no longer holds it after.
-    let link_code = use_hook(server::take_sign_in_code);
+    // Said once the person signs out here, so that the sign-in form does
+    // not look like something went wrong.
+    let mut signed_out = use_signal(|| false);
     let state = me.read().clone();
-    rsx! {
-        main { class: "main home",
-            div { class: "brand",
-                span { class: "brand-mark", aria_hidden: "true" }
-                span { class: "brand-name", "tramed" }
+    match state {
+        None => rsx! {
+            FrontPage {
+                p { class: "front-wait", role: "status", "Checking whether you are signed in…" }
             }
-            match state {
-                None => rsx! {
-                    p { class: "page-lead", "Checking whether you are signed in…" }
+        },
+        Some(Ok(Some(person))) => rsx! {
+            Projects {
+                person,
+                on_signed_out: move |()| {
+                    signed_out.set(true);
+                    me.restart();
                 },
-                Some(Ok(Some(person))) => rsx! {
-                    Projects { person, on_signed_out: move |()| me.restart() }
-                },
-                Some(Ok(None)) => rsx! {
-                    SignIn { link_code, on_signed_in: move |()| me.restart() }
-                },
-                Some(Err(trouble)) => rsx! {
-                    h1 { class: "page-title", "Tramed cannot be reached" }
-                    p { class: "page-lead", role: "alert", "{trouble}" }
-                    button {
-                        r#type: "button",
-                        class: "button",
-                        onclick: move |_| me.restart(),
-                        "Try again"
+            }
+        },
+        Some(Ok(None)) => rsx! {
+            FrontPage {
+                aside: rsx! {
+                    "Just looking? "
+                    Link {
+                        to: Route::Overview {
+                            organisation: SAMPLE.to_owned(),
+                            project: SAMPLE_PROJECT.to_owned(),
+                        },
+                        "Open the sample project"
                     }
+                    ". It is made-up data, to show what Tramed looks like."
                 },
-            }
-            p { class: "home-aside",
-                "No account yet? "
-                Link {
-                    to: Route::Overview {
-                        organisation: SAMPLE.to_owned(),
-                        project: SAMPLE_PROJECT.to_owned(),
-                    },
-                    "Look at the sample project"
+                if signed_out() {
+                    Callout { good: true, text: "You are signed out." }
                 }
-                ". It is made-up data, to show what Tramed looks like."
+                SignIn { on_signed_in: move |()| me.restart() }
             }
-        }
+        },
+        Some(Err(trouble)) => rsx! {
+            FrontMessage {
+                title: "Tramed cannot be reached",
+                Callout { text: "{trouble}" }
+                button {
+                    r#type: "button",
+                    class: "button primary",
+                    onclick: move |_| me.restart(),
+                    "Try again"
+                }
+            }
+        },
     }
 }
 
@@ -71,29 +80,30 @@ pub fn Login() -> Element {
 enum Step {
     /// Typing their address.
     Email,
-    /// A code was sent to this address.
-    Code(String),
+    /// An email was sent to this address.
+    Sent(String),
     /// They came by the link in the email, which carries this code.
     Link(String),
 }
 
-/// Signing in with a code sent by email, by its link or by pasting it.
-/// There is no password.
+/// Signing in with an email: by its link, or by pasting the code it
+/// holds. There is no password.
 ///
 /// Coming by the link still asks for one click: some mail services open
 /// every link of a message to check it, and would use the code up before
 /// the person does.
 #[component]
-fn SignIn(link_code: Option<String>, on_signed_in: EventHandler<()>) -> Element {
-    let mut step = use_signal(move || link_code.map_or(Step::Email, Step::Link));
+fn SignIn(on_signed_in: EventHandler<()>) -> Element {
+    let SignInLink(mut link) = use_context();
+    let mut step = use_signal(move || link.peek().clone().map_or(Step::Email, Step::Link));
     let mut email = use_signal(String::new);
     let mut code = use_signal(String::new);
     let mut trouble = use_signal(|| None::<Trouble>);
+    let mut said = use_signal(|| None::<&'static str>);
     let mut busy = use_signal(|| false);
 
-    let ask = move |event: FormEvent| {
-        event.prevent_default();
-        let address = email().trim().to_owned();
+    // Asks for an email to `address`: the first one, or one more.
+    let mut send = move |address: String, again: bool| {
         if address.is_empty() || busy() {
             return;
         }
@@ -102,132 +112,166 @@ fn SignIn(link_code: Option<String>, on_signed_in: EventHandler<()>) -> Element 
             match server::start_sign_in(&address).await {
                 Ok(()) => {
                     trouble.set(None);
-                    step.set(Step::Code(address));
+                    said.set(again.then_some("Another email is on its way."));
+                    step.set(Step::Sent(address));
                 }
-                Err(found) => trouble.set(Some(found)),
+                Err(found) => {
+                    said.set(None);
+                    trouble.set(Some(found));
+                }
             }
             busy.set(false);
         });
     };
-    let mut follow = move |code: String| {
-        if busy() {
+    let mut finish = move |code: String, from_link: bool| {
+        if code.is_empty() || busy() {
             return;
         }
         busy.set(true);
+        // Used or refused, the link's code is spent.
+        link.set(None);
         spawn(async move {
             match server::finish_sign_in(&code).await {
                 Ok(_) => on_signed_in.call(()),
                 Err(found) => {
-                    // A link used or too old: ask for a new one.
+                    said.set(None);
                     trouble.set(Some(found));
-                    step.set(Step::Email);
+                    if from_link {
+                        // A link used or too old: ask for a new one.
+                        step.set(Step::Email);
+                    }
                 }
             }
             busy.set(false);
         });
     };
-    let confirm = move |event: FormEvent| {
-        event.prevent_default();
-        let typed = code().trim().to_owned();
-        if typed.is_empty() || busy() {
-            return;
-        }
-        busy.set(true);
-        spawn(async move {
-            match server::finish_sign_in(&typed).await {
-                Ok(_) => on_signed_in.call(()),
-                Err(found) => trouble.set(Some(found)),
-            }
-            busy.set(false);
-        });
+    let mut start_over = move || {
+        link.set(None);
+        code.set(String::new());
+        trouble.set(None);
+        said.set(None);
+        step.set(Step::Email);
     };
 
-    rsx! {
-        h1 { class: "page-title", "Sign in" }
-        match step() {
-            Step::Email => rsx! {
-                p { class: "page-lead",
-                    "Type your email address. Tramed sends you a link to sign in: there is no password."
-                }
-                form { class: "home-form", onsubmit: ask,
-                    label { class: "label", r#for: "email", "Email address" }
-                    input {
-                        id: "email",
-                        class: "field",
-                        r#type: "email",
-                        autocomplete: "email",
-                        required: true,
-                        value: "{email}",
-                        oninput: move |event| email.set(event.value()),
-                    }
-                    button {
-                        r#type: "submit",
-                        class: "button primary",
-                        disabled: busy(),
-                        if busy() { "Sending…" } else { "Send me a link" }
-                    }
-                }
-            },
-            Step::Code(address) => rsx! {
-                p { class: "page-lead",
-                    "An email was sent to {address}. Click the button in it, or paste here the code it holds. It works once, for 15 minutes."
-                }
-                form { class: "home-form", onsubmit: confirm,
-                    label { class: "label", r#for: "code", "Sign-in code" }
-                    input {
-                        id: "code",
-                        class: "field mono",
-                        r#type: "text",
-                        autocomplete: "one-time-code",
-                        required: true,
-                        value: "{code}",
-                        oninput: move |event| code.set(event.value()),
-                    }
-                    button {
-                        r#type: "submit",
-                        class: "button primary",
-                        disabled: busy(),
-                        if busy() { "Signing in…" } else { "Sign in" }
-                    }
-                    button {
-                        r#type: "button",
-                        class: "link-button",
-                        onclick: move |_| {
-                            code.set(String::new());
-                            trouble.set(None);
-                            step.set(Step::Email);
-                        },
-                        "Use another address"
-                    }
-                }
-            },
-            Step::Link(code) => rsx! {
-                p { class: "page-lead",
-                    "You opened the link from your sign-in email. Sign in on this browser?"
-                }
-                div { class: "home-form",
-                    button {
-                        r#type: "button",
-                        class: "button primary",
-                        disabled: busy(),
-                        onclick: move |_| follow(code.clone()),
-                        if busy() { "Signing in…" } else { "Sign in" }
-                    }
-                    button {
-                        r#type: "button",
-                        class: "link-button",
-                        onclick: move |_| {
-                            trouble.set(None);
-                            step.set(Step::Email);
-                        },
-                        "Use another address"
-                    }
-                }
-            },
-        }
+    let notes = rsx! {
         if let Some(found) = trouble() {
-            p { class: "home-trouble", role: "alert", "{found}" }
+            Callout { text: "{found}" }
         }
+        if let Some(text) = said() {
+            Callout { good: true, text }
+        }
+    };
+
+    match step() {
+        Step::Email => rsx! {
+            Panel {
+                title: "Sign in to Tramed",
+                lead: "Type your email address. Tramed sends you a link to sign in: there is no password.",
+                form {
+                    class: "panel-form",
+                    onsubmit: move |event: FormEvent| {
+                        event.prevent_default();
+                        send(email().trim().to_owned(), false);
+                    },
+                    TextField {
+                        id: "email",
+                        label: "Email address",
+                        kind: "email",
+                        autocomplete: "email",
+                        placeholder: "you@example.org",
+                        focus: true,
+                        value: email(),
+                        oninput: move |typed| email.set(typed),
+                    }
+                    {notes}
+                    button {
+                        r#type: "submit",
+                        class: "button primary",
+                        disabled: busy(),
+                        if busy() { "Sending…" } else { "Continue with email" }
+                    }
+                }
+                p { class: "panel-foot",
+                    "No account yet? It is the same form: your account is created when you first sign in."
+                }
+            }
+        },
+        Step::Sent(address) => {
+            let again = address.clone();
+            rsx! {
+                Panel { title: "Check your email",
+                    p { class: "panel-lead",
+                        "A sign-in email was sent to "
+                        strong { class: "panel-strong", "{address}" }
+                        ". Click the button in it to sign in."
+                    }
+                    div { class: "divider", "or paste the code from the email" }
+                    form {
+                        class: "panel-form",
+                        onsubmit: move |event: FormEvent| {
+                            event.prevent_default();
+                            finish(code().trim().to_owned(), false);
+                        },
+                        TextField {
+                            id: "code",
+                            label: "Sign-in code",
+                            autocomplete: "one-time-code",
+                            mono: true,
+                            focus: true,
+                            value: code(),
+                            oninput: move |typed| code.set(typed),
+                        }
+                        {notes}
+                        button {
+                            r#type: "submit",
+                            class: "button primary",
+                            disabled: busy(),
+                            if busy() { "Signing in…" } else { "Sign in" }
+                        }
+                    }
+                    p { class: "panel-foot", "The link and the code work once, for 15 minutes." }
+                    div { class: "panel-links",
+                        button {
+                            r#type: "button",
+                            class: "link-button",
+                            onclick: move |_| start_over(),
+                            "Use another address"
+                        }
+                        button {
+                            r#type: "button",
+                            class: "link-button",
+                            disabled: busy(),
+                            onclick: move |_| send(again.clone(), true),
+                            "Send it again"
+                        }
+                    }
+                }
+            }
+        }
+        Step::Link(code) => rsx! {
+            Panel {
+                title: "Finish signing in",
+                lead: "You opened the link from your sign-in email. Sign in on this browser?",
+                div { class: "panel-form",
+                    {notes}
+                    button {
+                        r#type: "button",
+                        class: "button primary",
+                        disabled: busy(),
+                        onclick: move |_| finish(code.clone(), true),
+                        if busy() { "Signing in…" } else { "Sign in" }
+                    }
+                }
+                div { class: "panel-links",
+                    button {
+                        r#type: "button",
+                        class: "link-button",
+                        onclick: move |_| start_over(),
+                        "Use another address"
+                    }
+                }
+            }
+        },
     }
 }
 
@@ -245,78 +289,79 @@ fn Projects(person: Person, on_signed_out: EventHandler<()>) -> Element {
     let state = workspaces.read().clone();
 
     rsx! {
-        h1 { class: "page-title", "Your projects" }
-        p { class: "page-lead",
-            "Signed in as {person.name} ({person.email}). "
-            button {
-                r#type: "button",
-                class: "link-button",
-                onclick: move |_| {
-                    spawn(async move {
-                        match server::sign_out().await {
-                            // Already signed out is signed out.
-                            Ok(()) | Err(Trouble::SignedOut) => on_signed_out.call(()),
-                            Err(found) => trouble.set(Some(found)),
-                        }
-                    });
-                },
-                "Sign out"
+        main { class: "main home",
+            header { class: "home-top",
+                Brand {}
+                AccountBar {
+                    name: person.name,
+                    email: person.email,
+                    on_sign_out: move |()| {
+                        spawn(async move {
+                            match server::sign_out().await {
+                                // Already signed out is signed out.
+                                Ok(()) | Err(Trouble::SignedOut) => on_signed_out.call(()),
+                                Err(found) => trouble.set(Some(found)),
+                            }
+                        });
+                    },
+                }
             }
-        }
-        if let Some(found) = trouble() {
-            p { class: "home-trouble", role: "alert", "{found}" }
-        }
-        match state {
-            None => rsx! {
-                p { class: "page-lead", "Loading your projects…" }
-            },
-            Some(Err(found)) => rsx! {
-                p { class: "home-trouble", role: "alert", "{found}" }
-            },
-            Some(Ok(found)) => {
-                let listed = groups(&found, server::now());
-                rsx! {
-                    if let Some(why) = nothing_to_open(&listed) {
-                        p { class: "page-lead", "{why}" }
-                    }
-                    for group in listed {
-                        section { class: "section", aria_label: "{group.organisation}",
-                            div { class: "section-head",
-                                h2 { class: "section-title", "{group.organisation}" }
-                                span { class: "section-note",
-                                    "{group.role} · "
-                                    Link {
-                                        to: Route::Organisation {
-                                            organisation: group.address.clone(),
-                                        },
-                                        "People"
+            if let Some(found) = trouble() {
+                Callout { text: "{found}" }
+            }
+            h1 { class: "page-title", "Your projects" }
+            match state {
+                None => rsx! {
+                    p { class: "page-lead", "Loading your projects…" }
+                },
+                Some(Err(found)) => rsx! {
+                    p { class: "home-trouble", role: "alert", "{found}" }
+                },
+                Some(Ok(found)) => {
+                    let listed = groups(&found, server::now());
+                    rsx! {
+                        if let Some(why) = nothing_to_open(&listed) {
+                            p { class: "page-lead", "{why}" }
+                        }
+                        for group in listed {
+                            section { class: "section", aria_label: "{group.organisation}",
+                                div { class: "section-head",
+                                    h2 { class: "section-title", "{group.organisation}" }
+                                    span { class: "section-note",
+                                        "{group.role} · "
+                                        Link {
+                                            to: Route::Organisation {
+                                                organisation: group.address.clone(),
+                                            },
+                                            "People"
+                                        }
                                     }
                                 }
-                            }
-                            if group.projects.is_empty() {
-                                p { class: "tone-muted", "No project in this organisation yet." }
-                            } else {
-                                div { class: "rows",
-                                    for project in group.projects {
-                                        Link {
-                                            key: "{project.id}",
-                                            to: Route::Overview {
-                                                organisation: group.address.clone(),
-                                                project: project.address,
-                                            },
-                                            class: "card home-project",
-                                            span { class: "item-title", "{project.name}" }
-                                            if let Some(moved) = project.moved {
-                                                span { class: "tone-muted home-moved", "{moved}" }
+                                if group.projects.is_empty() {
+                                    p { class: "tone-muted", "No project in this organisation yet." }
+                                } else {
+                                    div { class: "rows",
+                                        for project in group.projects {
+                                            Link {
+                                                key: "{project.id}",
+                                                to: Route::Overview {
+                                                    organisation: group.address.clone(),
+                                                    project: project.address,
+                                                },
+                                                class: "card home-project",
+                                                span { class: "item-title", "{project.name}" }
+                                                if let Some(moved) = project.moved {
+                                                    span { class: "tone-muted home-moved", "{moved}" }
+                                                }
                                             }
                                         }
                                     }
                                 }
+                                NewProject { organisation: group.id, address: group.address }
                             }
-                            NewProject { organisation: group.id, address: group.address }
                         }
+                        NewOrganisation { on_created: move |()| workspaces.restart() }
                     }
-                    NewOrganisation { on_created: move |()| workspaces.restart() }
                 }
             }
         }
