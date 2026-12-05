@@ -46,18 +46,20 @@ that does not match the version in `Cargo.toml` stops before building.
    The first time a package is staged, npm publishes a placeholder for it
    at version `0.0.0-stage`. That is expected.
 
-If the workflow stops half way, run it again: what is already on npm or
-already staged is left alone. A version published on npm cannot be
-published again; to fix a release, release the next version. A staged
-version that is wrong can be rejected (`npm stage reject <stage-id>`)
-and staged again.
+If the workflow stops half way, start it again by hand with "stage" ticked
+(Actions, Release, "Run workflow", on `main`), or run the failed job again:
+what is already on npm or already staged is left alone. A version published
+on npm cannot be published again; to fix a release, release the next
+version. A staged version that is wrong can be rejected
+(`npm stage reject <stage-id>`) and staged again.
 
 Staging needs npm 11.15 or later; the workflow installs npm 12.
 
 ## Trying without publishing
 
-Start the `Release` workflow by hand (Actions, "Run workflow"): it does all
-of the above and only lists what it would stage.
+Start the `Release` workflow by hand (Actions, "Run workflow") and leave
+"stage" unticked: it does all of the above and only lists what it would
+stage.
 
 On your own machine, for your platform only:
 
