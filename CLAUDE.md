@@ -46,8 +46,9 @@ and `cargo test --workspace` must pass. Paste the result in the Proof section.
 - Rust, one Cargo workspace. The UI will be Dioxus (one codebase for web,
   desktop and mobile). Dioxus is still 0.x: check its current docs, do not
   rely on memory for APIs or versions. The same goes for every crate you add.
-- The local CLI is distributed later through npm so that `npx tramed init`
-  works. During development, `cargo run` is enough.
+- The binary is distributed through npm so that `npx tramed init` works:
+  see `docs/decisions/0012-the-npm-package.md` and `docs/release.md`. During
+  development, `cargo run` is enough.
 
 | Crate | Role | In the first slice |
 | --- | --- | --- |
@@ -163,7 +164,8 @@ changing a real project. The plan, the order of the pull requests and the
 answers already given are in `docs/decisions/0006-the-server.md`. Follow that
 order, as amended by `docs/decisions/0007-the-snapshot-from-the-server.md`.
 The "Out" list above still applies, except for the UI, the web app and team
-sync, and for the CI report and the alerts that decision 0007 brings in.
+sync, for the CI report and the alerts that decision 0007 brings in, and for
+npm packaging (decision 0012).
 
 ## Open decisions: propose in a PR, do not decide alone
 

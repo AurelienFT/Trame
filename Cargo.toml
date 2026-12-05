@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/api", "crates/client", "crates/core", "crates/cli", "crates/mcp", "crates/server", "crates/ui"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "UNLICENSED"

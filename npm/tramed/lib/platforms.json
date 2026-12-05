@@ -1,0 +1,6 @@
+{
+  "darwin-arm64": { "package": "@tramed/cli-darwin-arm64", "target": "aarch64-apple-darwin" },
+  "darwin-x64": { "package": "@tramed/cli-darwin-x64", "target": "x86_64-apple-darwin" },
+  "linux-arm64": { "package": "@tramed/cli-linux-arm64", "target": "aarch64-unknown-linux-musl" },
+  "linux-x64": { "package": "@tramed/cli-linux-x64", "target": "x86_64-unknown-linux-musl" }
+}

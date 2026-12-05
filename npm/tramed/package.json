@@ -1,0 +1,22 @@
+{
+  "name": "tramed",
+  "version": "0.0.0",
+  "description": "Ship what you meant. Follows every feature from the first sentence to production and shows the evidence before anything ships.",
+  "homepage": "https://tramed.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AurelienFT/Trame.git",
+    "directory": "npm/tramed"
+  },
+  "license": "UNLICENSED",
+  "bin": {
+    "tramed": "bin/tramed.js"
+  },
+  "files": [
+    "bin",
+    "lib"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}
