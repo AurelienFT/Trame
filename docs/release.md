@@ -6,10 +6,10 @@ built for the machine. Why it is made this way is in
 
 ## Once
 
-1. On npmjs.com, as a member of the `tramed` organisation, create an access
-   token that can publish: read and write on the `@tramed` scope and on the
-   `tramed` package. For the very first release, when `tramed` does not
-   exist yet, the token must be allowed to create packages.
+1. On npmjs.com, as a member of the `tramed` organisation, create a
+   granular access token with the permission "Read and write (stage
+   only)" on the `@tramed` scope and on the `tramed` package. Such a token
+   cannot publish: it can only put a version aside for a person to approve.
 2. Keep it as a secret of this repository named `NPM_TOKEN`:
 
    ```sh
@@ -30,17 +30,34 @@ built for the machine. Why it is made this way is in
 
 The `Release` workflow builds the binary for the four platforms, puts the
 packages together, installs them and runs `tramed init` as a new user
-would, then publishes the four platform packages and `tramed` last. A tag
+would, then stages the four platform packages and `tramed` on npm. A tag
 that does not match the version in `Cargo.toml` stops before building.
 
-If it stops half way, run it again: what is already on npm is left alone.
-A version published on npm cannot be published again; to fix a release,
-release the next version.
+3. Nothing is public yet. On npmjs.com, under Staged Packages, approve the
+   four `@tramed/cli-…` packages first, then `tramed`, with your second
+   factor. `tramed` goes last so that nobody installs it before the
+   binaries it depends on exist. From a terminal:
+
+   ```sh
+   npm stage list
+   npm stage approve <stage-id>
+   ```
+
+   The first time a package is staged, npm publishes a placeholder for it
+   at version `0.0.0-stage`. That is expected.
+
+If the workflow stops half way, run it again: what is already on npm or
+already staged is left alone. A version published on npm cannot be
+published again; to fix a release, release the next version. A staged
+version that is wrong can be rejected (`npm stage reject <stage-id>`)
+and staged again.
+
+Staging needs npm 11.15 or later; the workflow installs npm 12.
 
 ## Trying without publishing
 
 Start the `Release` workflow by hand (Actions, "Run workflow"): it does all
-of the above and only lists what it would publish.
+of the above and only lists what it would stage.
 
 On your own machine, for your platform only:
 

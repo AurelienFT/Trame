@@ -3,8 +3,9 @@ name: Release
 # Builds the `tramed` binary for each platform and publishes it on npm, so
 # that `npx tramed init` works. See docs/release.md and decision 0012.
 #
-# Pushing the tag `v1.2.3` publishes version 1.2.3. Started by hand, it does
-# everything but publish: the packages are built, tried and listed.
+# Pushing the tag `v1.2.3` stages version 1.2.3 on npm, where a person then
+# approves it. Started by hand, it does everything but stage: the packages
+# are built, tried and listed.
 
 on:
   push:
@@ -86,7 +87,7 @@ jobs:
           retention-days: 7
 
   publish:
-    name: ${{ github.ref_type == 'tag' && 'publish on npm' || 'packages, not published' }}
+    name: ${{ github.ref_type == 'tag' && 'stage on npm' || 'packages, not staged' }}
     needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
@@ -122,20 +123,30 @@ jobs:
             "$GITHUB_WORKSPACE/tarballs/tramed-$VERSION.tgz"
           [ "$(npx --no-install tramed --version)" = "tramed $VERSION" ]
           npx --no-install tramed init
-      # A version already on npm is left alone, so that a release that
-      # stopped half way can be run again. The directory is given with `./`:
-      # npm reads `packages/tramed` as a repository on GitHub.
-      - name: Publish
+      # The token can only stage: nothing is public until a person approves
+      # each package on npmjs.com, with their second factor. `npm stage`
+      # needs npm 11.15 or later.
+      - run: npm install --global npm@12
+      # A version already on npm, or already waiting for approval, is left
+      # alone, so that a release that stopped half way can be run again. The
+      # directory is given with `./`: npm reads `packages/tramed` as a
+      # repository on GitHub.
+      - name: ${{ github.ref_type == 'tag' && 'Stage on npm' || 'Stage on npm (dry run)' }}
         run: |
           for directory in $(cat order.txt); do
             name=$(jq -r .name "$directory/package.json")
             if npm view "$name@$VERSION" version > /dev/null 2>&1; then
               echo "$name@$VERSION is already published."
-            elif [ "$GITHUB_REF_TYPE" = tag ]; then
-              npm publish "./$directory" --access public --provenance
+            elif [ "$GITHUB_REF_TYPE" != tag ]; then
+              npm stage publish "./$directory" --access public --dry-run
+            elif npm stage list "$name" --json 2> /dev/null | grep --quiet --fixed-strings "\"$VERSION\""; then
+              echo "$name@$VERSION is already staged."
             else
-              npm publish "./$directory" --access public --dry-run
+              npm stage publish "./$directory" --access public --provenance
             fi
           done
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "Version $VERSION is staged, not public yet. Approve the four platform packages, then tramed, under Staged Packages on npmjs.com." >> "$GITHUB_STEP_SUMMARY"
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
