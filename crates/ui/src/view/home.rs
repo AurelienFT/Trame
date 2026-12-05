@@ -169,11 +169,30 @@ pub fn code_in_fragment(fragment: &str) -> Option<String> {
     plausible.then(|| code.to_owned())
 }
 
+/// The letter that stands for a person where there is no picture: the
+/// first letter or digit of their name, in upper case. `?` when the name
+/// has none.
+pub fn initial(name: &str) -> String {
+    name.chars()
+        .find(|c| c.is_alphanumeric())
+        .map_or_else(|| "?".to_owned(), |c| c.to_uppercase().collect())
+}
+
 #[cfg(test)]
 mod tests {
     use tramed_api::organisation::{Membership, Organisation, Project};
 
     use super::*;
+
+    #[test]
+    fn a_person_without_a_picture_is_shown_by_their_initial() {
+        assert_eq!(initial("ada"), "A");
+        assert_eq!(initial("  grace hopper"), "G");
+        assert_eq!(initial(".élise"), "É");
+        assert_eq!(initial("42"), "4");
+        assert_eq!(initial(""), "?");
+        assert_eq!(initial("-_."), "?");
+    }
 
     #[test]
     fn the_link_in_the_email_carries_the_code_after_the_hash() {
