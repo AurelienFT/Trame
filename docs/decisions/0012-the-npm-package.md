@@ -41,9 +41,14 @@ native binary.
   platform packages to that exact version.
 - **Linux binaries are static** (musl): one binary per processor runs on
   every distribution, Alpine included.
-- **A release is a tag.** Pushing `v1.2.3` builds the four binaries and
-  publishes the five packages (`.github/workflows/release.yml`). A tag that
-  does not match `Cargo.toml` builds nothing. `docs/release.md` says how.
+- **A release is a tag, then a person's approval.** Pushing `v1.2.3`
+  builds the four binaries and stages the five packages on npm
+  (`.github/workflows/release.yml`). A tag that does not match `Cargo.toml`
+  builds nothing. The token the workflow holds can only stage (said by
+  Aurélien, 2026-12-05): a version becomes public when a person approves
+  it on npmjs.com with their second factor. A stolen token or a tampered
+  workflow cannot put a binary on people's machines. `docs/release.md`
+  says how.
 - **npm records where each package was built** (provenance): the commit
   and the workflow run are shown on the package's page.
 
@@ -72,9 +77,8 @@ native binary.
 ## To confirm
 
 1. **The first version is 0.1.0.** The workspace was at 0.0.0.
-2. **Publishing uses a token** kept as the `NPM_TOKEN` secret of the
-   repository. npm can instead trust the workflow itself, without a token,
-   but only for packages that already exist: worth switching to after the
-   first release.
+2. **The workflow holds a stage-only token** kept as the `NPM_TOKEN`
+   secret of the repository. npm can instead trust the workflow itself,
+   without a token: worth looking at after the first release.
 3. **Nothing but npm.** No archive on a GitHub release, no Homebrew, no
    `cargo install` from crates.io.
