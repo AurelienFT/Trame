@@ -55,6 +55,8 @@ services:
       TRAMED_SIGN_IN_CODES: email
       TRAMED_SMTP_URL: ${TRAMED_SMTP_URL:?set TRAMED_SMTP_URL in deploy/.env}
       TRAMED_EMAIL_FROM: ${TRAMED_EMAIL_FROM:?set TRAMED_EMAIL_FROM in deploy/.env}
+      # Where the link in the sign-in email leads: the site Caddy serves.
+      TRAMED_APP_URL: https://${TRAMED_SITE:?set TRAMED_SITE in deploy/.env}
     # Asks the server's own health route, which asks the database. The image
     # has no HTTP client, so bash opens the connection itself.
     healthcheck:

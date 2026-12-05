@@ -8,8 +8,10 @@
 //! - `TRAMED_SIGN_IN_CODES`: how a sign-in code reaches a person. Required.
 //!   - `email`: sent by email over SMTP. Needs `TRAMED_SMTP_URL`
 //!     (`smtps://user:password@smtp.example.org`, or
-//!     `smtp://…?tls=required`) and `TRAMED_EMAIL_FROM`
-//!     (`Tramed <sign-in@example.org>`).
+//!     `smtp://…?tls=required`), `TRAMED_EMAIL_FROM`
+//!     (`Tramed <sign-in@example.org>`) and `TRAMED_APP_URL`, the app's
+//!     address (`https://tramed.example.org`), where the link in the
+//!     message leads.
 //!   - `log`: written to this process's log instead. For development only:
 //!     whoever reads the log can sign in as anyone.
 //! - `TRAMED_HOST`: the address to listen on. Defaults to `127.0.0.1`, this
@@ -82,7 +84,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "set TRAMED_EMAIL_FROM to the address the sign-in codes come from, for example \
                  Tramed <sign-in@example.org>"
             })?;
-            Arc::new(SmtpMailer::new(&url, &from)?)
+            let app = std::env::var("TRAMED_APP_URL").map_err(|_| {
+                "set TRAMED_APP_URL to the app's address, where the link in the sign-in email \
+                 leads, for example https://tramed.example.org"
+            })?;
+            Arc::new(SmtpMailer::new(&url, &from, &app)?)
         }
         _ => {
             return Err(

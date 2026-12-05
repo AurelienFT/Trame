@@ -78,6 +78,35 @@ pub struct Workspace {
     pub projects: Vec<Project>,
 }
 
+/// The sign-in code in the page's address, when the person came by the
+/// link in their sign-in email. The code is taken out of the address at
+/// once, so that it stays neither in the address bar nor in the browser's
+/// history.
+#[cfg(target_arch = "wasm32")]
+pub fn take_sign_in_code() -> Option<String> {
+    let window = web_sys::window()?;
+    let location = window.location();
+    let code = crate::view::home::code_in_fragment(&location.hash().ok()?)?;
+    if let (Ok(history), Ok(path), Ok(query)) =
+        (window.history(), location.pathname(), location.search())
+    {
+        // If the browser refuses, the code stays in the address: it still
+        // works only once.
+        let _ = history.replace_state_with_url(
+            &wasm_bindgen::JsValue::NULL,
+            "",
+            Some(&format!("{path}{query}")),
+        );
+    }
+    Some(code)
+}
+
+/// Outside a browser there is no address to come by.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn take_sign_in_code() -> Option<String> {
+    None
+}
+
 /// The address of the API: the page's own in a browser.
 #[cfg(target_arch = "wasm32")]
 fn origin() -> Option<String> {

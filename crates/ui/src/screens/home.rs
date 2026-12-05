@@ -12,6 +12,8 @@ use tramed_api::address::{of_organisation, of_project};
 #[component]
 pub fn Home() -> Element {
     let mut me = use_resource(server::me);
+    // Read once, when the page opens: the address no longer holds it after.
+    let link_code = use_hook(server::take_sign_in_code);
     let state = me.read().clone();
     rsx! {
         main { class: "main home",
@@ -27,7 +29,7 @@ pub fn Home() -> Element {
                     Projects { person, on_signed_out: move |()| me.restart() }
                 },
                 Some(Ok(None)) => rsx! {
-                    SignIn { on_signed_in: move |()| me.restart() }
+                    SignIn { link_code, on_signed_in: move |()| me.restart() }
                 },
                 Some(Err(trouble)) => rsx! {
                     h1 { class: "page-title", "Tramed cannot be reached" }
@@ -71,12 +73,19 @@ enum Step {
     Email,
     /// A code was sent to this address.
     Code(String),
+    /// They came by the link in the email, which carries this code.
+    Link(String),
 }
 
-/// Signing in with a code sent by email. There is no password.
+/// Signing in with a code sent by email, by its link or by pasting it.
+/// There is no password.
+///
+/// Coming by the link still asks for one click: some mail services open
+/// every link of a message to check it, and would use the code up before
+/// the person does.
 #[component]
-fn SignIn(on_signed_in: EventHandler<()>) -> Element {
-    let mut step = use_signal(|| Step::Email);
+fn SignIn(link_code: Option<String>, on_signed_in: EventHandler<()>) -> Element {
+    let mut step = use_signal(move || link_code.map_or(Step::Email, Step::Link));
     let mut email = use_signal(String::new);
     let mut code = use_signal(String::new);
     let mut trouble = use_signal(|| None::<Trouble>);
@@ -96,6 +105,23 @@ fn SignIn(on_signed_in: EventHandler<()>) -> Element {
                     step.set(Step::Code(address));
                 }
                 Err(found) => trouble.set(Some(found)),
+            }
+            busy.set(false);
+        });
+    };
+    let mut follow = move |code: String| {
+        if busy() {
+            return;
+        }
+        busy.set(true);
+        spawn(async move {
+            match server::finish_sign_in(&code).await {
+                Ok(_) => on_signed_in.call(()),
+                Err(found) => {
+                    // A link used or too old: ask for a new one.
+                    trouble.set(Some(found));
+                    step.set(Step::Email);
+                }
             }
             busy.set(false);
         });
@@ -121,7 +147,7 @@ fn SignIn(on_signed_in: EventHandler<()>) -> Element {
         match step() {
             Step::Email => rsx! {
                 p { class: "page-lead",
-                    "Type your email address. Tramed sends you a code to sign in: there is no password."
+                    "Type your email address. Tramed sends you a link to sign in: there is no password."
                 }
                 form { class: "home-form", onsubmit: ask,
                     label { class: "label", r#for: "email", "Email address" }
@@ -138,13 +164,13 @@ fn SignIn(on_signed_in: EventHandler<()>) -> Element {
                         r#type: "submit",
                         class: "button primary",
                         disabled: busy(),
-                        if busy() { "Sending…" } else { "Send me a code" }
+                        if busy() { "Sending…" } else { "Send me a link" }
                     }
                 }
             },
             Step::Code(address) => rsx! {
                 p { class: "page-lead",
-                    "A code was sent to {address}. Paste it here. It works once, for 15 minutes."
+                    "An email was sent to {address}. Click the button in it, or paste here the code it holds. It works once, for 15 minutes."
                 }
                 form { class: "home-form", onsubmit: confirm,
                     label { class: "label", r#for: "code", "Sign-in code" }
@@ -168,6 +194,29 @@ fn SignIn(on_signed_in: EventHandler<()>) -> Element {
                         class: "link-button",
                         onclick: move |_| {
                             code.set(String::new());
+                            trouble.set(None);
+                            step.set(Step::Email);
+                        },
+                        "Use another address"
+                    }
+                }
+            },
+            Step::Link(code) => rsx! {
+                p { class: "page-lead",
+                    "You opened the link from your sign-in email. Sign in on this browser?"
+                }
+                div { class: "home-form",
+                    button {
+                        r#type: "button",
+                        class: "button primary",
+                        disabled: busy(),
+                        onclick: move |_| follow(code.clone()),
+                        if busy() { "Signing in…" } else { "Sign in" }
+                    }
+                    button {
+                        r#type: "button",
+                        class: "link-button",
+                        onclick: move |_| {
                             trouble.set(None);
                             step.set(Step::Email);
                         },

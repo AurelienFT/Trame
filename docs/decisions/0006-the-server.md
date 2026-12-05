@@ -232,6 +232,23 @@ The server keeps the SHA-256 digest of each secret, never the secret. A
 sign-in code lasts 15 minutes and works once; a session lasts 30 days; a
 token lasts until it is revoked.
 
+**The link in the sign-in email**, added on 2026-12-05 because copying the
+code is tedious. The email holds a button that opens
+`TRAMED_APP_URL/login#code=…`, and the code alone, to paste in the terminal
+(`tramed login`) or in another browser. It is the same code: one use, 15
+minutes.
+
+- The code stands after `#`, which a browser does not send to a server: it
+  does not reach the proxy's access log. The app takes it out of the
+  address as soon as the page opens.
+- The page then asks for one click on "Sign in". Some mail services open
+  every link in a message to check it; signing in on opening would let
+  them use the code up first.
+- `TRAMED_APP_URL` is required with `TRAMED_SIGN_IN_CODES=email`, and must
+  be `https://…` unless the app is on this machine. The server never builds
+  the link from the request's `Host`, which whoever asks for a code
+  chooses.
+
 Left open by 6a:
 
 - A person is recorded in facts by a name, which starts as what stands
