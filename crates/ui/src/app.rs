@@ -214,9 +214,18 @@ pub fn use_notice() -> Notice {
     use_context::<Notice>()
 }
 
+/// The sign-in code the page was opened with, when the person came by the
+/// link in their sign-in email. Read from the address once, when the app
+/// starts, and emptied when it is used or given up.
+#[derive(Clone, Copy)]
+pub struct SignInLink(pub Signal<Option<String>>);
+
 /// The root component.
 #[component]
 pub fn App() -> Element {
+    // Before the router starts: it writes the address again, and a page
+    // may be built more than once.
+    use_context_provider(|| SignInLink(Signal::new(server::take_sign_in_code())));
     rsx! {
         document::Title { "Tramed" }
         Fonts {}

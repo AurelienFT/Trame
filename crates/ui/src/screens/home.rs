@@ -3,7 +3,7 @@
 use dioxus::prelude::*;
 use tramed_api::account::Person;
 
-use crate::app::{Route, SAMPLE, SAMPLE_PROJECT, use_changes};
+use crate::app::{Route, SAMPLE, SAMPLE_PROJECT, SignInLink, use_changes};
 use crate::data::server::{self, Trouble};
 use crate::view::home::{address_hint, groups, nothing_to_open};
 use tramed_api::address::{of_organisation, of_project};
@@ -12,8 +12,6 @@ use tramed_api::address::{of_organisation, of_project};
 #[component]
 pub fn Home() -> Element {
     let mut me = use_resource(server::me);
-    // Read once, when the page opens: the address no longer holds it after.
-    let link_code = use_hook(server::take_sign_in_code);
     let state = me.read().clone();
     rsx! {
         main { class: "main home",
@@ -29,7 +27,7 @@ pub fn Home() -> Element {
                     Projects { person, on_signed_out: move |()| me.restart() }
                 },
                 Some(Ok(None)) => rsx! {
-                    SignIn { link_code, on_signed_in: move |()| me.restart() }
+                    SignIn { on_signed_in: move |()| me.restart() }
                 },
                 Some(Err(trouble)) => rsx! {
                     h1 { class: "page-title", "Tramed cannot be reached" }
@@ -84,8 +82,9 @@ enum Step {
 /// every link of a message to check it, and would use the code up before
 /// the person does.
 #[component]
-fn SignIn(link_code: Option<String>, on_signed_in: EventHandler<()>) -> Element {
-    let mut step = use_signal(move || link_code.map_or(Step::Email, Step::Link));
+fn SignIn(on_signed_in: EventHandler<()>) -> Element {
+    let SignInLink(mut link) = use_context();
+    let mut step = use_signal(move || link.peek().clone().map_or(Step::Email, Step::Link));
     let mut email = use_signal(String::new);
     let mut code = use_signal(String::new);
     let mut trouble = use_signal(|| None::<Trouble>);
@@ -114,6 +113,8 @@ fn SignIn(link_code: Option<String>, on_signed_in: EventHandler<()>) -> Element 
             return;
         }
         busy.set(true);
+        // Used or refused, the link's code is spent.
+        link.set(None);
         spawn(async move {
             match server::finish_sign_in(&code).await {
                 Ok(_) => on_signed_in.call(()),
@@ -217,6 +218,7 @@ fn SignIn(link_code: Option<String>, on_signed_in: EventHandler<()>) -> Element 
                         r#type: "button",
                         class: "link-button",
                         onclick: move |_| {
+                            link.set(None);
                             trouble.set(None);
                             step.set(Step::Email);
                         },
