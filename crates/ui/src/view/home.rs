@@ -159,11 +159,43 @@ pub fn people(members: &[Member], my_email: &str, my_role: Role) -> Vec<PersonRo
     rows
 }
 
+/// The sign-in code that the link in the sign-in email carries, from what
+/// follows `#` in the page's address (`#code=tramed_code_…`). `None` when
+/// the address carries no code.
+pub fn code_in_fragment(fragment: &str) -> Option<String> {
+    let code = fragment.strip_prefix('#').unwrap_or(fragment);
+    let code = code.strip_prefix("code=")?;
+    let plausible = !code.is_empty() && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    plausible.then(|| code.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use tramed_api::organisation::{Membership, Organisation, Project};
 
     use super::*;
+
+    #[test]
+    fn the_link_in_the_email_carries_the_code_after_the_hash() {
+        assert_eq!(
+            code_in_fragment("#code=tramed_code_0a1b"),
+            Some("tramed_code_0a1b".to_owned())
+        );
+        assert_eq!(
+            code_in_fragment("code=tramed_code_0a1b"),
+            Some("tramed_code_0a1b".to_owned())
+        );
+        for fragment in [
+            "",
+            "#",
+            "#code=",
+            "#other=tramed_code_0a1b",
+            "#code=tramed_code_0a1b&next=/x",
+            "#code=<script>",
+        ] {
+            assert_eq!(code_in_fragment(fragment), None, "{fragment}");
+        }
+    }
 
     fn workspace(id: u64, name: &str, role: Role, projects: &[(u64, &str)]) -> Workspace {
         Workspace {

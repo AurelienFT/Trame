@@ -84,11 +84,16 @@ server refuses to start without it:
   TRAMED_SIGN_IN_CODES=email \
   TRAMED_SMTP_URL='smtps://user:password@smtp.example.org' \
   TRAMED_EMAIL_FROM='Tramed <sign-in@example.org>' \
+  TRAMED_APP_URL='http://localhost:4001' \
       cargo run -p tramed-server
   ```
 
   The connection must be encrypted (`smtps://…`, or
   `smtp://…?tls=required`), except to a mail server on this machine.
+  The message has a button that opens the app's sign-in page at
+  `TRAMED_APP_URL`, and the code alone, to paste in the terminal or in
+  another browser. `TRAMED_APP_URL` must be `https://…` unless the app is
+  on this machine.
 
 No more than five codes wait for one address at a time: asking for a sixth
 is refused until one is used or fifteen minutes have passed.

@@ -39,7 +39,8 @@ docker compose -f deploy/compose.yaml up --build -d
 
 The first build compiles the server and the app; count several minutes.
 When it is done, open `https://<TRAMED_SITE>`, type your email address, and
-use the code you receive. The first person to sign in is a person like any
+click the button in the email you receive (or paste the code it holds).
+The button leads to `https://<TRAMED_SITE>/login`. The first person to sign in is a person like any
 other: there is no administrator account.
 
 Compose refuses to start while a setting is missing, and says which.

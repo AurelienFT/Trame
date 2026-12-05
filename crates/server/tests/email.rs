@@ -92,7 +92,11 @@ fn provider() -> Result<(String, Inbox), Failure> {
 
 /// A server that sends its codes through `smtp`. Returns its address.
 fn server_sending_through(mut app: App, smtp: &str) -> Result<String, Failure> {
-    app.mailer = Arc::new(SmtpMailer::new(smtp, "Tramed <sign-in@tramed.example>")?);
+    app.mailer = Arc::new(SmtpMailer::new(
+        smtp,
+        "Tramed <sign-in@tramed.example>",
+        "https://tramed.example",
+    )?);
     Ok(serve(app)?)
 }
 
@@ -141,6 +145,13 @@ fn a_person_signs_in_with_the_code_they_received_by_email() -> TestResult {
     let code = inbox
         .code_for("ada@example.org")
         .ok_or("no code in the email")?;
+    // And in the link to click, as a mail reader shows it: the inbox keeps
+    // lines ended by `\n`, and quoted-printable is undone.
+    let read = message.replace("=\n", "").replace("=3D", "=");
+    assert!(
+        read.contains(&format!("https://tramed.example/login#code={code}")),
+        "{message}"
+    );
     let (status, signed_in) = confirm(&server, &code)?;
     assert_eq!(status, 200, "{signed_in}");
     assert_eq!(signed_in["person"]["email"], "ada@example.org");
