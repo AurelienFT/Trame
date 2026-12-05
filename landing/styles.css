@@ -213,7 +213,7 @@ h1, h2, h3, p, ol { margin: 0; }
 .col-status { flex: 0 0 176px; }
 
 .thread {
-  --d: 0s;
+  --d: -2s;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -224,8 +224,8 @@ h1, h2, h3, p, ol { margin: 0; }
   border-radius: 8px;
   font-size: 14px;
 }
-.thread--2 { --d: -7s; }
-.thread--3 { --d: -14s; }
+.thread--2 { --d: -9s; }
+.thread--3 { --d: -16s; }
 .strong { font-weight: 500; }
 .sub { font-size: 12px; color: var(--muted); }
 
@@ -544,6 +544,8 @@ h1, h2, h3, p, ol { margin: 0; }
    motion can switch all of them off with one rule and leave the resting state. */
 
 /* 1. Hero threads: a 21 s loop per row, rows offset by a third of the loop.
+      Every row starts 2 s into its loop, so two of them move within the
+      first second.
       Stage windows: intent 0-13 %, plan 15-33 %, runs 35-59 %, proof 61-79 %,
       shipped 81-100 %. */
 .thread [data-anim] {
@@ -588,7 +590,8 @@ h1, h2, h3, p, ol { margin: 0; }
 @keyframes trow { 0% { opacity: 0 } 3%, 96% { opacity: 1 } 100% { opacity: 0 } }
 
 /* 2. Staggered reveal, 12 s loop: terminal lines and signal chips rise in one
-      after the other, hold, then fade out together. */
+      after the other, hold, then fade out together. All are in place 2.4 s
+      after the page opens, for a reader who scrolls down at once. */
 .r1, .r2, .r3, .r4, .r5, .r6 {
   animation-duration: 12s;
   animation-timing-function: ease-out;
@@ -601,15 +604,16 @@ h1, h2, h3, p, ol { margin: 0; }
 .r5 { animation-name: r5; }
 .r6 { animation-name: r6; }
 
-@keyframes r1 { 0%, 6% { opacity: 0; transform: translateY(4px) } 9%, 94% { opacity: 1; transform: translateY(0) } 100% { opacity: 0; transform: translateY(0) } }
-@keyframes r2 { 0%, 14% { opacity: 0; transform: translateY(4px) } 17%, 94% { opacity: 1; transform: translateY(0) } 100% { opacity: 0; transform: translateY(0) } }
-@keyframes r3 { 0%, 22% { opacity: 0; transform: translateY(4px) } 25%, 94% { opacity: 1; transform: translateY(0) } 100% { opacity: 0; transform: translateY(0) } }
-@keyframes r4 { 0%, 30% { opacity: 0; transform: translateY(4px) } 33%, 94% { opacity: 1; transform: translateY(0) } 100% { opacity: 0; transform: translateY(0) } }
-@keyframes r5 { 0%, 44% { opacity: 0; transform: translateY(4px) } 47%, 94% { opacity: 1; transform: translateY(0) } 100% { opacity: 0; transform: translateY(0) } }
-@keyframes r6 { 0%, 52% { opacity: 0; transform: translateY(4px) } 55%, 94% { opacity: 1; transform: translateY(0) } 100% { opacity: 0; transform: translateY(0) } }
+@keyframes r1 { 0%, 1% { opacity: 0; transform: translateY(4px) } 3%, 94% { opacity: 1; transform: translateY(0) } 100% { opacity: 0; transform: translateY(0) } }
+@keyframes r2 { 0%, 4% { opacity: 0; transform: translateY(4px) } 6%, 94% { opacity: 1; transform: translateY(0) } 100% { opacity: 0; transform: translateY(0) } }
+@keyframes r3 { 0%, 7% { opacity: 0; transform: translateY(4px) } 9%, 94% { opacity: 1; transform: translateY(0) } 100% { opacity: 0; transform: translateY(0) } }
+@keyframes r4 { 0%, 10% { opacity: 0; transform: translateY(4px) } 12%, 94% { opacity: 1; transform: translateY(0) } 100% { opacity: 0; transform: translateY(0) } }
+@keyframes r5 { 0%, 15% { opacity: 0; transform: translateY(4px) } 17%, 94% { opacity: 1; transform: translateY(0) } 100% { opacity: 0; transform: translateY(0) } }
+@keyframes r6 { 0%, 18% { opacity: 0; transform: translateY(4px) } 20%, 94% { opacity: 1; transform: translateY(0) } 100% { opacity: 0; transform: translateY(0) } }
 
 /* 3. Proof verdicts, 12 s loop: each row shows "Checking again" for the first
-      tenth of its loop, then its verdict. Rows start 1 s, 3 s and 5 s in. */
+      tenth of its loop, then its verdict. Rows start 0.2 s, 0.9 s and 1.6 s
+      in. */
 .verdict [data-anim] {
   animation-duration: 12s;
   animation-timing-function: linear;
@@ -618,9 +622,9 @@ h1, h2, h3, p, ol { margin: 0; }
 }
 .verdict .checking { animation-name: pvc; }
 .verdict .result { animation-name: pvv; }
-.proof-row:nth-child(1) { --pd: 1s; }
-.proof-row:nth-child(2) { --pd: 3s; }
-.proof-row:nth-child(3) { --pd: 5s; }
+.proof-row:nth-child(1) { --pd: 0.2s; }
+.proof-row:nth-child(2) { --pd: 0.9s; }
+.proof-row:nth-child(3) { --pd: 1.6s; }
 
 @keyframes pvc { 0%, 10% { opacity: 1 } 12%, 100% { opacity: 0 } }
 @keyframes pvv { 0%, 10% { opacity: 0 } 12%, 100% { opacity: 1 } }
