@@ -118,3 +118,147 @@ pub fn VerdictTag(
         }
     }
 }
+
+/// The Tramed mark and name.
+#[component]
+pub fn Brand() -> Element {
+    rsx! {
+        div { class: "brand",
+            span { class: "brand-mark", aria_hidden: "true" }
+            span { class: "brand-name", "tramed" }
+        }
+    }
+}
+
+/// A page that stands alone, outside a project: signing in, and the pages
+/// that say why there is nothing to show. One narrow column in the middle
+/// of the window, under the Tramed mark.
+#[component]
+pub fn FrontPage(
+    /// A line under the column, for what is beside the point of the page.
+    #[props(default)]
+    aside: Option<Element>,
+    children: Element,
+) -> Element {
+    rsx! {
+        main { class: "front",
+            div { class: "front-column",
+                Brand {}
+                {children}
+                if let Some(aside) = aside {
+                    div { class: "front-aside", {aside} }
+                }
+            }
+        }
+    }
+}
+
+/// A card with a title, a line that explains, and what the person does
+/// next.
+#[component]
+pub fn Panel(title: String, #[props(default)] lead: String, children: Element) -> Element {
+    rsx! {
+        section { class: "card panel", aria_label: "{title}",
+            div { class: "panel-head",
+                h1 { class: "panel-title", "{title}" }
+                if !lead.is_empty() {
+                    p { class: "panel-lead", "{lead}" }
+                }
+            }
+            {children}
+        }
+    }
+}
+
+/// A front page that only says something, with what to do about it: not
+/// signed in, nothing at this address, the server cannot be reached.
+#[component]
+pub fn FrontMessage(title: String, #[props(default)] lead: String, children: Element) -> Element {
+    rsx! {
+        FrontPage {
+            Panel { title, lead, {children} }
+        }
+    }
+}
+
+/// A line that stands out: something went wrong, or something was done.
+/// Trouble is announced at once to a screen reader; the rest waits its
+/// turn. The two differ by their marker's shape, not by colour alone.
+#[component]
+pub fn Callout(text: String, #[props(default)] good: bool) -> Element {
+    rsx! {
+        p {
+            class: if good { "callout good" } else { "callout trouble" },
+            role: if good { "status" } else { "alert" },
+            span { class: "callout-marker", aria_hidden: "true" }
+            span { "{text}" }
+        }
+    }
+}
+
+/// A labelled field of one line.
+#[component]
+pub fn TextField(
+    /// Ties the label to the field. Unique in the page.
+    id: String,
+    label: String,
+    value: String,
+    oninput: EventHandler<String>,
+    /// The `type` of the input: `text` unless said otherwise.
+    #[props(default = "text".to_owned())]
+    kind: String,
+    /// What the browser may fill in, in the words of HTML's `autocomplete`.
+    #[props(default)]
+    autocomplete: String,
+    #[props(default)] placeholder: String,
+    /// Set in the monospace face: a code, an address.
+    #[props(default)]
+    mono: bool,
+    /// The cursor starts here when the field appears.
+    #[props(default)]
+    focus: bool,
+) -> Element {
+    rsx! {
+        div { class: "text-field",
+            label { class: "label", r#for: "{id}", "{label}" }
+            input {
+                id: "{id}",
+                class: if mono { "field mono" } else { "field" },
+                r#type: "{kind}",
+                autocomplete: "{autocomplete}",
+                placeholder: "{placeholder}",
+                required: true,
+                value: "{value}",
+                oninput: move |event| oninput.call(event.value()),
+                onmounted: move |mounted| async move {
+                    if focus {
+                        // A field that cannot take the cursor is still a
+                        // field: the person clicks in it.
+                        let _ = mounted.set_focus(true).await;
+                    }
+                },
+            }
+        }
+    }
+}
+
+/// Who is signed in, and the way out.
+#[component]
+pub fn AccountBar(name: String, email: String, on_sign_out: EventHandler<()>) -> Element {
+    let initial = crate::view::home::initial(&name);
+    rsx! {
+        div { class: "account",
+            span { class: "account-initial", aria_hidden: "true", "{initial}" }
+            span { class: "account-who",
+                span { class: "account-name", "{name}" }
+                span { class: "account-email", "{email}" }
+            }
+            button {
+                r#type: "button",
+                class: "button small-button",
+                onclick: move |_| on_sign_out.call(()),
+                "Sign out"
+            }
+        }
+    }
+}
