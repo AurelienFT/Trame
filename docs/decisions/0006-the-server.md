@@ -208,6 +208,13 @@ that Aurélien has to choose and create.
   writes the code to the server's log, for development; the actor comes
   from the credential; approval needs a session.
 - **6b:** GitHub sign-in.
+- **Later, asked by Aurélien on 2026-12-05:** sign-in with Google, then
+  SAML single sign-on, so that a company signs its people in through its
+  own identity provider. Not planned in detail yet. Two constraints are
+  already known: a member is an email address (pull request 7), so every
+  provider must give a verified address and end in the same account as a
+  code sent to that address; and single sign-on is set per organisation,
+  which decides whether its members may still sign in another way.
 - **6c, done before deployment:** real email, over SMTP
   (`TRAMED_SIGN_IN_CODES=email`, `TRAMED_SMTP_URL`, `TRAMED_EMAIL_FROM`).
   Aurélien chose SMTP on 2026-12-02 so that the mail provider can change
