@@ -123,7 +123,8 @@ jobs:
           [ "$(npx --no-install tramed --version)" = "tramed $VERSION" ]
           npx --no-install tramed init
       # A version already on npm is left alone, so that a release that
-      # stopped half way can be run again.
+      # stopped half way can be run again. The directory is given with `./`:
+      # npm reads `packages/tramed` as a repository on GitHub.
       - name: Publish
         run: |
           for directory in $(cat order.txt); do
@@ -131,9 +132,9 @@ jobs:
             if npm view "$name@$VERSION" version > /dev/null 2>&1; then
               echo "$name@$VERSION is already published."
             elif [ "$GITHUB_REF_TYPE" = tag ]; then
-              npm publish "$directory" --access public --provenance
+              npm publish "./$directory" --access public --provenance
             else
-              npm publish "$directory" --access public --dry-run
+              npm publish "./$directory" --access public --dry-run
             fi
           done
         env:
