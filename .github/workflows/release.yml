@@ -1,0 +1,140 @@
+name: Release
+
+# Builds the `tramed` binary for each platform and publishes it on npm, so
+# that `npx tramed init` works. See docs/release.md and decision 0012.
+#
+# Pushing the tag `v1.2.3` publishes version 1.2.3. Started by hand, it does
+# everything but publish: the packages are built, tried and listed.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      # The version is the workspace's, which is also what `tramed --version`
+      # says. A tag that names another one is a mistake: nothing is built.
+      - id: read
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "tramed-cli") | .version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but Cargo.toml says $version."
+            exit 1
+          fi
+
+  build:
+    name: build ${{ matrix.target }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-latest
+            runs_here: true
+          # Built on the arm64 machine: it is not run here.
+          - target: x86_64-apple-darwin
+            runner: macos-latest
+            runs_here: false
+          # Linux binaries are linked with musl and depend on no library of
+          # the system, so one binary runs on every distribution.
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+            runs_here: true
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+            runs_here: true
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: "true"
+      # SQLite is compiled from C: with musl's compiler for the musl targets.
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      CC_aarch64_unknown_linux_musl: musl-gcc
+    steps:
+      - uses: actions/checkout@v7
+      # Installs the toolchain pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
+      - run: rustup target add ${{ matrix.target }}
+      - if: ${{ contains(matrix.target, 'musl') }}
+        run: sudo apt-get update && sudo apt-get install --yes musl-tools
+      - run: cargo build --release --locked -p tramed-cli --target ${{ matrix.target }}
+      - if: ${{ matrix.runs_here }}
+        run: |
+          said=$(target/${{ matrix.target }}/release/tramed --version)
+          echo "$said"
+          [ "$said" = "tramed ${{ needs.version.outputs.version }}" ]
+      # Named after the target: it is where npm/assemble.mjs looks for it.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/tramed
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: ${{ github.ref_type == 'tag' && 'publish on npm' || 'packages, not published' }}
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # For npm to record which commit and which run built each package.
+      id-token: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v8
+        with:
+          path: built
+      - run: node --test npm/test/*.test.mjs
+      - run: node npm/assemble.mjs --version "$VERSION" --binaries built --out packages | tee order.txt
+      # Installs the packages as npm would give them and runs the command a
+      # new user types.
+      - name: Try the packages
+        run: |
+          mkdir tarballs try
+          for directory in $(cat order.txt); do
+            (cd "$directory" && npm pack --silent --pack-destination "$GITHUB_WORKSPACE/tarballs")
+          done
+          cd try
+          git init --quiet
+          npm init --yes > /dev/null
+          npm install --silent \
+            "$GITHUB_WORKSPACE/tarballs/tramed-cli-linux-x64-$VERSION.tgz" \
+            "$GITHUB_WORKSPACE/tarballs/tramed-$VERSION.tgz"
+          [ "$(npx --no-install tramed --version)" = "tramed $VERSION" ]
+          npx --no-install tramed init
+      # A version already on npm is left alone, so that a release that
+      # stopped half way can be run again.
+      - name: Publish
+        run: |
+          for directory in $(cat order.txt); do
+            name=$(jq -r .name "$directory/package.json")
+            if npm view "$name@$VERSION" version > /dev/null 2>&1; then
+              echo "$name@$VERSION is already published."
+            elif [ "$GITHUB_REF_TYPE" = tag ]; then
+              npm publish "$directory" --access public --provenance
+            else
+              npm publish "$directory" --access public --dry-run
+            fi
+          done
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -49,8 +49,10 @@ new wording, and the pricing choice it implies.
 
 ## 4. Statements the product does not back yet
 
-- [ ] **`npx tramed init`** (lines 47, 167, 370). The CLI is not published on
-      npm. Today it runs with `cargo run -p tramed-cli -- init`.
+- [ ] **`npx tramed init`** (lines 47, 167, 370). The package and the workflow that
+      publishes it exist (decision 0012), but no version is on npm until the
+      first release: `docs/release.md`. Until then it runs with
+      `cargo run -p tramed-cli -- init`.
 - [ ] **"Works with Claude Code, Codex, Cursor, your own agent, or no agent
       at all"** (hero note), **"Any agent, or none"** (feature card), **"Any
       agent, or by hand"** (compare table) and the illustrations that show
